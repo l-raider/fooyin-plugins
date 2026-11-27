@@ -63,6 +63,14 @@ add_library(
     src/fakebitratedefs.h
     src/fakebitratesettings.cpp
     src/fakebitratesettings.h
+    src/scan/cancellation.h
+    src/scan/fakebitratescanner.cpp
+    src/scan/fakebitratescanner.h
+    src/scan/fakebitrateworker.cpp
+    src/scan/fakebitrateworker.h
+    src/scan/trackpcmreader.cpp
+    src/scan/trackpcmreader.h
+    src/scan/trackresult.h
 )
 target_include_directories(fakebitrate_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(

@@ -31,6 +31,8 @@ fakebitrate_add_test(test_spectrumaccumulator analysis/spectrumaccumulatortest.c
 fakebitrate_add_test(test_trackanalyzer analysis/trackanalyzertest.cpp)
 fakebitrate_add_test(test_verdict analysis/verdicttest.cpp)
 fakebitrate_add_test(test_settings fakebitratesettingstest.cpp)
+fakebitrate_add_test(test_worker scan/workertest.cpp testdecoder.h)
+fakebitrate_add_test(test_scanner scan/scannertest.cpp testdecoder.h)
 
 if(FAKEBITRATE_COVERAGE)
     find_program(GCOVR gcovr REQUIRED)
