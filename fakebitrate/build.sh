@@ -14,7 +14,8 @@
 #   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --install              # also install plugin after building
-#   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
+#   ./build.sh --install-flatpak      # install into the Flatpak app's plugin dir
+#                                     # (~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins)
 #   ./build.sh --debug                # Debug build instead of Release
 #   ./build.sh --clean                # remove the build directory first
 
@@ -120,7 +121,9 @@ if [[ "${DO_INSTALL}" == true ]]; then
 fi
 
 if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
-    FLATPAK_PLUGIN_DIR="${HOME}/.local/lib/fooyin/plugins"
+    # The Flatpak build searches its own app data dir (see "Plugin search
+    # paths" in fooyin's log), not the host's ~/.local/lib/fooyin/plugins.
+    FLATPAK_PLUGIN_DIR="${HOME}/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins"
     mkdir -p "${FLATPAK_PLUGIN_DIR}"
     find "${BUILD_DIR}" -maxdepth 1 -name "fyplugin_*.so" -exec cp -v {} "${FLATPAK_PLUGIN_DIR}/" \;
     echo "Installed to: ${FLATPAK_PLUGIN_DIR}"

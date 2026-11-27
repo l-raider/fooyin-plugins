@@ -192,9 +192,11 @@ QString reasonText(const Reason& reason)
             return tr("The drop is gradual (%1 dB per 500 Hz), which is typical of a mastering roll-off.")
                 .arg(decibels(reason.a));
         case ReasonKind::DigitalSilenceAbove:
-            return tr("Near-digital silence above the cutoff (%1 dB).").arg(decibels(reason.a));
+            return tr("Near-digital silence above the cutoff (%1 dB, threshold %2 dB).").arg(decibels(reason.a), decibels(reason.b));
         case ReasonKind::ContentAboveWall:
-            return tr("There is content above the cutoff (%1 dB), unlike most lossy encoders.").arg(decibels(reason.a));
+            return tr("The level above the cutoff (%1 dB) is higher than digital silence (%2 dB), unlike most lossy "
+                      "encodes.")
+                .arg(decibels(reason.a), decibels(reason.b));
         case ReasonKind::ConsistentSegments:
             return tr("The cutoff is present in %1% of %2 loud passages.").arg(percent(reason.a)).arg(reason.b);
         case ReasonKind::InconsistentSegments:

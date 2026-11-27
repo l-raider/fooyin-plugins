@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 using namespace Qt::StringLiterals;
 
@@ -425,22 +426,36 @@ void SpectrogramWidget::paintOverlays(QPainter& painter, const QRectF& plot) con
     painter.setClipRect(plot);
 
     if(m_encoderLines) {
-        int index{0};
+        // Lines sorted by frequency; each label goes into the right-most slot
+        // that does not overlap a label already placed.
+        std::vector<std::pair<int, QString>> lines;
         for(const auto& [profileLabel, shortLabel] : ReferenceLabels) {
-            const auto edge = edgeForLabel(profileLabel);
-            if(!edge || !inRange(*edge)) {
-                continue;
+            if(const auto edge = edgeForLabel(profileLabel); edge && inRange(*edge)) {
+                lines.emplace_back(*edge, QString::fromLatin1(shortLabel));
             }
-            const double y = yForHz(plot, *edge);
+        }
+        std::ranges::sort(lines, std::greater{}, &std::pair<int, QString>::first);
+
+        std::vector<QRectF> placed;
+        const qreal labelHeight = 13.0;
+        for(const auto& [edge, text] : lines) {
+            const double y = yForHz(plot, edge);
             painter.setPen(QPen{QColor{255, 255, 255, 110}, 1.0, Qt::DotLine});
             painter.drawLine(QPointF{plot.left(), y}, QPointF{plot.right(), y});
-            const QString text = QString::fromLatin1(shortLabel);
-            const qreal width  = painter.fontMetrics().horizontalAdvance(text) + 8.0;
-            const qreal x      = plot.right() - 4.0 - width - (index % 3) * (width + 6.0);
-            painter.fillRect(QRectF{x, y - 14.0, width, 13.0}, QColor{0, 0, 0, 170});
+
+            const qreal width = painter.fontMetrics().horizontalAdvance(text) + 8.0;
+            QRectF box{plot.right() - 4.0 - width, y - labelHeight - 1.0, width, labelHeight};
+            while(std::ranges::any_of(placed, [&](const QRectF& other) { return other.intersects(box.adjusted(-2, 0, 2, 0)); })
+                  && box.left() > plot.left() + width) {
+                box.moveRight(std::ranges::min(placed | std::views::filter([&](const QRectF& other) {
+                                                   return other.intersects(box.adjusted(-2, 0, 2, 0));
+                                               }) | std::views::transform(&QRectF::left))
+                              - 6.0);
+            }
+            placed.push_back(box);
+            painter.fillRect(box, QColor{0, 0, 0, 170});
             painter.setPen(QColor{255, 255, 255, 210});
-            painter.drawText(QRectF{x, y - 14.0, width, 13.0}, Qt::AlignCenter, text);
-            ++index;
+            painter.drawText(box, Qt::AlignCenter, text);
         }
     }
 
