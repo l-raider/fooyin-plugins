@@ -382,6 +382,45 @@ TEST_F(GeneratorTest, CacheHitKeepsTheCachedAnalysis)
     EXPECT_EQ(controller.currentAnalysis()->verdict, verdict);
 }
 
+// The results dialog reloads the settings for every scan but keeps its
+// controller: a skipped track shown again after the options changed must
+// not get the analysis made under the old options.
+TEST_F(GeneratorTest, AnalysisFollowsTheAnalysisOptions)
+{
+    SpectrogramWidget widget;
+    widget.resize(600, 300);
+    SpectrogramController controller{makeTestLoader(), &widget};
+    QSignalSpy done{&controller, &SpectrogramController::generationFinished};
+    const auto showAndWait = [&](const SpectrogramParams& params, const AnalysisOptions& options) {
+        controller.show(makeTrack(s_path, 12000), params, options);
+        if(controller.isGenerating()) {
+            ASSERT_TRUE(done.wait(30000));
+        }
+    };
+
+    AnalysisOptions noGrid;
+    noGrid.checkCodecGrid = false;
+    const SpectrogramParams first{.fftSize = 1024, .columns = 200};
+    const SpectrogramParams other{.fftSize = 2048, .columns = 100};
+
+    showAndWait(first, AnalysisOptions{});
+    ASSERT_TRUE(controller.currentAnalysis().has_value());
+    ASSERT_TRUE(controller.currentAnalysis()->gridRatio.has_value());
+
+    // Back to a cached spectrogram, other options.
+    showAndWait(other, AnalysisOptions{});
+    showAndWait(first, noGrid);
+    ASSERT_TRUE(controller.currentAnalysis().has_value());
+    EXPECT_FALSE(controller.currentAnalysis()->gridRatio.has_value())
+        << "the cache returned an analysis made with the codec grid enabled";
+
+    // The spectrogram on display, other options.
+    showAndWait(first, AnalysisOptions{});
+    ASSERT_TRUE(controller.currentAnalysis().has_value());
+    EXPECT_TRUE(controller.currentAnalysis()->gridRatio.has_value())
+        << "the displayed spectrogram kept an analysis made with the codec grid disabled";
+}
+
 TEST_F(GeneratorTest, ControllerReportsErrors)
 {
     SpectrogramWidget widget;
