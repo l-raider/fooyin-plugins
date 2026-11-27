@@ -320,6 +320,120 @@ TEST(LossprintModel, MalformedModelsAreRejected)
     EXPECT_NE(rejected.error().find("float32"), std::string::npos);
 }
 
+// Minimal protobuf writer for hand-built ONNX models.
+struct Proto
+{
+    std::vector<std::byte> bytes;
+
+    Proto& varint(uint64_t value)
+    {
+        do {
+            uint8_t byte = value & 0x7FU;
+            value >>= 7;
+            if(value != 0) {
+                byte |= 0x80U;
+            }
+            bytes.push_back(std::byte{byte});
+        } while(value != 0);
+        return *this;
+    }
+    Proto& key(uint32_t number, uint32_t wire)
+    {
+        return varint((number << 3) | wire);
+    }
+    Proto& message(uint32_t number, const Proto& inner)
+    {
+        key(number, 2).varint(inner.bytes.size());
+        bytes.insert(bytes.end(), inner.bytes.begin(), inner.bytes.end());
+        return *this;
+    }
+    Proto& raw(std::span<const std::byte> data)
+    {
+        bytes.insert(bytes.end(), data.begin(), data.end());
+        return *this;
+    }
+    Proto& fixed32(uint32_t number, float value)
+    {
+        key(number, 5);
+        return raw(std::as_bytes(std::span{&value, 1}));
+    }
+};
+
+TEST(LossprintModel, ReadsEveryTensorEncoding)
+{
+    // Tensor "t": packed dims [2], data_type float, unpacked float_data (fixed32), plus
+    // unknown fields of every wire type that must be skipped.
+    Proto packedDims;
+    packedDims.varint(2);
+    Proto tensor;
+    tensor.message(1, packedDims).key(2, 0).varint(1).fixed32(4, 1.5F).fixed32(4, -2.0F);
+    tensor.key(8, 2).varint(1).raw(std::as_bytes(std::span{"t", 1}));
+    tensor.key(15, 0).varint(300);                               // unknown varint
+    tensor.key(16, 1).raw(std::as_bytes(std::span{"12345678", 8}));  // unknown 64-bit
+    tensor.key(17, 5).raw(std::as_bytes(std::span{"1234", 4}));      // unknown 32-bit
+    Proto graph;
+    graph.key(1, 2).varint(0);  // unknown length-delimited (a node)
+    graph.message(5, tensor);
+    Proto model;
+    model.key(1, 0).varint(8);  // ir_version
+    model.message(7, graph);
+
+    const auto tensors = readOnnxInitializers(model.bytes);
+    ASSERT_TRUE(tensors.has_value()) << tensors.error();
+    const auto& t = tensors->at("t");
+    EXPECT_EQ(t.dims, std::vector<int64_t>{2});
+    EXPECT_EQ(t.values, (std::vector<float>{1.5F, -2.0F}));
+
+    // Malformed variants: unknown wire type, truncated varint, truncated packed dims,
+    // truncated fixed32, truncated name.
+    const auto rejects = [](const Proto& tensorProto) {
+        Proto g;
+        g.message(5, tensorProto);
+        Proto m;
+        m.message(7, g);
+        return !readOnnxInitializers(m.bytes).has_value();
+    };
+    Proto badWire;
+    badWire.key(3, 3);
+    EXPECT_TRUE(rejects(badWire));
+    Proto badVarint;
+    badVarint.key(2, 0).raw(std::array{std::byte{0x80}});
+    EXPECT_TRUE(rejects(badVarint));
+    Proto badPacked;
+    badPacked.key(1, 2).varint(1).raw(std::array{std::byte{0x80}});
+    EXPECT_TRUE(rejects(badPacked));
+    Proto shortPacked;
+    shortPacked.key(1, 2).varint(5);
+    EXPECT_TRUE(rejects(shortPacked));
+    Proto badFixed;
+    badFixed.key(4, 5).raw(std::array{std::byte{1}});
+    EXPECT_TRUE(rejects(badFixed));
+    Proto badName;
+    badName.key(8, 2).varint(9);
+    EXPECT_TRUE(rejects(badName));
+    Proto badRaw;
+    badRaw.key(9, 2).varint(9);
+    EXPECT_TRUE(rejects(badRaw));
+    Proto badDim;
+    badDim.key(1, 0).raw(std::array{std::byte{0x80}});
+    EXPECT_TRUE(rejects(badDim));
+    Proto badType;
+    badType.key(2, 0).raw(std::array{std::byte{0xFF}});
+    EXPECT_TRUE(rejects(badType));
+
+    // A graph field that is truncated, and an over-long varint.
+    Proto truncatedGraph;
+    truncatedGraph.key(7, 2).varint(50);
+    EXPECT_FALSE(readOnnxInitializers(truncatedGraph.bytes).has_value());
+    std::vector<std::byte> endless(12, std::byte{0xFF});
+    EXPECT_FALSE(readOnnxInitializers(endless).has_value());
+    Proto badInit;
+    badInit.key(5, 2).varint(40);
+    Proto inModel;
+    inModel.message(7, badInit);
+    EXPECT_FALSE(readOnnxInitializers(inModel.bytes).has_value());
+}
+
 TEST(LossprintModel, MissingOrMisshapenTensorsAreRejected)
 {
     auto tensors = readOnnxInitializers(Model::embeddedBytes());
