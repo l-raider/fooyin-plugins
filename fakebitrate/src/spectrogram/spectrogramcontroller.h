@@ -83,6 +83,7 @@ private:
     void onColumns(uint64_t request, int firstColumn, const QByteArray& packed);
     void onFinished(uint64_t request, const QString& error, const AnalysisResult& analysis);
     void applyAnalysis(const AnalysisResult& analysis);
+    void cancelRequest();
     [[nodiscard]] static QString cacheKey(const Track& track, const SpectrogramParams& params);
 
     SpectrogramWidget* m_widget;

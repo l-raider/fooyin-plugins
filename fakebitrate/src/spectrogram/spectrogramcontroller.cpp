@@ -69,17 +69,14 @@ void SpectrogramController::show(const Track& track, const SpectrogramParams& pa
     m_widget->setCutoff({}, {});
 
     if(const auto it = std::ranges::find(m_cache, key, &CacheEntry::key); it != m_cache.end()) {
-        m_generator->cancel();
-        m_generating = false;
+        cancelRequest();
         m_cache.splice(m_cache.begin(), m_cache, it);
-        m_data = it->data;
+        m_data     = it->data;
+        m_analysis = it->analysis;
         m_widget->setData(m_data);
         m_widget->setMessage({});
-        if(m_known) {
-            applyAnalysis(*m_known);
-        }
-        else if(it->analysis) {
-            applyAnalysis(*it->analysis);
+        if(const auto analysisToShow = currentAnalysis()) {
+            applyAnalysis(*analysisToShow);
         }
         emit progressChanged(100);
         emit generationFinished({});
@@ -94,10 +91,18 @@ void SpectrogramController::show(const Track& track, const SpectrogramParams& pa
     emit progressChanged(0);
 }
 
-void SpectrogramController::clear(const QString& message)
+void SpectrogramController::cancelRequest()
 {
+    // Cancelling does not recall signals the worker already queued (or posts
+    // before it notices): forget the id so the handlers drop them. Ids start at 1.
     m_generator->cancel();
     m_generating = false;
+    m_request    = 0;
+}
+
+void SpectrogramController::clear(const QString& message)
+{
+    cancelRequest();
     m_currentKey.clear();
     m_data.reset();
     m_known.reset();
