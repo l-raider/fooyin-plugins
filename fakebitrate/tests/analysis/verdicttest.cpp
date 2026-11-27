@@ -685,14 +685,14 @@ TEST(Verdict, LossyEstimateFarBelowDeclaredIsFakeBitrate)
     const auto result = decide(lossyWithEstimate(150.0), DetectorParams{});
     EXPECT_EQ(result.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(result.estimatedKbps, 150);
-    // ratio 0.47 against 0.60: 70 + 25 · 0.13 / 0.30
-    EXPECT_EQ(result.confidence, 81);
+    // ratio 0.469 against 0.75: 70 + 25 · 0.281 / 0.375
+    EXPECT_EQ(result.confidence, 89);
     ASSERT_NE(bitrateReason(result), nullptr);
     EXPECT_DOUBLE_EQ(bitrateReason(result)->c, 1.0);
 
     EXPECT_EQ(decide(lossyWithEstimate(40.0), DetectorParams{}).confidence, 95);  // capped
-    EXPECT_EQ(decide(lossyWithEstimate(191.0), DetectorParams{}).confidence, 70); // just below
-    EXPECT_EQ(decide(lossyWithEstimate(193.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
+    EXPECT_EQ(decide(lossyWithEstimate(239.0), DetectorParams{}).confidence, 70); // just below
+    EXPECT_EQ(decide(lossyWithEstimate(241.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
 }
 
 TEST(Verdict, LossyEstimateNeverClearsACutoffConviction)
@@ -731,12 +731,12 @@ TEST(Verdict, LossyEstimateIsNotUsedWhenInconclusive)
 
 TEST(Verdict, LossyBitrateRatioFollowsSensitivity)
 {
-    const auto in = lossyWithEstimate(176.0);  // ratio 0.55
+    const auto in = lossyWithEstimate(224.0);  // ratio 0.70
     EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
               LosslessVerdict::ConsistentLossy);
-    EXPECT_EQ(decide(lossyWithEstimate(208.0), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
-              LosslessVerdict::FakeBitrate);  // ratio 0.65
+    EXPECT_EQ(decide(lossyWithEstimate(256.0), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::FakeBitrate);  // ratio 0.80
 }
 
 TEST(Verdict, ClassifierThresholdsFollowSensitivity)

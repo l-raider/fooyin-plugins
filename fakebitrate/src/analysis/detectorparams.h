@@ -95,7 +95,13 @@ struct DetectorParams
     // ---- lossprint classifier ----
     double classifierSupport{0.90};      ///< P(transcode) that counts as an evidence family
     double classifierStrong{0.99};       ///< Convicts a full-band file alone, a wall with one more family
-    double lossyBitrateRatio{0.60};      ///< Lossy input: lossprint kbps / declared kbps below this = fake bitrate
+    /*!
+     * Lossy input: lossprint kbps / declared kbps below this = fake bitrate.
+     * On 222 genuine LAME/FFmpeg/FDK MP3 and AAC encodes (128-320 kbps, CBR
+     * and VBR) the ratio was 0.91-1.26; on 154 re-encodes from a lower
+     * bitrate 0.40-0.72 (one at 0.93, also caught by its cutoff).
+     */
+    double lossyBitrateRatio{0.75};
 
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
@@ -115,7 +121,7 @@ struct DetectorParams
                 params.stepsStrongExcess = 0.25;
                 params.classifierSupport = 0.95;
                 params.classifierStrong  = 0.995;
-                params.lossyBitrateRatio = 0.50;
+                params.lossyBitrateRatio = 0.65;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -130,7 +136,7 @@ struct DetectorParams
                 params.stepsStrongExcess = 0.12;
                 params.classifierSupport = 0.80;
                 params.classifierStrong  = 0.97;
-                params.lossyBitrateRatio = 0.70;
+                params.lossyBitrateRatio = 0.85;
                 break;
         }
         return params;
