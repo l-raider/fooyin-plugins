@@ -56,19 +56,58 @@ TEST(SpectrumAccumulator, FullScaleSineReadsZeroDb)
     EXPECT_DOUBLE_EQ(summary.binHz(), binHz);
 }
 
-TEST(SpectrumAccumulator, StereoIsMixedToMono)
+TEST(SpectrumAccumulator, StereoAveragesChannelPower)
 {
     const DetectorParams params = smallFft();
     SpectrumAccumulator acc{Rate, 2, params};
     const auto tone = Gen::sine(Rate, 1.0, 1000.0, 0.5);
     std::vector<float> stereo(tone.size() * 2, 0.0F);
     for(std::size_t i{0}; i < tone.size(); ++i) {
-        stereo[2 * i] = tone[i];  // left only → mono mix is half amplitude
+        stereo[2 * i] = tone[i];  // left only: -6 dB in one channel of two → -9 dB
     }
     acc.addInterleaved(stereo);
     const auto summary = acc.finish();
-    EXPECT_NEAR(powerToDb(*std::ranges::max_element(summary.meanPower)), -12.0, 1.0);
+    EXPECT_NEAR(powerToDb(*std::ranges::max_element(summary.meanPower)), -9.0, 1.0);
     EXPECT_EQ(summary.framesSeen, tone.size());
+}
+
+TEST(SpectrumAccumulator, IdenticalChannelsMatchMono)
+{
+    const DetectorParams params = smallFft();
+    const auto signal = Gen::shapedNoise(Rate, 3.0, Gen::fullBand(), 5);
+
+    SpectrumAccumulator mono{Rate, 1, params};
+    mono.addInterleaved(signal);
+    const auto a = mono.finish();
+
+    SpectrumAccumulator stereo{Rate, 2, params};
+    stereo.addInterleaved(Gen::toStereo(signal));
+    const auto b = stereo.finish();
+
+    ASSERT_EQ(a.windowsUsed, b.windowsUsed);
+    ASSERT_EQ(a.segments.size(), b.segments.size());
+    for(std::size_t bin{0}; bin < a.meanPower.size(); ++bin) {
+        EXPECT_DOUBLE_EQ(a.meanPower[bin], b.meanPower[bin]);
+    }
+    EXPECT_DOUBLE_EQ(a.segments[0].rmsDb, b.segments[0].rmsDb);
+}
+
+TEST(SpectrumAccumulator, AntiPhaseContentIsKept)
+{
+    // A mono mix-down cancels a band held in anti-phase, faking a lowpass.
+    const DetectorParams params = smallFft();
+    const double binHz = static_cast<double>(Rate) / params.fftSize;
+    const auto tone    = Gen::sine(Rate, 1.0, 800 * binHz, 0.5);
+    std::vector<float> stereo(tone.size() * 2);
+    for(std::size_t i{0}; i < tone.size(); ++i) {
+        stereo[2 * i]     = tone[i];
+        stereo[2 * i + 1] = -tone[i];
+    }
+    SpectrumAccumulator acc{Rate, 2, params};
+    acc.addInterleaved(stereo);
+    const auto summary = acc.finish();
+    EXPECT_EQ(summary.windowsUsed, summary.windowsTotal);  // not gated as silence
+    EXPECT_NEAR(powerToDb(summary.meanPower[800]), -6.0, 0.1);
 }
 
 TEST(SpectrumAccumulator, ChunkingDoesNotChangeResult)

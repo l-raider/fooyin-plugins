@@ -29,11 +29,17 @@
 namespace Fooyin::FakeBitrate {
 
 /*!
- * Streaming STFT over a mono mix-down.
+ * Streaming STFT, averaged over the channels' power spectra.
  *
  * Feed interleaved float frames in any chunk size. Every hop (fftSize / 2)
- * one Blackman-Harris window is transformed; windows quieter than the
- * gate are skipped. Power is normalised so a full-scale sine reads 0 dB.
+ * each channel's Blackman-Harris window is transformed and the power
+ * spectra are averaged; windows quieter than the gate are skipped. Power
+ * is normalised so a full-scale sine reads 0 dB.
+ *
+ * Averaging power rather than transforming a mono mix-down keeps content
+ * that is out of phase between the channels: in a mix-down it cancels, and
+ * a high band held in anti-phase (stereo wideners) would then read as an
+ * encoder lowpass. For identical channels the two give the same spectrum.
  * The accumulator keeps the whole-track mean power plus one cell profile
  * per segment, so memory stays bounded regardless of track length.
  *
@@ -69,9 +75,10 @@ private:
 
     std::vector<float> m_window;     // window coefficients
     float m_magnitudeScale{1.0F};
-    std::vector<float> m_buffer;     // pending mono samples (< fftSize + hop)
+    std::vector<std::vector<float>> m_buffers; // pending samples per channel (< fftSize + hop)
     std::vector<float> m_windowed;
     std::vector<float> m_magnitudes;
+    std::vector<double> m_windowPower;
     double m_gateMeanSquare{0.0};
 
     std::vector<double> m_totalPower;

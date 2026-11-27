@@ -140,6 +140,26 @@ TEST(TrackAnalyzer, MasteringRolloffIsNotATranscode)
     EXPECT_NE(result.verdict, LosslessVerdict::LikelyTranscode);
 }
 
+TEST(TrackAnalyzer, AntiPhaseHighBandIsNotALowpass)
+{
+    // Wideners can hold the top band out of phase; a mono mix-down would
+    // cancel it and read a brick wall at 16 kHz.
+    const auto low  = Gen::shapedNoise(Rate, 30.0, Gen::brickwall(16000.0), 35);
+    const auto high = Gen::shapedNoise(Rate, 30.0, [](double hz) { return hz > 16000.0 ? Gen::pinkTilt(hz) : 0.0; }, 36);
+    std::vector<float> stereo(low.size() * 2);
+    for(std::size_t i{0}; i < low.size(); ++i) {
+        stereo[2 * i]     = low[i] + high[i];
+        stereo[2 * i + 1] = low[i] - high[i];
+    }
+    TrackAnalyzer analyzer{cdStream(), AnalysisOptions{}};
+    for(std::size_t pos{0}; pos < stereo.size(); pos += 8192) {
+        analyzer.addFloat(std::span{stereo}.subspan(pos, std::min<std::size_t>(8192, stereo.size() - pos)));
+    }
+    const auto result = analyzer.finish();
+    EXPECT_EQ(result.verdict, LosslessVerdict::Genuine);
+    EXPECT_FALSE(result.cutoffHz.has_value());
+}
+
 TEST(TrackAnalyzer, ShortClipIsInconclusive)
 {
     const auto result = analyse(Gen::shapedNoise(Rate, 3.0, Gen::brickwall(16000.0), 34));

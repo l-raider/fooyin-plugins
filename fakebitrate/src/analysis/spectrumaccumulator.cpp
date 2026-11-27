@@ -54,9 +54,13 @@ SpectrumAccumulator::SpectrumAccumulator(int sampleRate, int channels, const Det
 
     m_windowed.resize(static_cast<std::size_t>(n));
     m_magnitudes.resize(static_cast<std::size_t>(m_fft.binCount()));
+    m_windowPower.resize(static_cast<std::size_t>(m_fft.binCount()));
     m_totalPower.assign(static_cast<std::size_t>(m_fft.binCount()), 0.0);
     m_segmentPower.assign(static_cast<std::size_t>(m_fft.binCount()), 0.0);
-    m_buffer.reserve(static_cast<std::size_t>(n) * 2);
+    m_buffers.resize(static_cast<std::size_t>(channels));
+    for(auto& buffer : m_buffers) {
+        buffer.reserve(static_cast<std::size_t>(n) * 2);
+    }
 
     const double gateRms = std::pow(10.0, params.frameGateDbfs / 20.0);
     m_gateMeanSquare     = gateRms * gateRms;
@@ -79,17 +83,19 @@ void SpectrumAccumulator::addInterleaved(std::span<const float> samples)
     const std::size_t frames = samples.size() / channels;
     const auto n             = static_cast<std::size_t>(m_fft.fftSize());
     const std::size_t hop    = n / 2;
-    const float invChannels  = 1.0F / static_cast<float>(m_channels);
 
     for(std::size_t frame{0}; frame < frames; ++frame) {
-        const auto interleaved = samples.subspan(frame * channels, channels);
-        m_buffer.push_back(std::reduce(interleaved.begin(), interleaved.end(), 0.0F) * invChannels);
+        for(std::size_t c{0}; c < channels; ++c) {
+            m_buffers[c].push_back(samples[frame * channels + c]);
+        }
         ++m_framesSeen;
         ++m_segmentFrames;
 
-        if(m_buffer.size() == n) {
+        if(m_buffers[0].size() == n) {
             processWindow();
-            m_buffer.erase(m_buffer.begin(), m_buffer.begin() + static_cast<std::ptrdiff_t>(hop));
+            for(auto& buffer : m_buffers) {
+                buffer.erase(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(hop));
+            }
         }
         if(m_segmentFrames >= m_framesPerSegment) {
             closeSegment();
@@ -99,7 +105,9 @@ void SpectrumAccumulator::addInterleaved(std::span<const float> samples)
 
 void SpectrumAccumulator::markDiscontinuity()
 {
-    m_buffer.clear();
+    for(auto& buffer : m_buffers) {
+        buffer.clear();
+    }
     closeSegment();
 }
 
@@ -108,23 +116,35 @@ void SpectrumAccumulator::processWindow()
     ++m_windowsTotal;
     ++m_segmentAllWindows;
 
-    const double meanSquare = std::transform_reduce(m_buffer.cbegin(), m_buffer.cend(), 0.0, std::plus{},
-                                                    [](float s) { return static_cast<double>(s) * s; })
-                            / static_cast<double>(m_buffer.size());
+    // Mean over channels of each channel's mean square, matching the power average below.
+    double meanSquare{0.0};
+    for(const auto& buffer : m_buffers) {
+        meanSquare += std::transform_reduce(buffer.cbegin(), buffer.cend(), 0.0, std::plus{},
+                                            [](float s) { return static_cast<double>(s) * s; })
+                    / static_cast<double>(buffer.size());
+    }
+    meanSquare /= static_cast<double>(m_buffers.size());
     m_segmentMeanSquareSum += meanSquare;
 
     if(meanSquare < m_gateMeanSquare) {
         return;
     }
 
-    std::ranges::transform(m_buffer, m_window, m_windowed.begin(), std::multiplies{});
-    if(!m_fft.transformMagnitudes(m_windowed, m_magnitudes)) {
-        return;
+    std::ranges::fill(m_windowPower, 0.0);
+    for(const auto& buffer : m_buffers) {
+        std::ranges::transform(buffer, m_window, m_windowed.begin(), std::multiplies{});
+        if(!m_fft.transformMagnitudes(m_windowed, m_magnitudes)) {
+            return;
+        }
+        for(std::size_t bin{0}; bin < m_magnitudes.size(); ++bin) {
+            const double magnitude = static_cast<double>(m_magnitudes[bin]) * m_magnitudeScale;
+            m_windowPower[bin] += magnitude * magnitude;
+        }
     }
 
-    for(std::size_t bin{0}; bin < m_magnitudes.size(); ++bin) {
-        const double magnitude = static_cast<double>(m_magnitudes[bin]) * m_magnitudeScale;
-        const double power     = magnitude * magnitude;
+    const double perChannel = 1.0 / static_cast<double>(m_buffers.size());
+    for(std::size_t bin{0}; bin < m_windowPower.size(); ++bin) {
+        const double power = m_windowPower[bin] * perChannel;
         m_totalPower[bin] += power;
         m_segmentPower[bin] += power;
     }
@@ -176,8 +196,10 @@ SpectrumSummary SpectrumAccumulator::finish()
 
     // A short tail that never filled a window still deserves one transform,
     // otherwise sub-window inputs produce no spectrum at all.
-    if(m_windowsTotal == 0 && !m_buffer.empty()) {
-        m_buffer.resize(static_cast<std::size_t>(m_fft.fftSize()), 0.0F);
+    if(m_windowsTotal == 0 && !m_buffers[0].empty()) {
+        for(auto& buffer : m_buffers) {
+            buffer.resize(static_cast<std::size_t>(m_fft.fftSize()), 0.0F);
+        }
         processWindow();
     }
     closeSegment();
