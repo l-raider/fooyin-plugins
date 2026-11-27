@@ -192,16 +192,6 @@ TrackResult FakeBitrateWorker::analyse(const Track& track, const ScanOptions& op
         return result;
     }
 
-    // Centre the codec-grid excerpt on the audio that will actually be fed in.
-    const auto rate = static_cast<uint64_t>(result.stream.sampleRate);
-    if(options.sampled) {
-        analyzer.setExpectedFrames(static_cast<uint64_t>(options.sampled->windows)
-                                   * static_cast<uint64_t>(options.sampled->windowSeconds) * rate);
-    }
-    else if(track.duration() > 0) {
-        analyzer.setExpectedFrames(track.duration() * rate / 1000);
-    }
-
     bool conversionFailed{false};
     const auto read = reader.read([&](const AudioBuffer& buffer) { conversionFailed |= !feedBuffer(analyzer, buffer); },
                                   [&analyzer]() { analyzer.markDiscontinuity(); }, options.sampled);

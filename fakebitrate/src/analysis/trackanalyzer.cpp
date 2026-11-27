@@ -35,7 +35,7 @@ TrackAnalyzer::TrackAnalyzer(const StreamInfo& stream, const AnalysisOptions& op
         const auto framesFor = [&stream](double seconds) {
             return static_cast<uint64_t>(std::llround(seconds * stream.sampleRate));
         };
-        m_excerpt.emplace(stream.channels, 0, framesFor(options.params.gridExcerptSeconds),
+        m_excerpt.emplace(stream.channels, framesFor(options.params.gridExcerptSeconds),
                           framesFor(options.params.gridMinSeconds));
     }
 }
@@ -69,15 +69,6 @@ void TrackAnalyzer::markDiscontinuity()
     if(m_excerpt) {
         m_excerpt->markDiscontinuity();
     }
-}
-
-void TrackAnalyzer::setExpectedFrames(uint64_t frames)
-{
-    if(!m_excerpt) {
-        return;
-    }
-    const auto excerpt = static_cast<uint64_t>(std::llround(m_options.params.gridExcerptSeconds * m_stream.sampleRate));
-    m_excerpt->setStartFrame(frames > excerpt ? (frames - excerpt) / 2 : 0);
 }
 
 AnalysisResult TrackAnalyzer::finish()

@@ -72,18 +72,4 @@ inline std::optional<StreamInfo> probeStream(const QString& path)
     return info;
 }
 
-//! Container duration in seconds via ffprobe, 0 when unknown.
-inline double probeDurationSeconds(const QString& path)
-{
-    using namespace Qt::StringLiterals;
-
-    QProcess probe;
-    probe.start(u"ffprobe"_s, {u"-v"_s, u"error"_s, u"-show_entries"_s, u"format=duration"_s, u"-of"_s,
-                               u"default=noprint_wrappers=1:nokey=1"_s, path});
-    if(!probe.waitForFinished(-1) || probe.exitCode() != 0) {
-        return 0.0;
-    }
-    return QString::fromUtf8(probe.readAllStandardOutput()).trimmed().toDouble();
-}
-
 } // namespace Fooyin::FakeBitrate

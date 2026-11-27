@@ -146,33 +146,54 @@ enum class MdctWindowShape : uint8_t
 [[nodiscard]] CodecGridAnalysis analyse(std::span<const float> mono, int sampleRate);
 
 /*!
- * Captures one contiguous mono excerpt from the decoded stream.
+ * Builds the mono excerpt the grid is read from, avoiding clipped audio.
  *
- * Capturing starts at the first frame at or after the start frame and stops
- * after the maximum length. A discontinuity (sampled reading) ends a run that
- * is already long enough, otherwise the run is discarded and capturing
- * restarts.
+ * Decoded lossy audio often overshoots full scale; written to integer PCM it
+ * clips, and every clipped sample spreads energy over all coefficients of
+ * its frame, filling the holes the grid is made of. So instead of one fixed
+ * stretch, the stream is cut into chunks of ChunkFrames (a multiple of 9216,
+ * the least common multiple of the MP3 granule and the AAC/Vorbis hop) and
+ * the chunks with the fewest clipped samples (then the loudest) are kept.
+ * Because every chunk starts on a multiple of 9216 frames, concatenating
+ * them keeps the encoder's frame alignment.
+ *
+ * A discontinuity (sampled reading) starts a new run with its own
+ * alignment; the excerpt only uses chunks from one run, the one with the
+ * most chunks.
  */
 class ExcerptCollector
 {
 public:
-    ExcerptCollector(int channels, uint64_t startFrame, uint64_t maxFrames, uint64_t minFrames);
+    static constexpr uint64_t ChunkFrames = 4 * 9216;
+    static constexpr float ClipLevel      = 0.9999F;
 
-    void setStartFrame(uint64_t startFrame);
+    ExcerptCollector(int channels, uint64_t maxFrames, uint64_t minFrames);
+
     void add(std::span<const float> interleaved);
     void markDiscontinuity();
 
-    //! The captured excerpt, or an empty span when it is shorter than the minimum.
-    [[nodiscard]] std::span<const float> excerpt() const;
+    //! The selected chunks in stream order, or empty when fewer than the minimum frames were seen.
+    [[nodiscard]] std::vector<float> excerpt() const;
 
 private:
+    struct Chunk
+    {
+        int run{0};
+        uint64_t index{0};
+        uint32_t clipped{0};
+        double energy{0.0};
+        std::vector<float> mono;
+    };
+
+    void finishChunk();
+
     int m_channels;
-    uint64_t m_startFrame;
-    uint64_t m_maxFrames;
+    std::size_t m_maxChunks;
     uint64_t m_minFrames;
-    uint64_t m_position{0};
-    bool m_done{false};
-    std::vector<float> m_mono;
+    int m_run{0};
+    uint64_t m_runChunks{0};
+    Chunk m_current;
+    std::vector<Chunk> m_kept;
 };
 
 } // namespace Fooyin::FakeBitrate::Grid

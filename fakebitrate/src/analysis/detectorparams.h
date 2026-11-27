@@ -85,7 +85,7 @@ struct DetectorParams
     double hiresGapToleranceDb{10.0};    ///< 44.1 vs 48k: content between both Nyquists within this of the band below
 
     // ---- Codec frame grid (see Grid::analyse) ----
-    double gridExcerptSeconds{30.0};     ///< Mono excerpt taken from the middle of the track
+    double gridExcerptSeconds{30.0};     ///< Mono excerpt, assembled from the least clipped chunks
     double gridMinSeconds{8.0};          ///< Shorter contiguous audio is not read
     double gridReviewRatio{2.0};         ///< Grid counts as supporting evidence (genuine p99.9 ≈ 1.6)
     double gridStrongRatio{3.0};         ///< Grid alone convicts

@@ -70,29 +70,22 @@ TEST(TrackAnalyzer, CodecGridIsReadOnLosslessInput)
     EXPECT_FALSE(result.gridFamily.has_value());
     EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecGrid));
 
-    const auto stereo = Gen::toStereo(noise);
-    const auto run    = [&stereo](const StreamInfo& stream, const AnalysisOptions& options, uint64_t expected) {
+    const auto run = [](const std::vector<float>& mono, const StreamInfo& stream, const AnalysisOptions& options) {
         TrackAnalyzer analyzer{stream, options};
-        if(expected > 0) {
-            analyzer.setExpectedFrames(expected);
-        }
-        analyzer.addFloat(stereo);
+        analyzer.addFloat(Gen::toStereo(mono));
         return analyzer.finish();
     };
 
-    // Disabled, lossy input, or an excerpt that would start past the end: no reading.
+    // Disabled, lossy input, or too short a stream: no reading.
     AnalysisOptions noGrid;
     noGrid.checkCodecGrid = false;
-    EXPECT_FALSE(run(cdStream(), noGrid, 0).gridRatio.has_value());
+    EXPECT_FALSE(run(noise, cdStream(), noGrid).gridRatio.has_value());
     StreamInfo lossy  = cdStream();
     lossy.lossless    = false;
     lossy.lossyFamily = CodecFamily::Mp3;
-    EXPECT_FALSE(run(lossy, AnalysisOptions{}, 1000000).gridRatio.has_value());
-    EXPECT_FALSE(run(cdStream(), AnalysisOptions{}, 100ULL * Rate).gridRatio.has_value());
-    // Centred on a 14 s track: the excerpt is the whole 12 s minus the first second.
-    EXPECT_TRUE(run(cdStream(), AnalysisOptions{}, 14ULL * Rate).gridRatio.has_value());
-    // Shorter than the excerpt: it starts at the beginning.
-    EXPECT_TRUE(run(cdStream(), AnalysisOptions{}, 10ULL * Rate).gridRatio.has_value());
+    EXPECT_FALSE(run(noise, lossy, AnalysisOptions{}).gridRatio.has_value());
+    const std::vector<float> shortClip(noise.begin(), noise.begin() + 7 * Rate);
+    EXPECT_FALSE(run(shortClip, cdStream(), AnalysisOptions{}).gridRatio.has_value());
 }
 
 TEST(TrackAnalyzer, FullBandIsGenuine)

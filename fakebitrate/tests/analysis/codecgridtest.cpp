@@ -25,6 +25,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <numbers>
 #include <random>
 
@@ -353,65 +354,114 @@ TEST_F(RealEncoderGrid, VorbisQ6)
 
 // ---- Excerpt collector ----
 
-std::vector<float> ramp(std::size_t frames, int channels, float first = 0.0F)
+constexpr auto Chunk = static_cast<std::size_t>(ExcerptCollector::ChunkFrames);
+
+//! @p chunks stereo chunks; chunk i has mono value values[i] (channels differ by ±0.01).
+std::vector<float> chunks(std::initializer_list<float> values, std::size_t frames = Chunk)
 {
-    std::vector<float> data(frames * static_cast<std::size_t>(channels));
-    for(std::size_t f{0}; f < frames; ++f) {
-        for(int c{0}; c < channels; ++c) {
-            // Channels differ; their mean is first + f.
-            data[f * channels + c] = first + static_cast<float>(f) + (c == 0 ? -1.0F : 1.0F) * (channels > 1);
+    std::vector<float> data;
+    for(const float value : values) {
+        for(std::size_t f{0}; f < frames; ++f) {
+            data.push_back(value - 0.01F);
+            data.push_back(value + 0.01F);
         }
     }
     return data;
 }
 
-TEST(ExcerptCollector, StartsAtTheStartFrameAndStopsAtTheMaximum)
+std::vector<float> chunkValues(const std::vector<float>& mono)
 {
-    ExcerptCollector collector{2, 10, 25, 5};
-    collector.add(ramp(8, 2));       // frames 0-7: before the start
-    EXPECT_TRUE(collector.excerpt().empty());
-    collector.add(ramp(20, 2, 8));   // frames 8-27
-    collector.add(ramp(20, 2, 28));  // frames 28-47
+    std::vector<float> values;
+    for(std::size_t i{0}; i < mono.size(); i += Chunk) {
+        values.push_back(mono[i]);
+    }
+    return values;
+}
+
+TEST(ExcerptCollector, ChunkLengthKeepsEveryCodecAlignment)
+{
+    static_assert(ExcerptCollector::ChunkFrames % 576 == 0);
+    static_assert(ExcerptCollector::ChunkFrames % 1024 == 0);
+}
+
+TEST(ExcerptCollector, PrefersUnclippedThenLoudChunks)
+{
+    ExcerptCollector collector{2, 2 * Chunk, Chunk};
+    auto data = chunks({0.1F, 0.2F, 0.3F, 0.15F});
+    data[2 * Chunk * 2 + 10] = 1.0F;  // one clipped sample in the loudest chunk (0.3)
+    collector.add(data);
+    // 0.3 is clipped; of the clean ones the two loudest are kept, in stream order.
     const auto excerpt = collector.excerpt();
-    ASSERT_EQ(excerpt.size(), 25U);
-    EXPECT_FLOAT_EQ(excerpt.front(), 10.0F);  // mono = mean of the channels
-    EXPECT_FLOAT_EQ(excerpt.back(), 34.0F);
+    ASSERT_EQ(excerpt.size(), 2 * Chunk);
+    const auto values = chunkValues(excerpt);
+    EXPECT_FLOAT_EQ(values[0], 0.2F);
+    EXPECT_FLOAT_EQ(values[1], 0.15F);
 }
 
-TEST(ExcerptCollector, StartFrameCanOnlyChangeBeforeAudio)
+TEST(ExcerptCollector, LeastClippedWhenEveryChunkClips)
 {
-    ExcerptCollector collector{1, 0, 10, 1};
-    collector.setStartFrame(5);
-    collector.add(ramp(10, 1));
-    collector.setStartFrame(0);  // ignored
-    collector.add(ramp(10, 1, 10));
-    ASSERT_EQ(collector.excerpt().size(), 10U);
-    EXPECT_FLOAT_EQ(collector.excerpt().front(), 5.0F);
-}
-
-TEST(ExcerptCollector, Discontinuities)
-{
-    ExcerptCollector collector{1, 0, 100, 10};
-    collector.add(ramp(6, 1));  // too short a run: discarded at the discontinuity
-    collector.markDiscontinuity();
-    EXPECT_TRUE(collector.excerpt().empty());
-    collector.add(ramp(12, 1, 100));  // long enough: kept, capture ends
-    collector.markDiscontinuity();
-    collector.add(ramp(50, 1, 500));
-    collector.markDiscontinuity();
+    ExcerptCollector collector{1, Chunk, Chunk};
+    std::vector<float> data(3 * Chunk, 0.5F);
+    for(std::size_t i{0}; i < 30; ++i) {
+        data[i]             = 1.0F;   // chunk 0: 30 clipped
+        data[Chunk + i * 2] = -1.0F;  // chunk 1: 30 clipped
+    }
+    data[2 * Chunk] = 1.0F;  // chunk 2: one
+    collector.add(data);
     const auto excerpt = collector.excerpt();
-    ASSERT_EQ(excerpt.size(), 12U);
-    EXPECT_FLOAT_EQ(excerpt.front(), 100.0F);
+    ASSERT_EQ(excerpt.size(), Chunk);
+    EXPECT_FLOAT_EQ(excerpt.front(), 1.0F);
 }
 
-TEST(ExcerptCollector, ShortStreamGivesNoExcerpt)
+TEST(ExcerptCollector, RunsAfterDiscontinuities)
 {
-    ExcerptCollector collector{1, 0, 100, 10};
-    collector.add(ramp(5, 1));
+    ExcerptCollector collector{2, 4 * Chunk, Chunk};
+    collector.add(chunks({0.1F}));
+    collector.add(chunks({0.9F}, Chunk / 2));  // partial chunk: dropped at the discontinuity
+    collector.markDiscontinuity();
+    collector.add(chunks({0.2F, 0.3F}));
+    collector.markDiscontinuity();
+    collector.add(chunks({0.4F}));
+    // The second run has the most chunks.
+    const auto values = chunkValues(collector.excerpt());
+    ASSERT_EQ(values.size(), 2U);
+    EXPECT_FLOAT_EQ(values[0], 0.2F);
+    EXPECT_FLOAT_EQ(values[1], 0.3F);
+}
+
+TEST(ExcerptCollector, TooLittleAudioGivesNoExcerpt)
+{
+    ExcerptCollector collector{1, 10 * Chunk, 2 * Chunk};
+    collector.add(std::vector<float>(Chunk + Chunk / 2, 0.1F));
     EXPECT_TRUE(collector.excerpt().empty());
-    ExcerptCollector zeroChannels{0, 0, 4, 2};  // treated as mono
-    zeroChannels.add(ramp(4, 1));
-    EXPECT_EQ(zeroChannels.excerpt().size(), 4U);
+    collector.add(std::vector<float>(Chunk, 0.1F));
+    EXPECT_EQ(collector.excerpt().size(), 2 * Chunk);
+
+    ExcerptCollector zeroChannels{0, Chunk, Chunk};  // treated as mono
+    zeroChannels.add(std::vector<float>(Chunk, 0.1F));
+    EXPECT_EQ(zeroChannels.excerpt().size(), Chunk);
+    EXPECT_TRUE(ExcerptCollector(2, Chunk, Chunk).excerpt().empty());
+}
+
+TEST(ExcerptCollector, ClippedPassagesNoLongerHideTheGrid)
+{
+    // A grid that clips everywhere except a quieter first 6 s (overshooting decoded audio).
+    auto coded = mdctCoded(kbdWindow(Block), 24.0, 300, 0.5);
+    for(std::size_t i{static_cast<std::size_t>(6 * Rate)}; i < coded.size(); ++i) {
+        coded[i] = std::clamp(coded[i] * 4.0F, -1.0F, 1.0F);
+    }
+
+    const auto whole = mdctAlignment(coded, Rate, MdctWindowShape::Kbd);
+    ASSERT_TRUE(whole.has_value());
+
+    ExcerptCollector collector{1, static_cast<uint64_t>(5 * Rate), static_cast<uint64_t>(4 * Rate)};
+    collector.add(coded);
+    const auto excerpt = collector.excerpt();
+    const auto selected = mdctAlignment(excerpt, Rate, MdctWindowShape::Kbd);
+    ASSERT_TRUE(selected.has_value());
+    EXPECT_GT(selected->ratio, 5.0);
+    EXPECT_GT(selected->ratio, whole->ratio * 2.0);
+    EXPECT_EQ(selected->offset, 300);  // chunk boundaries keep the alignment
 }
 
 } // namespace

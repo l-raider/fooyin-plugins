@@ -55,12 +55,6 @@ public:
     void addLeftAligned(std::span<const int32_t> samples);
     void addS16(std::span<const int16_t> samples);
     void markDiscontinuity();
-    /*!
-     * Number of frames that will be fed in total, when known. Centres the
-     * codec-grid excerpt; without it the excerpt starts at the beginning.
-     * Must be called before any audio is added.
-     */
-    void setExpectedFrames(uint64_t frames);
 
     [[nodiscard]] AnalysisResult finish();
 

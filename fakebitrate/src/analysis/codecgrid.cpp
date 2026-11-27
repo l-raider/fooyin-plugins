@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <map>
 #include <cmath>
 #include <numbers>
 #include <numeric>
@@ -589,59 +590,102 @@ CodecGridAnalysis analyse(std::span<const float> mono, int sampleRate)
 
 // ---- ExcerptCollector ----
 
-ExcerptCollector::ExcerptCollector(int channels, uint64_t startFrame, uint64_t maxFrames, uint64_t minFrames)
+ExcerptCollector::ExcerptCollector(int channels, uint64_t maxFrames, uint64_t minFrames)
     : m_channels{std::max(1, channels)}
-    , m_startFrame{startFrame}
-    , m_maxFrames{maxFrames}
-    , m_minFrames{std::min(minFrames, maxFrames)}
+    , m_maxChunks{static_cast<std::size_t>(std::max<uint64_t>(1, (maxFrames + ChunkFrames - 1) / ChunkFrames))}
+    , m_minFrames{minFrames}
 {
-    m_mono.reserve(static_cast<std::size_t>(maxFrames));
-}
-
-void ExcerptCollector::setStartFrame(uint64_t startFrame)
-{
-    if(m_position == 0) {
-        m_startFrame = startFrame;
-    }
+    m_current.mono.reserve(ChunkFrames);
 }
 
 void ExcerptCollector::add(std::span<const float> interleaved)
 {
-    const auto channels = static_cast<std::size_t>(m_channels);
+    const auto channels      = static_cast<std::size_t>(m_channels);
     const std::size_t frames = interleaved.size() / channels;
     const float scale        = 1.0F / static_cast<float>(m_channels);
 
-    std::size_t frame{0};
-    if(m_position < m_startFrame) {
-        frame = static_cast<std::size_t>(std::min<uint64_t>(frames, m_startFrame - m_position));
-    }
-    for(; frame < frames && !m_done; ++frame) {
+    for(std::size_t frame{0}; frame < frames; ++frame) {
         const auto samples = interleaved.subspan(frame * channels, channels);
-        m_mono.push_back(std::reduce(samples.begin(), samples.end(), 0.0F) * scale);
-        m_done = m_mono.size() >= m_maxFrames;
+        float sum{0.0F};
+        for(const float sample : samples) {
+            sum += sample;
+            m_current.clipped += std::abs(sample) >= ClipLevel ? 1U : 0U;
+        }
+        const float mono = sum * scale;
+        m_current.mono.push_back(mono);
+        m_current.energy += static_cast<double>(mono) * mono;
+        if(m_current.mono.size() == ChunkFrames) {
+            finishChunk();
+        }
     }
-    m_position += frames;
+}
+
+void ExcerptCollector::finishChunk()
+{
+    m_current.run   = m_run;
+    m_current.index = m_runChunks++;
+    m_kept.push_back(std::move(m_current));
+    m_current = {};
+    m_current.mono.reserve(ChunkFrames);
+
+    // Keep the best chunks of this run: fewest clipped samples, then loudest.
+    const auto inRun = [this](const Chunk& chunk) { return chunk.run == m_run; };
+    if(static_cast<std::size_t>(std::ranges::count_if(m_kept, inRun)) > m_maxChunks) {
+        const auto worse = [](const Chunk& a, const Chunk& b) {
+            return a.clipped != b.clipped ? a.clipped < b.clipped : a.energy > b.energy;
+        };
+        auto worst = m_kept.end();
+        for(auto it = m_kept.begin(); it != m_kept.end(); ++it) {
+            if(inRun(*it) && (worst == m_kept.end() || worse(*worst, *it))) {
+                worst = it;
+            }
+        }
+        m_kept.erase(worst);
+    }
 }
 
 void ExcerptCollector::markDiscontinuity()
 {
-    if(m_done) {
-        return;
-    }
-    if(m_mono.size() >= m_minFrames && !m_mono.empty()) {
-        m_done = true;
-    }
-    else {
-        m_mono.clear();
-    }
+    // A partial chunk cannot be aligned with the next run: drop it.
+    m_current = {};
+    m_current.mono.reserve(ChunkFrames);
+    ++m_run;
+    m_runChunks = 0;
 }
 
-std::span<const float> ExcerptCollector::excerpt() const
+std::vector<float> ExcerptCollector::excerpt() const
 {
-    if(m_mono.empty() || m_mono.size() < m_minFrames) {
+    // The run with the most kept chunks, then the fewest clipped samples.
+    std::map<int, std::pair<std::size_t, uint64_t>> runs;
+    for(const auto& chunk : m_kept) {
+        auto& [count, clipped] = runs[chunk.run];
+        ++count;
+        clipped += chunk.clipped;
+    }
+    std::optional<int> best;
+    for(const auto& [run, stats] : runs) {
+        if(!best || stats.first > runs[*best].first
+           || (stats.first == runs[*best].first && stats.second < runs[*best].second)) {
+            best = run;
+        }
+    }
+    if(!best || runs[*best].first * ChunkFrames < m_minFrames) {
         return {};
     }
-    return m_mono;
+
+    std::vector<const Chunk*> selected;
+    for(const auto& chunk : m_kept) {
+        if(chunk.run == *best) {
+            selected.push_back(&chunk);
+        }
+    }
+    std::ranges::sort(selected, {}, &Chunk::index);
+    std::vector<float> mono;
+    mono.reserve(selected.size() * ChunkFrames);
+    for(const Chunk* chunk : selected) {
+        mono.insert(mono.end(), chunk->mono.begin(), chunk->mono.end());
+    }
+    return mono;
 }
 
 } // namespace Fooyin::FakeBitrate::Grid

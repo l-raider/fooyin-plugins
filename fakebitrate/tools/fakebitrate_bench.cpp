@@ -82,7 +82,6 @@ std::optional<AnalysisResult> analyseFile(const QString& path, const AnalysisOpt
     }
 
     TrackAnalyzer analyzer{*stream, options};
-    analyzer.setExpectedFrames(static_cast<uint64_t>(probeDurationSeconds(path) * stream->sampleRate));
     std::vector<float> floats;
     QByteArray pending;
     while(ffmpeg.waitForReadyRead(-1) || ffmpeg.bytesAvailable() > 0) {
@@ -132,7 +131,7 @@ int main(int argc, char** argv)
                  "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "source");
     for(const QString& path : args) {
         const auto result = analyseFile(path, options);
-        const std::string name = QFileInfo{path}.fileName().left(46).toStdString();
+        const std::string name = QFileInfo{path}.fileName().toStdString();
         if(!result) {
             std::println("{:<46} ERROR", name);
             continue;
