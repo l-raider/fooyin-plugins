@@ -92,6 +92,10 @@ struct DetectorParams
     double stepsReviewExcess{0.10};      ///< Quantizer steps count as support (genuine max ≈ 0.04)
     double stepsStrongExcess{0.15};      ///< Quantizer steps alone convict
 
+    // ---- lossprint classifier ----
+    double classifierSupport{0.90};      ///< P(transcode) that counts as an evidence family
+    double classifierStrong{0.99};       ///< Convicts a full-band file alone, a wall with one more family
+
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
 
@@ -108,6 +112,8 @@ struct DetectorParams
                 params.gridStrongRatio  = 4.0;
                 params.stepsReviewExcess = 0.15;
                 params.stepsStrongExcess = 0.25;
+                params.classifierSupport = 0.95;
+                params.classifierStrong  = 0.995;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -120,6 +126,8 @@ struct DetectorParams
                 params.gridStrongRatio  = 2.5;
                 params.stepsReviewExcess = 0.07;
                 params.stepsStrongExcess = 0.12;
+                params.classifierSupport = 0.80;
+                params.classifierStrong  = 0.97;
                 break;
         }
         return params;

@@ -34,6 +34,7 @@ struct VerdictInputs
     HiResAnalysis hires;
     BitDepthAnalysis bits;
     CodecGridAnalysis grid;
+    std::optional<ClassifierReading> classifier;
 };
 
 /*!
@@ -41,13 +42,17 @@ struct VerdictInputs
  *
  * Lossless axis: a wall alone never convicts. Supporting evidence families
  * are (1) digital silence above the wall, (2) the wall recurring in loud
- * segments, (3) a known encoder edge, (4) a codec frame grid at or above
- * the review ratio. LikelyTranscode needs DetectorParams::convictFamilies of
- * them. Near Nyquist, where mastering brick walls live too, it needs three
- * and one of them must be a codec grid. A grid
- * at or above the strong ratio convicts on its own, with or without a wall:
- * it reads the encoder's arithmetic, not its lowpass. A gentle slope is a mastering roll-off
- * unless the region above is digitally silent.
+ * segments, (3) a known encoder edge, (4) a codec frame grid (holes or
+ * quantizer steps) at or above the review level, (5) the lossprint
+ * classifier at or above its support probability. LikelyTranscode needs
+ * DetectorParams::convictFamilies of them. Near Nyquist, where mastering
+ * brick walls live too, it needs three and one of them must be the grid or
+ * the classifier. A strong grid convicts on its own, with or without a
+ * wall: it reads the encoder's arithmetic, not its lowpass. A strong
+ * classifier convicts a full-band file alone and a walled one with one more
+ * family. A low classifier score never clears other evidence. A gentle
+ * slope is a mastering roll-off unless the region above is digitally silent
+ * or the grid or classifier is strong.
  *
  * Lossy axis: a wall far below what the declared bitrate class produces
  * means the file was transcoded from a lower bitrate.

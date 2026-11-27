@@ -238,6 +238,21 @@ QString reasonText(const Reason& reason)
                            .arg(QString::fromStdString(reason.text), ratio(reason.a));
         case ReasonKind::NoCodecGrid:
             return tr("No MP3, AAC or Vorbis frame grid (%1×; genuine audio reads about 1.3×).").arg(ratio(reason.a));
+        case ReasonKind::Classifier: {
+            const QString probability = reason.a >= 0.9995 ? u">99.9%"_s
+                                      : reason.a < 0.0005  ? u"<0.1%"_s
+                                                           : QString::number(reason.a * 100.0, 'f', 1) + u'%';
+            if(reason.c >= 2.0) {
+                return tr("lossprint classifier: %1 transcode (%2 probability, about %3 kbps).")
+                    .arg(QString::fromStdString(reason.text), probability)
+                    .arg(std::lround(reason.b));
+            }
+            if(reason.c >= 1.0) {
+                return tr("lossprint classifier suggests a %1 transcode (%2 probability).")
+                    .arg(QString::fromStdString(reason.text), probability);
+            }
+            return tr("lossprint classifier finds no transcode (%1 probability).").arg(probability);
+        }
         case ReasonKind::QuantizerSteps: {
             const QString shares = tr("%1% of frequency bands at the encoder's alignment, %2% elsewhere")
                                        .arg(std::lround(reason.a * 100.0))

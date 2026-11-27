@@ -533,5 +533,146 @@ TEST(Verdict, StepsThresholdsFollowSensitivity)
     EXPECT_EQ(decide(faint, DetectorParams{}).verdict, LosslessVerdict::Genuine);
 }
 
+
+// ---- lossprint classifier ----
+
+VerdictInputs withClassifier(VerdictInputs in, double probability, std::string encoder = "Opus", double kbps = 160.0)
+{
+    in.classifier = ClassifierReading{.probability = probability, .encoder = std::move(encoder), .bitrateKbps = kbps,
+                                      .windows = 6};
+    return in;
+}
+
+const Reason* classifierReason(const AnalysisResult& result)
+{
+    const auto it = std::ranges::find(result.reasons, ReasonKind::Classifier, &Reason::kind);
+    return it == result.reasons.end() ? nullptr : &*it;
+}
+
+TEST(Verdict, StrongClassifierConvictsAFullBandFile)
+{
+    // An Opus or MP2 transcode: no wall, no MP3/AAC/Vorbis grid.
+    const auto result = decide(withClassifier(genuineInputs(), 0.9995), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.confidence, 94);
+    EXPECT_EQ(result.sourceEstimate, "Opus ~160 kbps");
+    ASSERT_TRUE(result.classifier.has_value());
+    EXPECT_DOUBLE_EQ(result.classifier->probability, 0.9995);
+    const Reason* reason = classifierReason(result);
+    ASSERT_NE(reason, nullptr);
+    EXPECT_DOUBLE_EQ(reason->c, 2.0);
+    EXPECT_EQ(reason->text, "Opus");
+    EXPECT_DOUBLE_EQ(reason->b, 160.0);
+
+    EXPECT_EQ(decide(withClassifier(genuineInputs(), 1.0), DetectorParams{}).confidence, 95);
+    EXPECT_EQ(decide(withClassifier(genuineInputs(), 0.99), DetectorParams{}).confidence, 80);
+}
+
+TEST(Verdict, SupportingClassifierAloneIsUncertain)
+{
+    const auto result = decide(withClassifier(genuineInputs(), 0.95, "MP2", 384.0), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 45);
+    EXPECT_EQ(result.sourceEstimate, "MP2 ~384 kbps");
+    ASSERT_NE(classifierReason(result), nullptr);
+    EXPECT_DOUBLE_EQ(classifierReason(result)->c, 1.0);
+}
+
+TEST(Verdict, ClassifierAndAReviewGridConvictTogether)
+{
+    auto in           = withClassifier(genuineInputs(), 0.92, "MP3", 250.0);
+    in.grid.measured  = true;
+    in.grid.mp3Ratio  = 2.4;
+    const auto result = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.confidence, 85);
+    EXPECT_EQ(result.gridFamily, CodecFamily::Mp3);  // the grid names the source
+    EXPECT_TRUE(result.hasReason(ReasonKind::CodecGrid));
+    EXPECT_TRUE(result.hasReason(ReasonKind::Classifier));
+}
+
+TEST(Verdict, ALowClassifierScoreNeverClears)
+{
+    const auto convicted = decide(withClassifier(transcodeInputs(), 0.001, "MP3"), DetectorParams{});
+    EXPECT_EQ(convicted.verdict, LosslessVerdict::LikelyTranscode);
+    ASSERT_NE(classifierReason(convicted), nullptr);
+    EXPECT_DOUBLE_EQ(classifierReason(convicted)->c, 0.0);
+
+    const auto genuine = decide(withClassifier(genuineInputs(), 0.01, "AAC"), DetectorParams{});
+    EXPECT_EQ(genuine.verdict, LosslessVerdict::Genuine);
+    ASSERT_NE(classifierReason(genuine), nullptr);
+    EXPECT_DOUBLE_EQ(classifierReason(genuine)->c, 0.0);
+}
+
+TEST(Verdict, ClassifierCompletesANearNyquistWall)
+{
+    // A 20 kHz wall: a mastering brick wall or Opus / MP3 320k.
+    auto in                  = transcodeInputs();
+    in.cutoff.wall->cutoffHz = 20060.0;
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(withClassifier(in, 0.93), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(decide(withClassifier(in, 0.2), DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+}
+
+TEST(Verdict, StrongClassifierNeedsOneMoreFamilyAtAWall)
+{
+    // A wall with content above it and no consistency: the encoder match is its only family.
+    auto in                      = transcodeInputs();
+    in.cutoff.wall->floorDb      = -60.0;
+    in.cutoff.segmentConsistency = 0.1;
+    const auto oneFamily         = decide(in, DetectorParams{});
+    ASSERT_TRUE(oneFamily.hasReason(ReasonKind::MatchesEncoder));
+    EXPECT_EQ(oneFamily.verdict, LosslessVerdict::Uncertain);
+    const auto withModel = decide(withClassifier(in, 0.995, "MP3", 128.0), DetectorParams{});
+    EXPECT_EQ(withModel.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_GE(withModel.confidence, 87);
+    EXPECT_NE(withModel.sourceEstimate.find("MP3 128k"), std::string::npos);  // the wall's estimate stays
+
+    // With no other family, even a strong classifier only supports (two families needed).
+    double unmatched{10000.0};
+    while(!estimateSources(unmatched, DetectorParams{}.signatureToleranceScale).empty()) {
+        unmatched += 25.0;
+    }
+    ASSERT_LT(unmatched, 16000.0);
+    in.cutoff.wall->cutoffHz = unmatched;
+    const auto noFamily      = decide(withClassifier(in, 0.995, "AAC", 96.0), DetectorParams{});
+    ASSERT_TRUE(noFamily.hasReason(ReasonKind::NoEncoderMatch));
+    EXPECT_EQ(noFamily.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(noFamily.sourceEstimate, "AAC ~96 kbps");
+}
+
+TEST(Verdict, StrongClassifierOverridesAMasteringSlope)
+{
+    auto in                 = transcodeInputs();
+    in.cutoff.wall->stepDb  = 6.0;
+    in.cutoff.wall->floorDb = -60.0;
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::BandLimited);
+    EXPECT_EQ(decide(withClassifier(in, 0.999), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+}
+
+TEST(Verdict, ClassifierIsIgnoredForLossyInput)
+{
+    auto in                = withClassifier(genuineInputs(), 0.9999);
+    in.stream.lossless     = false;
+    in.stream.lossyFamily  = CodecFamily::Mp3;
+    in.stream.declaredKbps = 320;
+    const auto result      = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::ConsistentLossy);
+    EXPECT_FALSE(result.classifier.has_value());
+    EXPECT_FALSE(result.hasReason(ReasonKind::Classifier));
+}
+
+TEST(Verdict, ClassifierThresholdsFollowSensitivity)
+{
+    const auto strong = withClassifier(genuineInputs(), 0.993);
+    EXPECT_EQ(decide(strong, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(strong, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    const auto faint = withClassifier(genuineInputs(), 0.85);
+    EXPECT_EQ(decide(faint, DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(faint, DetectorParams{}).verdict, LosslessVerdict::Genuine);
+}
+
 } // namespace
 } // namespace Fooyin::FakeBitrate

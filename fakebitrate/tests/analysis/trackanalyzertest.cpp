@@ -88,6 +88,44 @@ TEST(TrackAnalyzer, CodecGridIsReadOnLosslessInput)
     EXPECT_FALSE(run(shortClip, cdStream(), AnalysisOptions{}).gridRatio.has_value());
 }
 
+TEST(TrackAnalyzer, LossprintRunsOnLosslessInputOfKnownLength)
+{
+    const auto noise = Gen::shapedNoise(Rate, 6.0, Gen::fullBand(), 5);
+    const auto run   = [&noise](const StreamInfo& stream, const AnalysisOptions& options) {
+        TrackAnalyzer analyzer{stream, options};
+        analyzer.addFloat(Gen::toStereo(noise));
+        return analyzer.finish();
+    };
+    StreamInfo stream      = cdStream();
+    stream.estimatedFrames = noise.size();
+    const auto result      = run(stream, AnalysisOptions{});
+    ASSERT_TRUE(result.classifier.has_value());
+    EXPECT_EQ(result.classifier->windows, 1);
+    EXPECT_GE(result.classifier->probability, 0.0);
+    EXPECT_LE(result.classifier->probability, 1.0);
+    EXPECT_FALSE(result.classifier->encoder.empty());
+
+    // Disabled, lossy input, or an unknown length: not run.
+    AnalysisOptions off;
+    off.useLossprint = false;
+    EXPECT_FALSE(run(stream, off).classifier.has_value());
+    StreamInfo lossy  = stream;
+    lossy.lossless    = false;
+    lossy.lossyFamily = CodecFamily::Mp3;
+    EXPECT_FALSE(run(lossy, AnalysisOptions{}).classifier.has_value());
+    EXPECT_FALSE(run(cdStream(), AnalysisOptions{}).classifier.has_value());
+
+    // Sampled reading: each run is a window.
+    TrackAnalyzer sampled{stream, AnalysisOptions{}};
+    const auto stereo = Gen::toStereo(noise);
+    sampled.addFloat(std::span{stereo}.first(stereo.size() / 2));
+    sampled.markDiscontinuity();
+    sampled.addFloat(std::span{stereo}.subspan(stereo.size() / 2));
+    const auto sampledResult = sampled.finish();
+    ASSERT_TRUE(sampledResult.classifier.has_value());
+    EXPECT_EQ(sampledResult.classifier->windows, 2);
+}
+
 TEST(TrackAnalyzer, FullBandIsGenuine)
 {
     const auto result = analyse(Gen::shapedNoise(Rate, 30.0, Gen::fullBand(), 32));

@@ -63,6 +63,7 @@ ScanOptions ScanOptions::fromSettings(const FakeBitrateSettings& settings)
     options.analysis.checkLossy = settings.checkLossy;
     options.analysis.checkHiRes = settings.checkHiRes;
     options.analysis.checkCodecGrid = settings.checkCodecGrid;
+    options.analysis.useLossprint   = settings.useLossprint;
     if(settings.mode == AnalysisMode::Sampled) {
         options.sampled = SampledReading{.windows       = FakeBitrateSettings::SampledWindows,
                                          .windowSeconds = FakeBitrateSettings::SampledWindowSecond};
@@ -78,6 +79,9 @@ StreamInfo streamInfoFor(const Track& track, const AudioFormat& decoded)
     info.sampleRate   = decoded.sampleRate();
     info.channels     = decoded.channelCount();
     info.declaredKbps = std::max(0, track.bitrate());
+    if(track.duration() > 0 && info.sampleRate > 0) {
+        info.estimatedFrames = track.duration() * static_cast<uint64_t>(info.sampleRate) / 1000;
+    }
 
     const QString codec    = track.codec();
     const QString encoding = track.encoding();

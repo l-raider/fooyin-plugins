@@ -38,6 +38,13 @@ TrackAnalyzer::TrackAnalyzer(const StreamInfo& stream, const AnalysisOptions& op
         m_excerpt.emplace(stream.channels, framesFor(options.params.gridExcerptSeconds),
                           framesFor(options.params.gridMinSeconds));
     }
+    if(stream.lossless && options.useLossprint && stream.sampleRate > 0 && Lossprint::Model::embedded()) {
+        Lossprint::ClipCollector collector{stream.channels, static_cast<uint32_t>(stream.sampleRate),
+                                           stream.estimatedFrames};
+        if(collector.isActive()) {
+            m_lossprint.emplace(std::move(collector));
+        }
+    }
 }
 
 bool TrackAnalyzer::isValid() const
@@ -50,6 +57,9 @@ void TrackAnalyzer::addFloat(std::span<const float> interleaved)
     m_accumulator.addInterleaved(interleaved);
     if(m_excerpt) {
         m_excerpt->add(interleaved);
+    }
+    if(m_lossprint) {
+        m_lossprint->add(interleaved);
     }
 }
 
@@ -69,6 +79,9 @@ void TrackAnalyzer::markDiscontinuity()
     if(m_excerpt) {
         m_excerpt->markDiscontinuity();
     }
+    if(m_lossprint) {
+        m_lossprint->markDiscontinuity();
+    }
 }
 
 AnalysisResult TrackAnalyzer::finish()
@@ -87,6 +100,16 @@ AnalysisResult TrackAnalyzer::finish()
         inputs.grid = Grid::analyse(m_excerpt->excerpt(), m_stream.sampleRate);
     }
     inputs.bits        = {.containerBits = m_stream.containerBits, .effectiveBits = m_bits.effectiveBits()};
+    if(m_lossprint) {
+        const auto clips = m_lossprint->clips();
+        if(const auto score = Lossprint::score(*Lossprint::Model::embedded(), clips)) {
+            inputs.classifier = ClassifierReading{
+                .probability = score->transcodeProbability,
+                .encoder     = std::string{Lossprint::encoderName(score->mostLikelyEncoder().first)},
+                .bitrateKbps = score->bitrateKbps,
+                .windows     = score->windows};
+        }
+    }
 
     AnalysisResult result = decide(inputs, m_options.params);
 

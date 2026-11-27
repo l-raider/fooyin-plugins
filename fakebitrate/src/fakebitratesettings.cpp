@@ -78,6 +78,7 @@ FakeBitrateSettings FakeBitrateSettings::load(const QSettings& settings)
     result.checkLossy  = settings.value(QLatin1String{K::CheckLossy}, defaults.checkLossy).toBool();
     result.checkHiRes  = settings.value(QLatin1String{K::CheckHiRes}, defaults.checkHiRes).toBool();
     result.checkCodecGrid = settings.value(QLatin1String{K::CheckCodecGrid}, defaults.checkCodecGrid).toBool();
+    result.useLossprint   = settings.value(QLatin1String{K::UseLossprint}, defaults.useLossprint).toBool();
     result.concurrencyAuto
         = settings.value(QLatin1String{K::ConcurrencyAuto}, defaults.concurrencyAuto).toBool();
     result.concurrencyCount = std::clamp(
@@ -113,6 +114,7 @@ void FakeBitrateSettings::save(QSettings& settings) const
     settings.setValue(QLatin1String{K::CheckLossy}, checkLossy);
     settings.setValue(QLatin1String{K::CheckHiRes}, checkHiRes);
     settings.setValue(QLatin1String{K::CheckCodecGrid}, checkCodecGrid);
+    settings.setValue(QLatin1String{K::UseLossprint}, useLossprint);
     settings.setValue(QLatin1String{K::ConcurrencyAuto}, concurrencyAuto);
     settings.setValue(QLatin1String{K::ConcurrencyCount}, concurrencyCount);
     settings.setValue(QLatin1String{K::TagField}, tagField);

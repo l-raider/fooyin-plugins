@@ -38,7 +38,7 @@ inline std::optional<StreamInfo> probeStream(const QString& path)
     QProcess probe;
     probe.start(u"ffprobe"_s, {u"-v"_s, u"error"_s, u"-select_streams"_s, u"a:0"_s, u"-show_entries"_s,
                                u"stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,bit_rate:"
-                               u"format=bit_rate"_s,
+                               u"format=bit_rate,duration"_s,
                                u"-of"_s, u"json"_s, path});
     if(!probe.waitForFinished(-1) || probe.exitCode() != 0) {
         return {};
@@ -69,6 +69,10 @@ inline std::optional<StreamInfo> probeStream(const QString& path)
         bitRate = root.value(u"format"_s).toObject().value(u"bit_rate"_s).toString().toInt();
     }
     info.declaredKbps = bitRate / 1000;
+    // Like the plugin, the length is only known to the millisecond.
+    const auto durationMs
+        = static_cast<uint64_t>(root.value(u"format"_s).toObject().value(u"duration"_s).toString().toDouble() * 1000.0);
+    info.estimatedFrames = durationMs * static_cast<uint64_t>(info.sampleRate) / 1000;
     return info;
 }
 

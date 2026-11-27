@@ -36,11 +36,23 @@ struct StreamInfo
     bool lossless{true};
     std::optional<CodecFamily> lossyFamily;  ///< Set for lossy input
     int declaredKbps{0};                     ///< Container bitrate, 0 when unknown
+    uint64_t estimatedFrames{0};             ///< From the track's duration; 0 when unknown
 
     [[nodiscard]] double nyquistHz() const
     {
         return sampleRate / 2.0;
     }
+};
+
+//! lossprint neural classifier reading (see Lossprint::TrackScore).
+struct ClassifierReading
+{
+    double probability{0.0};  ///< P(transcode), averaged over the windows
+    std::string encoder;      ///< Most likely source encoder, e.g. "Opus"
+    double bitrateKbps{0.0};  ///< Estimated source bitrate (meaningful when flagged)
+    int windows{0};
+
+    friend bool operator==(const ClassifierReading&, const ClassifierReading&) = default;
 };
 
 //! Averaged spectrum over one segment: 250 Hz cells in dB (full scale sine = 0 dB).
@@ -222,6 +234,7 @@ enum class ReasonKind : uint8_t
     CodecGrid,            ///< a = ratio, b = 1 when strong (0 = review), text = codec family
     NoCodecGrid,          ///< a = strongest ratio
     QuantizerSteps,       ///< a = fraction, b = baseline, c = 1 when strong (0 = review), text = codec family
+    Classifier,           ///< a = probability, b = kbps, c = 2 strong / 1 support / 0 clean, text = encoder
 };
 
 struct Reason
@@ -251,6 +264,7 @@ struct AnalysisResult
     std::optional<double> gridRatio;         ///< Strongest codec-grid reading, when measured
     std::optional<CodecFamily> gridFamily;   ///< Codec family of a grid at/above the review ratio
     std::optional<CodecGridAnalysis::StrongestSteps> gridSteps;  ///< Strongest quantizer-step reading
+    std::optional<ClassifierReading> classifier;  ///< lossprint, when it ran
     double extentHz{0.0};
     double analysedSeconds{0.0};
     std::vector<float> spectrumCellsDb; ///< Whole-track profile for display

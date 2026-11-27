@@ -27,6 +27,7 @@ constexpr auto Sensitivity      = "FakeBitrate/Sensitivity";
 constexpr auto CheckLossy       = "FakeBitrate/CheckLossy";
 constexpr auto CheckHiRes       = "FakeBitrate/CheckHiRes";
 constexpr auto CheckCodecGrid   = "FakeBitrate/CheckCodecGrid";
+constexpr auto UseLossprint     = "FakeBitrate/UseLossprint";
 constexpr auto ConcurrencyAuto  = "FakeBitrate/ConcurrencyAuto";
 constexpr auto ConcurrencyCount = "FakeBitrate/ConcurrencyCount";
 constexpr auto TagField         = "FakeBitrate/TagField";

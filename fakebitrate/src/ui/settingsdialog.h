@@ -55,6 +55,7 @@ private:
     QCheckBox* m_checkLossy;
     QCheckBox* m_checkHiRes;
     QCheckBox* m_checkCodecGrid;
+    QCheckBox* m_useLossprint;
     QCheckBox* m_autoThreads;
     QSlider* m_threads;
     QLabel* m_threadLabel;

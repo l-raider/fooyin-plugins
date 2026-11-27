@@ -43,6 +43,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     , m_checkLossy{new QCheckBox(tr("Check lossy files for inflated bitrates"), this)}
     , m_checkHiRes{new QCheckBox(tr("Detect upsampling and padded bit depth"), this)}
     , m_checkCodecGrid{new QCheckBox(tr("Look for MP3/AAC/Vorbis frame grids (catches full-band transcodes)"), this)}
+    , m_useLossprint{new QCheckBox(tr("Use the lossprint neural classifier (catches Opus, MP2 and time-stretched "
+                                      "transcodes)"),
+                                   this)}
     , m_autoThreads{new QCheckBox(tr("Auto (one per CPU core)"), this)}
     , m_threads{new QSlider(Qt::Horizontal, this)}
     , m_threadLabel{new QLabel(this)}
@@ -78,6 +81,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     analysisForm->addRow(m_checkLossy);
     analysisForm->addRow(m_checkHiRes);
     analysisForm->addRow(m_checkCodecGrid);
+    m_useLossprint->setToolTip(tr("lossprint 1.0 by Max Johnson (MIT): a small neural network that reads six 14.5 s "
+                                  "windows of each lossless track. Adds about two seconds of CPU time per track."));
+    analysisForm->addRow(m_useLossprint);
 
     auto* threadRow = new QHBoxLayout;
     threadRow->addWidget(m_threads, 1);
@@ -122,6 +128,7 @@ void SettingsDialog::setSettings(const FakeBitrateSettings& settings)
     m_checkLossy->setChecked(settings.checkLossy);
     m_checkHiRes->setChecked(settings.checkHiRes);
     m_checkCodecGrid->setChecked(settings.checkCodecGrid);
+    m_useLossprint->setChecked(settings.useLossprint);
     m_autoThreads->setChecked(settings.concurrencyAuto);
     m_threads->setValue(std::clamp(settings.concurrencyCount, m_threads->minimum(), m_threads->maximum()));
     m_tagField->setText(settings.tagField);
@@ -138,6 +145,7 @@ FakeBitrateSettings SettingsDialog::currentSettings() const
     settings.checkLossy       = m_checkLossy->isChecked();
     settings.checkHiRes       = m_checkHiRes->isChecked();
     settings.checkCodecGrid   = m_checkCodecGrid->isChecked();
+    settings.useLossprint     = m_useLossprint->isChecked();
     settings.concurrencyAuto  = m_autoThreads->isChecked();
     settings.concurrencyCount = m_threads->value();
     settings.tagField  = m_tagField->text().trimmed().isEmpty() ? FakeBitrateSettings{}.tagField : m_tagField->text().trimmed();

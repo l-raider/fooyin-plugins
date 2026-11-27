@@ -85,7 +85,7 @@ TEST(VerdictText, CombinedText)
 
 TEST(VerdictText, EveryReasonHasText)
 {
-    for(int k{0}; k <= static_cast<int>(ReasonKind::QuantizerSteps); ++k) {
+    for(int k{0}; k <= static_cast<int>(ReasonKind::Classifier); ++k) {
         const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
         EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
     }
@@ -109,6 +109,16 @@ TEST(VerdictText, EveryReasonHasText)
     EXPECT_TRUE(strongSteps.contains(u"3%"_s));
     EXPECT_TRUE(reasonText({.kind = ReasonKind::QuantizerSteps, .a = 0.2, .b = 0.05, .c = 0.0, .text = "MP3"})
                     .startsWith(u"Possible MP3 quantizer steps"_s));
+
+    const QString strongModel
+        = reasonText({.kind = ReasonKind::Classifier, .a = 0.99991, .b = 163.4, .c = 2.0, .text = "Opus"});
+    EXPECT_TRUE(strongModel.contains(u"Opus transcode"_s));
+    EXPECT_TRUE(strongModel.contains(u">99.9%"_s));
+    EXPECT_TRUE(strongModel.contains(u"163 kbps"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::Classifier, .a = 0.934, .c = 1.0, .text = "MP2"})
+                    .contains(u"suggests a MP2 transcode (93.4%"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::Classifier, .a = 0.0001, .c = 0.0, .text = "AAC"})
+                    .contains(u"no transcode (<0.1%"_s));
 }
 
 TEST(VerdictText, Tooltip)

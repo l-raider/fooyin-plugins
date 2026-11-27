@@ -23,6 +23,7 @@
 #include "analysis/detectorparams.h"
 #include "analysis/hiresdetector.h"
 #include "analysis/spectrumaccumulator.h"
+#include "lossprint/lossprint.h"
 
 #include <optional>
 #include <span>
@@ -35,6 +36,7 @@ struct AnalysisOptions
     bool checkLossy{true};
     bool checkHiRes{true};
     bool checkCodecGrid{true};  ///< Lossless input only
+    bool useLossprint{true};    ///< lossprint neural classifier; lossless input only
 };
 
 /*!
@@ -64,6 +66,7 @@ private:
     SpectrumAccumulator m_accumulator;
     BitDepthAnalyzer m_bits;
     std::optional<Grid::ExcerptCollector> m_excerpt;
+    std::optional<Lossprint::ClipCollector> m_lossprint;
 };
 
 } // namespace Fooyin::FakeBitrate

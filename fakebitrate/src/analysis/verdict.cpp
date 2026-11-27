@@ -109,6 +109,54 @@ int gridOnlyConfidence(const GridEvidence& grid)
     return confidence;
 }
 
+struct ClassifierEvidence
+{
+    std::optional<ClassifierReading> reading;
+    bool support{false};  ///< Counts as an evidence family
+    bool strong{false};   ///< Convicts a full-band file alone
+};
+
+ClassifierEvidence classifierEvidence(const VerdictInputs& in, const DetectorParams& params)
+{
+    ClassifierEvidence evidence;
+    if(!in.stream.lossless || !in.classifier) {
+        return evidence;
+    }
+    evidence.reading = in.classifier;
+    evidence.support = in.classifier->probability >= params.classifierSupport;
+    evidence.strong  = in.classifier->probability >= params.classifierStrong;
+    return evidence;
+}
+
+void addClassifierReason(const ClassifierEvidence& classifier, AnalysisResult& result)
+{
+    if(!classifier.reading) {
+        return;
+    }
+    result.reasons.push_back({.kind = ReasonKind::Classifier,
+                              .a    = classifier.reading->probability,
+                              .b    = classifier.reading->bitrateKbps,
+                              .c    = classifier.strong ? 2.0 : classifier.support ? 1.0 : 0.0,
+                              .text = classifier.reading->encoder});
+}
+
+//! Confidence of a conviction resting on the classifier: 80 at the strong threshold, 95 at certainty.
+int classifierConfidence(const ClassifierEvidence& classifier, const DetectorParams& params)
+{
+    if(!classifier.strong) {
+        return 0;
+    }
+    const double headroom = std::max(1e-6, 1.0 - params.classifierStrong);
+    const double above    = (classifier.reading->probability - params.classifierStrong) / headroom;
+    return std::clamp(static_cast<int>(std::lround(80.0 + 15.0 * above)), 80, 95);
+}
+
+//! "Opus ~160 kbps", the classifier's estimate of the source.
+std::string classifierSource(const ClassifierReading& reading)
+{
+    return reading.encoder + " ~" + std::to_string(std::lround(reading.bitrateKbps)) + " kbps";
+}
+
 void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
 {
     if(!in.checkHiRes) {
@@ -161,22 +209,29 @@ void promoteLossyHiRes(const VerdictInputs& in, const WallFeatures& wall, Analys
 }
 
 void decideNoWall(const VerdictInputs& in, const DetectorParams& params, const GridEvidence& grid,
-                  AnalysisResult& result)
+                  const ClassifierEvidence& classifier, AnalysisResult& result)
 {
     const double bestContrast = in.cutoff.wall ? in.cutoff.wall->contrastDb : 0.0;
     const bool fullBand
         = in.cutoff.extentHz >= params.fullBandFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist);
 
-    // A codec grid needs no lowpass: it is how full-band transcodes are caught.
-    if(grid.family) {
-        result.verdict        = grid.strong ? LosslessVerdict::LikelyTranscode : LosslessVerdict::Uncertain;
-        result.confidence     = grid.strong ? gridOnlyConfidence(grid) : 45;
-        result.sourceEstimate = describeGridSource(*grid.family, {}, false);
+    // A codec grid or the classifier needs no lowpass: that is how
+    // full-band transcodes (and Opus, MP2, time-stretched files) are caught.
+    if(grid.family || classifier.support) {
+        const bool together = grid.review && classifier.support;
+        const bool convict  = grid.strong || classifier.strong || together;
+        result.verdict      = convict ? LosslessVerdict::LikelyTranscode : LosslessVerdict::Uncertain;
+        result.confidence   = convict ? std::max({grid.strong ? gridOnlyConfidence(grid) : 0,
+                                                  classifierConfidence(classifier, params), together ? 85 : 0})
+                                      : 45;
+        result.sourceEstimate = grid.family ? describeGridSource(*grid.family, {}, false)
+                                            : classifierSource(*classifier.reading);
         if(fullBand) {
             result.reasons.push_back({.kind = ReasonKind::FullBand, .a = in.cutoff.extentHz});
         }
         result.reasons.push_back({.kind = ReasonKind::NoWall, .a = bestContrast});
         addGridReason(grid, result);
+        addClassifierReason(classifier, result);
         return;
     }
 
@@ -204,6 +259,7 @@ void decideNoWall(const VerdictInputs& in, const DetectorParams& params, const G
     }
     result.reasons.push_back({.kind = ReasonKind::NoWall, .a = bestContrast});
     addGridReason(grid, result);
+    addClassifierReason(classifier, result);
 }
 
 void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
@@ -235,7 +291,7 @@ void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, cons
 
 void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
                         const std::vector<SourceCandidate>& candidates, const GridEvidence& grid,
-                        AnalysisResult& result)
+                        const ClassifierEvidence& classifier, AnalysisResult& result)
 {
     const double silenceDb = std::max(in.cutoff.midRefDb - params.silenceBelowMidDb,
                                       params.quantisationFloorDb(in.stream.containerBits) + params.quantMarginDb);
@@ -259,29 +315,37 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
         result.reasons.push_back({.kind = ReasonKind::NoEncoderMatch});
     }
     addGridReason(grid, result);
+    addClassifierReason(classifier, result);
     if(grid.family) {
         result.sourceEstimate = describeGridSource(*grid.family, candidates, true);
+    }
+    else if(!signature && classifier.support) {
+        result.sourceEstimate = classifierSource(*classifier.reading);
     }
 
     if(wall.stepDb < params.wallStepDb) {
         result.reasons.push_back({.kind = ReasonKind::GentleSlope, .a = wall.stepDb});
-        if(!silentAbove && !grid.strong) {
+        if(!silentAbove && !grid.strong && !classifier.strong) {
             result.verdict    = LosslessVerdict::BandLimited;
             result.confidence = SlopeConfidence;
             return;
         }
     }
 
-    const int families = static_cast<int>(silentAbove) + static_cast<int>(consistent) + static_cast<int>(signature)
-                       + static_cast<int>(grid.review);
+    const int others = static_cast<int>(silentAbove) + static_cast<int>(consistent) + static_cast<int>(signature)
+                     + static_cast<int>(grid.review);
+    const int families = others + static_cast<int>(classifier.support);
     const bool nearNyquist = wall.cutoffHz >= params.nearNyquistFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist);
     if(nearNyquist) {
         result.reasons.push_back({.kind = ReasonKind::NearNyquist, .a = wall.cutoffHz});
     }
     // Near Nyquist a steep, silent, consistent wall is also what a mastering
-    // brick wall (e.g. 20 kHz) looks like; only the codec grid tells them apart.
+    // brick wall (e.g. 20 kHz) looks like; only the codec grid or the
+    // classifier tells them apart.
     const int required    = nearNyquist ? 3 : params.convictFamilies;
-    const bool convicting = grid.strong || (families >= required && (!nearNyquist || grid.review));
+    const bool telling    = grid.review || classifier.support;
+    const bool convicting = grid.strong || (classifier.strong && others >= 1)
+                         || (families >= required && (!nearNyquist || telling));
 
     if(convicting) {
         result.verdict    = LosslessVerdict::LikelyTranscode;
@@ -289,6 +353,7 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
         if(grid.strong) {
             result.confidence = std::max(result.confidence, gridOnlyConfidence(grid));
         }
+        result.confidence = std::max(result.confidence, classifierConfidence(classifier, params));
     }
     else if(families >= 1) {
         result.verdict    = LosslessVerdict::Uncertain;
@@ -312,6 +377,9 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     result.contentEdgeContrastDb = in.hires.edgeContrastDb;
 
     decideHiRes(in, result);
+    if(in.stream.lossless && in.classifier) {
+        result.classifier = in.classifier;  // reported even when the verdict is inconclusive
+    }
 
     if(!in.stream.lossless && !in.checkLossy) {
         result.verdict = LosslessVerdict::NotChecked;
@@ -328,7 +396,8 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
         return result;
     }
 
-    const GridEvidence grid = gridEvidence(in, params);
+    const GridEvidence grid             = gridEvidence(in, params);
+    const ClassifierEvidence classifier = classifierEvidence(in, params);
     result.gridRatio        = grid.ratio;
     result.gridFamily       = grid.family;
     if(in.stream.lossless && in.grid.measured) {
@@ -341,7 +410,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
                      && wall->cutoffHz < params.fullBandFraction * audioNyquist;
 
     if(!isWall) {
-        decideNoWall(in, params, grid, result);
+        decideNoWall(in, params, grid, classifier, result);
         return result;
     }
 
@@ -352,7 +421,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     result.reasons.push_back({.kind = ReasonKind::WallFound, .a = wall->cutoffHz, .b = wall->contrastDb});
 
     if(in.stream.lossless) {
-        decideLosslessWall(in, params, *wall, candidates, grid, result);
+        decideLosslessWall(in, params, *wall, candidates, grid, classifier, result);
         promoteLossyHiRes(in, *wall, result);
     }
     else {

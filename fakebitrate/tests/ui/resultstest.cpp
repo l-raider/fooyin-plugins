@@ -524,6 +524,12 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     codecGrid->setChecked(false);
     EXPECT_FALSE(dialog.currentSettings().checkCodecGrid);
 
+    auto* lossprint = checkBox(u"lossprint"_s);
+    ASSERT_NE(lossprint, nullptr);
+    EXPECT_TRUE(dialog.currentSettings().useLossprint);
+    lossprint->setChecked(false);
+    EXPECT_FALSE(dialog.currentSettings().useLossprint);
+
     // Restore defaults keeps the spectrogram preferences.
     for(auto* button : dialog.findChildren<QPushButton*>()) {
         if(button->text().contains(u"Defaults"_s, Qt::CaseInsensitive)) {

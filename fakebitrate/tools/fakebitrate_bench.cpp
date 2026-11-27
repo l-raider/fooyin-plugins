@@ -120,6 +120,9 @@ int main(int argc, char** argv)
         else if(flag == u"--no-grid"_s) {
             options.checkCodecGrid = false;
         }
+        else if(flag == u"--no-lossprint"_s) {
+            options.useLossprint = false;
+        }
         else if(flag == u"--sensitivity"_s && !args.isEmpty()) {
             const QString value = args.takeFirst();
             options.params      = DetectorParams::forSensitivity(value == u"conservative"_s ? Sensitivity::Conservative
@@ -128,8 +131,9 @@ int main(int argc, char** argv)
         }
     }
 
-    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9} {:>5} {:>13}  {}", "file", "verdict",
-                 "conf", "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "steps", "source");
+    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9} {:>5} {:>13} {:>16}  {}", "file",
+                 "verdict", "conf", "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "steps", "lossprint",
+                 "source");
     for(const QString& path : args) {
         const auto result = analyseFile(path, options);
         const std::string name = QFileInfo{path}.fileName().toStdString();
@@ -139,7 +143,8 @@ int main(int argc, char** argv)
         }
         const auto& wall = result->wall;
         const auto& steps = result->gridSteps;
-        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9} {:>5} {:>13}  {}", name,
+        const auto& model = result->classifier;
+        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9} {:>5} {:>13} {:>16}  {}", name,
                      verdictName(result->verdict), result->confidence,
                      result->cutoffHz ? std::format("{:.0f}", *result->cutoffHz) : std::string{"-"},
                      wall ? wall->contrastDb : 0.0, wall ? wall->stepDb : 0.0, wall ? wall->floorDb : 0.0,
@@ -148,6 +153,7 @@ int main(int argc, char** argv)
                      steps ? std::format("{} {:.2f}/{:.2f}", codecFamilyName(steps->family), steps->steps.fraction,
                                          steps->steps.baseline)
                            : std::string{"-"},
+                     model ? std::format("{:.4f} {}", model->probability, model->encoder) : std::string{"-"},
                      result->sourceEstimate);
         if(verbose) {
             std::println("    extent {:.0f} Hz, hires edge {:.0f} Hz contrast {:.1f} dB, bits {}", result->extentHz,
