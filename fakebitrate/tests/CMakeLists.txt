@@ -24,6 +24,7 @@ function(fakebitrate_add_test name)
 endfunction()
 
 fakebitrate_add_test(test_cellprofile analysis/cellprofiletest.cpp)
+fakebitrate_add_test(test_codecgrid analysis/codecgridtest.cpp)
 fakebitrate_add_test(test_cutoffdetector analysis/cutoffdetectortest.cpp)
 fakebitrate_add_test(test_encodertable analysis/encodertabletest.cpp)
 fakebitrate_add_test(test_hiresdetector analysis/hiresdetectortest.cpp)

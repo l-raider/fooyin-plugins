@@ -1,0 +1,178 @@
+/*
+ * Fooyin Fake Bitrate Detector Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include "analysis/analysistypes.h"
+
+#include <complex>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+/*!
+ * Codec frame-grid detection ("inverse decoder").
+ *
+ * A transform codec quantises many coefficients to exactly zero. Decoding
+ * hides them, but re-analysing the decoded audio with the same transform at
+ * the same sample alignment brings them back as deep holes in the spectrum;
+ * at any other alignment they smear away. The statistic is the hole fraction
+ * at the best alignment divided by the median over other alignments: genuine
+ * audio has no preferred alignment and reads ≈ 1.2-1.4.
+ *
+ * Unlike the wall detector this does not depend on a lowpass, so it catches
+ * encoders that keep the whole band (LAME V0, Vorbis q6+, FFmpeg AAC 256k+).
+ * Resampling after decoding destroys the grid, and Opus (CELT de-emphasis) is
+ * not covered.
+ *
+ * Method and calibration follow FLAC_Detective's rules 13 and 16 (MIT,
+ * Guillain d'Erceville), after Herre & Schug, "Analysis of Decompressed Audio
+ * - The Inverse Decoder" (AES 109, 2000).
+ */
+namespace Fooyin::FakeBitrate::Grid {
+
+//! In-place radix-2 forward FFT (e^{-2πi nk/N}) for power-of-two sizes.
+class ComplexFft
+{
+public:
+    explicit ComplexFft(int size);
+
+    [[nodiscard]] int size() const
+    {
+        return m_size;
+    }
+    void transform(std::span<std::complex<float>> data) const;
+
+private:
+    int m_size;
+    std::vector<uint32_t> m_bitReverse;
+    std::vector<std::complex<float>> m_twiddles;
+};
+
+//! Kaiser-Bessel-derived window (AAC long block uses alpha = 4).
+[[nodiscard]] std::vector<float> kbdWindow(int length, double alpha = 4.0);
+//! Vorbis power-complementary window sin(π/2 · sin²(π/N · (n + 0.5))).
+[[nodiscard]] std::vector<float> vorbisWindow(int length);
+
+/*!
+ * Windowed MDCT of length N (N/2 coefficients), restricted to bins
+ * [firstBin, lastBin). Computed through one N-point complex FFT.
+ * X[k] = Σ x[n]·w[n]·cos(π/(N/2) · (n + 0.5 + N/4) · (k + 0.5)).
+ */
+class Mdct
+{
+public:
+    Mdct(std::vector<float> window, int firstBin, int lastBin);
+
+    [[nodiscard]] int length() const
+    {
+        return static_cast<int>(m_window.size());
+    }
+    [[nodiscard]] int binCount() const
+    {
+        return m_lastBin - m_firstBin;
+    }
+    //! @p input holds length() samples; @p magnitudes receives binCount() values |X[k]|.
+    void magnitudes(std::span<const float> input, std::span<float> magnitudes);
+
+private:
+    std::vector<float> m_window;
+    int m_firstBin;
+    int m_lastBin;
+    ComplexFft m_fft;
+    std::vector<std::complex<float>> m_preTwiddle;
+    std::vector<std::complex<float>> m_postTwiddle;
+    std::vector<std::complex<float>> m_work;
+};
+
+//! Hole fraction of one spectrum, or nullopt when it is (nearly) silent.
+struct HoleCount
+{
+    double fraction{0.0};
+    bool energetic{false};
+};
+
+/*!
+ * Fraction of bins more than @p depthDb below the running median of their
+ * ±refSize/2 neighbourhood (edges replicate the end values). The frame is
+ * "energetic" (worth counting) when its median magnitude exceeds 1e-7.
+ */
+[[nodiscard]] HoleCount holeFraction(std::span<const float> magnitudes, int refSize, double depthDb);
+
+struct Reading
+{
+    double ratio{0.0};
+    int offset{-1};
+};
+
+enum class MdctWindowShape : uint8_t
+{
+    Kbd = 0,  ///< AAC (FFmpeg, FDK)
+    Vorbis,
+};
+
+/*!
+ * Peak/median hole-fraction ratio over the 1024 alignments of a 2048-sample
+ * MDCT (the AAC and Vorbis long block) on a mono excerpt. nullopt when the
+ * excerpt is too short or the 2-16 kHz band is nearly empty.
+ */
+[[nodiscard]] std::optional<Reading> mdctAlignment(std::span<const float> mono, int sampleRate,
+                                                   MdctWindowShape shape);
+
+/*!
+ * Same statistic over the 576 granule alignments of the MPEG-1 Layer III
+ * hybrid analysis filterbank (polyphase bank + 18-point MDCT + alias
+ * reduction). nullopt when the excerpt is too short or silent.
+ */
+[[nodiscard]] std::optional<Reading> mp3GranuleAlignment(std::span<const float> mono);
+
+//! All three readings on one excerpt.
+[[nodiscard]] CodecGridAnalysis analyse(std::span<const float> mono, int sampleRate);
+
+/*!
+ * Captures one contiguous mono excerpt from the decoded stream.
+ *
+ * Capturing starts at the first frame at or after the start frame and stops
+ * after the maximum length. A discontinuity (sampled reading) ends a run that
+ * is already long enough, otherwise the run is discarded and capturing
+ * restarts.
+ */
+class ExcerptCollector
+{
+public:
+    ExcerptCollector(int channels, uint64_t startFrame, uint64_t maxFrames, uint64_t minFrames);
+
+    void setStartFrame(uint64_t startFrame);
+    void add(std::span<const float> interleaved);
+    void markDiscontinuity();
+
+    //! The captured excerpt, or an empty span when it is shorter than the minimum.
+    [[nodiscard]] std::span<const float> excerpt() const;
+
+private:
+    int m_channels;
+    uint64_t m_startFrame;
+    uint64_t m_maxFrames;
+    uint64_t m_minFrames;
+    uint64_t m_position{0};
+    bool m_done{false};
+    std::vector<float> m_mono;
+};
+
+} // namespace Fooyin::FakeBitrate::Grid

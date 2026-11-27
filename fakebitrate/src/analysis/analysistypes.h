@@ -112,6 +112,37 @@ struct BitDepthAnalysis
     }
 };
 
+//! Codec frame-grid readings (peak/median hole-fraction ratio, ≈1.3 for genuine audio).
+struct CodecGridAnalysis
+{
+    bool measured{false};  ///< An excerpt was captured and analysed
+    double excerptSeconds{0.0};
+    std::optional<double> aacRatio;     ///< 2048-sample MDCT, KBD window
+    std::optional<double> vorbisRatio;  ///< 2048-sample MDCT, Vorbis window
+    std::optional<double> mp3Ratio;     ///< MPEG-1 Layer III hybrid filterbank
+
+    struct Strongest
+    {
+        CodecFamily family;
+        double ratio;
+    };
+
+    //! The highest reading and the codec family it points to.
+    [[nodiscard]] std::optional<Strongest> strongest() const
+    {
+        std::optional<Strongest> best;
+        const auto consider = [&best](CodecFamily family, const std::optional<double>& ratio) {
+            if(ratio && (!best || *ratio > best->ratio)) {
+                best = Strongest{.family = family, .ratio = *ratio};
+            }
+        };
+        consider(CodecFamily::Mp3, mp3Ratio);
+        consider(CodecFamily::Aac, aacRatio);
+        consider(CodecFamily::Vorbis, vorbisRatio);
+        return best;
+    }
+};
+
 enum class LosslessVerdict : uint8_t
 {
     Genuine = 0,      ///< Full band, or no codec wall

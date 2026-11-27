@@ -38,6 +38,8 @@ add_library(
     src/analysis/analysistypes.h
     src/analysis/cellprofile.cpp
     src/analysis/cellprofile.h
+    src/analysis/codecgrid.cpp
+    src/analysis/codecgrid.h
     src/analysis/cutoffdetector.cpp
     src/analysis/cutoffdetector.h
     src/analysis/detectorparams.h
@@ -45,6 +47,7 @@ add_library(
     src/analysis/encodertable.h
     src/analysis/hiresdetector.cpp
     src/analysis/hiresdetector.h
+    src/analysis/mp3tables.h
     src/analysis/spectrumaccumulator.cpp
     src/analysis/spectrumaccumulator.h
     src/analysis/trackanalyzer.cpp
