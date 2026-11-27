@@ -238,6 +238,16 @@ QString reasonText(const Reason& reason)
                            .arg(QString::fromStdString(reason.text), ratio(reason.a));
         case ReasonKind::NoCodecGrid:
             return tr("No MP3, AAC or Vorbis frame grid (%1×; genuine audio reads about 1.3×).").arg(ratio(reason.a));
+        case ReasonKind::QuantizerSteps: {
+            const QString shares = tr("%1% of frequency bands at the encoder's alignment, %2% elsewhere")
+                                       .arg(std::lround(reason.a * 100.0))
+                                       .arg(std::lround(reason.b * 100.0));
+            return reason.c > 0.0
+                     ? tr("%1 quantizer steps found: the coefficients still sit on the encoder's quantization levels "
+                          "(%2).")
+                           .arg(QString::fromStdString(reason.text), shares)
+                     : tr("Possible %1 quantizer steps (%2).").arg(QString::fromStdString(reason.text), shares);
+        }
     }
     std::unreachable();
 }

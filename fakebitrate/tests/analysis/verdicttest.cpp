@@ -440,5 +440,98 @@ TEST(Verdict, NearNyquistNeedsACodecGrid)
     EXPECT_EQ(decide(withGrid(in, 4.0), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
+
+// ---- Quantizer steps ----
+
+VerdictInputs withSteps(VerdictInputs in, CodecFamily family, double fraction, double baseline,
+                        std::optional<double> holes = 1.3)
+{
+    in.grid.measured       = true;
+    in.grid.excerptSeconds = 30.0;
+    in.grid.mp3Ratio       = holes;
+    const CodecGridAnalysis::Steps steps{.fraction = fraction, .baseline = baseline};
+    (family == CodecFamily::Mp3 ? in.grid.mp3Steps : in.grid.aacSteps) = steps;
+    return in;
+}
+
+TEST(Verdict, StrongStepsConvictWithoutAHoleGrid)
+{
+    // A limited V0: the limiter filled the holes but the steps remain.
+    const auto result = decide(withSteps(genuineInputs(), CodecFamily::Mp3, 0.45, 0.05), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.confidence, 90);
+    EXPECT_EQ(result.gridFamily, CodecFamily::Mp3);
+    ASSERT_TRUE(result.gridSteps.has_value());
+    EXPECT_NEAR(result.gridSteps->steps.excess(), 0.40, 1e-12);
+    EXPECT_FALSE(result.hasReason(ReasonKind::CodecGrid));
+    EXPECT_FALSE(result.hasReason(ReasonKind::NoCodecGrid));
+    const auto steps = std::ranges::find(result.reasons, ReasonKind::QuantizerSteps, &Reason::kind);
+    ASSERT_NE(steps, result.reasons.end());
+    EXPECT_EQ(steps->text, "MP3");
+    EXPECT_DOUBLE_EQ(steps->a, 0.45);
+    EXPECT_DOUBLE_EQ(steps->b, 0.05);
+    EXPECT_DOUBLE_EQ(steps->c, 1.0);
+
+    // Hole readings may abstain entirely.
+    const auto alone = decide(withSteps(genuineInputs(), CodecFamily::Aac, 0.7, 0.02, std::nullopt), DetectorParams{});
+    EXPECT_EQ(alone.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(alone.confidence, 95);
+    EXPECT_FALSE(alone.gridRatio.has_value());
+}
+
+TEST(Verdict, ReviewStepsAloneAreUncertain)
+{
+    const auto result = decide(withSteps(genuineInputs(), CodecFamily::Aac, 0.15, 0.03), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 45);
+    const auto steps = std::ranges::find(result.reasons, ReasonKind::QuantizerSteps, &Reason::kind);
+    ASSERT_NE(steps, result.reasons.end());
+    EXPECT_DOUBLE_EQ(steps->c, 0.0);
+}
+
+TEST(Verdict, GenuineStepsReadingIsNotEvidence)
+{
+    const auto result = decide(withSteps(genuineInputs(), CodecFamily::Mp3, 0.06, 0.03), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Genuine);
+    EXPECT_FALSE(result.gridFamily.has_value());
+    EXPECT_FALSE(result.hasReason(ReasonKind::QuantizerSteps));
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecGrid));
+    ASSERT_TRUE(result.gridSteps.has_value());  // still shown in the bench
+}
+
+TEST(Verdict, HoleGridNamesTheFamilyWhenBothFire)
+{
+    // Vorbis also leaves AAC-like steps; the hole grid knows the window.
+    auto in        = withSteps(genuineInputs(), CodecFamily::Aac, 0.4, 0.05);
+    in.grid.vorbisRatio = 3.5;
+    const auto result   = decide(in, DetectorParams{});
+    EXPECT_EQ(result.gridFamily, CodecFamily::Vorbis);
+    EXPECT_TRUE(result.hasReason(ReasonKind::CodecGrid));
+    EXPECT_TRUE(result.hasReason(ReasonKind::QuantizerSteps));
+}
+
+TEST(Verdict, StepsCompleteANearNyquistWall)
+{
+    auto in                      = transcodeInputs();
+    in.cutoff.wall->cutoffHz     = 20150.0;
+    in.cutoff.segmentConsistency = 0.5;
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    const auto result = decide(withSteps(in, CodecFamily::Mp3, 0.16, 0.04), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.sourceEstimate, "MP3 320k");
+}
+
+TEST(Verdict, StepsThresholdsFollowSensitivity)
+{
+    const auto in = withSteps(genuineInputs(), CodecFamily::Mp3, 0.22, 0.02);
+    EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    const auto faint = withSteps(genuineInputs(), CodecFamily::Mp3, 0.11, 0.02);
+    EXPECT_EQ(decide(faint, DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(faint, DetectorParams{}).verdict, LosslessVerdict::Genuine);
+}
+
 } // namespace
 } // namespace Fooyin::FakeBitrate

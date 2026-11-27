@@ -89,6 +89,8 @@ struct DetectorParams
     double gridMinSeconds{8.0};          ///< Shorter contiguous audio is not read
     double gridReviewRatio{2.0};         ///< Grid counts as supporting evidence (genuine p99.9 ≈ 1.6)
     double gridStrongRatio{3.0};         ///< Grid alone convicts
+    double stepsReviewExcess{0.10};      ///< Quantizer steps count as support (genuine max ≈ 0.04)
+    double stepsStrongExcess{0.15};      ///< Quantizer steps alone convict
 
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
@@ -104,6 +106,8 @@ struct DetectorParams
                 params.convictFamilies  = 3;
                 params.gridReviewRatio  = 2.5;
                 params.gridStrongRatio  = 4.0;
+                params.stepsReviewExcess = 0.15;
+                params.stepsStrongExcess = 0.25;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -114,6 +118,8 @@ struct DetectorParams
                 params.convictFamilies  = 1;
                 params.gridReviewRatio  = 1.8;
                 params.gridStrongRatio  = 2.5;
+                params.stepsReviewExcess = 0.07;
+                params.stepsStrongExcess = 0.12;
                 break;
         }
         return params;

@@ -221,6 +221,7 @@ enum class ReasonKind : uint8_t
     PaddedBits,           ///< a = effective bits, b = container bits
     CodecGrid,            ///< a = ratio, b = 1 when strong (0 = review), text = codec family
     NoCodecGrid,          ///< a = strongest ratio
+    QuantizerSteps,       ///< a = fraction, b = baseline, c = 1 when strong (0 = review), text = codec family
 };
 
 struct Reason

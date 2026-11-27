@@ -37,8 +37,13 @@ constexpr int ConsistentLossyConf     = 80;
 
 struct GridEvidence
 {
-    std::optional<CodecFamily> family;  ///< Set at/above the review ratio
-    std::optional<double> ratio;        ///< Strongest reading, when measured
+    std::optional<CodecFamily> family;  ///< Set when either test reaches review level
+    std::optional<double> ratio;        ///< Strongest hole reading, when measured
+    std::optional<CodecGridAnalysis::StrongestSteps> steps;  ///< Strongest step reading, when measured
+    bool holesReview{false};
+    bool holesStrong{false};
+    bool stepsReview{false};
+    bool stepsStrong{false};
     bool review{false};
     bool strong{false};
 };
@@ -49,35 +54,59 @@ GridEvidence gridEvidence(const VerdictInputs& in, const DetectorParams& params)
     if(!in.stream.lossless || !in.grid.measured) {
         return evidence;
     }
-    const auto strongest = in.grid.strongest();
-    if(!strongest) {
-        return evidence;
+    if(const auto strongest = in.grid.strongest()) {
+        evidence.ratio       = strongest->ratio;
+        evidence.holesReview = strongest->ratio >= params.gridReviewRatio;
+        evidence.holesStrong = strongest->ratio >= params.gridStrongRatio;
+        if(evidence.holesReview) {
+            evidence.family = strongest->family;  // holes also tell Vorbis from AAC
+        }
     }
-    evidence.ratio  = strongest->ratio;
-    evidence.review = strongest->ratio >= params.gridReviewRatio;
-    evidence.strong = strongest->ratio >= params.gridStrongRatio;
-    if(evidence.review) {
-        evidence.family = strongest->family;
+    if(const auto steps = in.grid.strongestSteps()) {
+        evidence.steps       = steps;
+        evidence.stepsReview = steps->steps.excess() >= params.stepsReviewExcess;
+        evidence.stepsStrong = steps->steps.excess() >= params.stepsStrongExcess;
+        if(evidence.stepsReview && !evidence.holesReview) {
+            evidence.family = steps->family;
+        }
     }
+    evidence.review = evidence.holesReview || evidence.stepsReview;
+    evidence.strong = evidence.holesStrong || evidence.stepsStrong;
     return evidence;
 }
 
 void addGridReason(const GridEvidence& grid, AnalysisResult& result)
 {
-    if(grid.family) {
+    if(grid.holesReview) {
         result.reasons.push_back({.kind = ReasonKind::CodecGrid,
                                   .a    = *grid.ratio,
-                                  .b    = grid.strong ? 1.0 : 0.0,
+                                  .b    = grid.holesStrong ? 1.0 : 0.0,
                                   .text = std::string{codecFamilyName(*grid.family)}});
     }
-    else if(grid.ratio) {
+    if(grid.stepsReview) {
+        result.reasons.push_back({.kind = ReasonKind::QuantizerSteps,
+                                  .a    = grid.steps->steps.fraction,
+                                  .b    = grid.steps->steps.baseline,
+                                  .c    = grid.stepsStrong ? 1.0 : 0.0,
+                                  .text = std::string{codecFamilyName(grid.steps->family)}});
+    }
+    if(!grid.review && grid.ratio) {
         result.reasons.push_back({.kind = ReasonKind::NoCodecGrid, .a = *grid.ratio});
     }
 }
 
-int gridOnlyConfidence(double ratio)
+//! Confidence of a conviction resting on the codec grid alone.
+int gridOnlyConfidence(const GridEvidence& grid)
 {
-    return std::clamp(static_cast<int>(std::lround(70.0 + 5.0 * ratio)), 80, 95);
+    int confidence{0};
+    if(grid.holesStrong) {
+        confidence = std::clamp(static_cast<int>(std::lround(70.0 + 5.0 * *grid.ratio)), 80, 95);
+    }
+    if(grid.stepsStrong) {
+        const double excess = grid.steps->steps.excess();
+        confidence = std::max(confidence, std::clamp(static_cast<int>(std::lround(70.0 + 50.0 * excess)), 80, 95));
+    }
+    return confidence;
 }
 
 void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
@@ -141,7 +170,7 @@ void decideNoWall(const VerdictInputs& in, const DetectorParams& params, const G
     // A codec grid needs no lowpass: it is how full-band transcodes are caught.
     if(grid.family) {
         result.verdict        = grid.strong ? LosslessVerdict::LikelyTranscode : LosslessVerdict::Uncertain;
-        result.confidence     = grid.strong ? gridOnlyConfidence(*grid.ratio) : 45;
+        result.confidence     = grid.strong ? gridOnlyConfidence(grid) : 45;
         result.sourceEstimate = describeGridSource(*grid.family, {}, false);
         if(fullBand) {
             result.reasons.push_back({.kind = ReasonKind::FullBand, .a = in.cutoff.extentHz});
@@ -258,7 +287,7 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
         result.verdict    = LosslessVerdict::LikelyTranscode;
         result.confidence = std::min(99, 55 + 15 * families);
         if(grid.strong) {
-            result.confidence = std::max(result.confidence, gridOnlyConfidence(*grid.ratio));
+            result.confidence = std::max(result.confidence, gridOnlyConfidence(grid));
         }
     }
     else if(families >= 1) {

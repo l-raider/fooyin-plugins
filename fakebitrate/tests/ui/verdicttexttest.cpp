@@ -85,7 +85,7 @@ TEST(VerdictText, CombinedText)
 
 TEST(VerdictText, EveryReasonHasText)
 {
-    for(int k{0}; k <= static_cast<int>(ReasonKind::NoCodecGrid); ++k) {
+    for(int k{0}; k <= static_cast<int>(ReasonKind::QuantizerSteps); ++k) {
         const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
         EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
     }
@@ -101,6 +101,14 @@ TEST(VerdictText, EveryReasonHasText)
     EXPECT_TRUE(strongGrid.contains(u"5.4"_s));
     EXPECT_TRUE(reviewGrid.startsWith(u"Possible AAC"_s));
     EXPECT_TRUE(reasonText({.kind = ReasonKind::NoCodecGrid, .a = 1.27}).contains(u"1.3×"_s));
+
+    const QString strongSteps
+        = reasonText({.kind = ReasonKind::QuantizerSteps, .a = 0.62, .b = 0.031, .c = 1.0, .text = "AAC"});
+    EXPECT_TRUE(strongSteps.startsWith(u"AAC quantizer steps found"_s));
+    EXPECT_TRUE(strongSteps.contains(u"62%"_s));
+    EXPECT_TRUE(strongSteps.contains(u"3%"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::QuantizerSteps, .a = 0.2, .b = 0.05, .c = 0.0, .text = "MP3"})
+                    .startsWith(u"Possible MP3 quantizer steps"_s));
 }
 
 TEST(VerdictText, Tooltip)
