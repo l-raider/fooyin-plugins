@@ -148,6 +148,8 @@ struct DetectorParams
      * full-scale sine = 0 dB). 16-bit at N = 8192 gives ≈ -131 dB.
      */
     [[nodiscard]] double quantisationFloorDb(int bits) const;
+
+    friend bool operator==(const DetectorParams&, const DetectorParams&) = default;
 };
 
 inline double DetectorParams::quantisationFloorDb(int bits) const

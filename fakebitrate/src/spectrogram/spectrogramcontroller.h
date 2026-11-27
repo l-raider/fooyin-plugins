@@ -75,6 +75,7 @@ private:
     struct CacheEntry
     {
         QString key;
+        AnalysisOptions options;
         std::shared_ptr<SpectrogramData> data;
         std::optional<AnalysisResult> analysis;
     };
@@ -90,6 +91,7 @@ private:
     std::unique_ptr<SpectrogramGenerator> m_generator;
     std::list<CacheEntry> m_cache;
     QString m_currentKey;
+    AnalysisOptions m_currentOptions;
     uint64_t m_request{0};
     std::shared_ptr<SpectrogramData> m_data;
     std::optional<AnalysisResult> m_known;

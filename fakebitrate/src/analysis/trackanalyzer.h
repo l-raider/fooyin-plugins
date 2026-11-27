@@ -38,6 +38,8 @@ struct AnalysisOptions
     bool checkCodecGrid{true};  ///< Lossless input only
     bool useLossprint{true};    ///< lossprint neural classifier on lossless input
     bool useLossprintLossy{true}; ///< lossprint's bitrate estimate on MP3 and AAC input
+
+    friend bool operator==(const AnalysisOptions&, const AnalysisOptions&) = default;
 };
 
 /*!

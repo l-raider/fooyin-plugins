@@ -57,18 +57,21 @@ void SpectrogramController::show(const Track& track, const SpectrogramParams& pa
     const QString key = cacheKey(track, params);
     m_known           = std::move(known);
 
-    if(key == m_currentKey && (m_generating || m_data)) {
+    // The spectrogram depends on the key alone, its analysis on the options too.
+    if(key == m_currentKey && analysis == m_currentOptions && (m_generating || m_data)) {
         if(const auto analysisToShow = currentAnalysis()) {
             applyAnalysis(*analysisToShow);
         }
         return;
     }
 
-    m_currentKey = key;
+    m_currentKey     = key;
+    m_currentOptions = analysis;
     m_analysis.reset();
     m_widget->setCutoff({}, {});
 
-    if(const auto it = std::ranges::find(m_cache, key, &CacheEntry::key); it != m_cache.end()) {
+    const auto matches = [&](const CacheEntry& entry) { return entry.key == key && entry.options == analysis; };
+    if(const auto it = std::ranges::find_if(m_cache, matches); it != m_cache.end()) {
         cancelRequest();
         m_cache.splice(m_cache.begin(), m_cache, it);
         m_data     = it->data;
@@ -174,7 +177,8 @@ void SpectrogramController::onFinished(uint64_t request, const QString& error, c
     emit analysisReady(analysis);
 
     if(m_data) {
-        m_cache.push_front({.key = m_currentKey, .data = m_data, .analysis = analysis});
+        std::erase_if(m_cache, [this](const CacheEntry& entry) { return entry.key == m_currentKey; });
+        m_cache.push_front({.key = m_currentKey, .options = m_currentOptions, .data = m_data, .analysis = analysis});
         if(m_cache.size() > CacheSize) {
             m_cache.pop_back();
         }
