@@ -173,6 +173,27 @@ TEST(LossprintFrontend, RustFftRejectsOtherSizes)
     EXPECT_EQ(shortData[0], std::complex<float>(1.0F, 0.0F));
 }
 
+TEST(LossprintFrontend, HannWindowsMatchLossprintBitForBit)
+{
+    // Written by lossprint's periodic_hann (f32 cos): a different libm cosf would show here.
+    QFile file{DataDir + u"hann.bin"_s};
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const QByteArray raw = file.readAll();
+    std::size_t offset{0};
+    for(const int length : {512, 1024, 2048, 4096, 8192}) {
+        const auto window = periodicHann(length);
+        ASSERT_LE((offset + window.size()) * sizeof(float), static_cast<std::size_t>(raw.size()));
+        int mismatches{0};
+        for(std::size_t i{0}; i < window.size(); ++i) {
+            float expected{0.0F};
+            std::memcpy(&expected, raw.constData() + (offset + i) * sizeof(float), sizeof(float));
+            mismatches += std::bit_cast<uint32_t>(window[i]) != std::bit_cast<uint32_t>(expected) ? 1 : 0;
+        }
+        EXPECT_EQ(mismatches, 0) << length;
+        offset += window.size();
+    }
+}
+
 TEST(LossprintFrontend, MonoFillsSilentSidePlanesAndUpsampledShortPlanes)
 {
     const Transform transform{44'100};

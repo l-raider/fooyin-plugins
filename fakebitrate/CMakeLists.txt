@@ -12,6 +12,12 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# No errno from maths functions: the analysis never reads it, and without
+# this flag GCC keeps libm calls such as sqrtf just to set it. glibc 2.43
+# versioned sqrtf, log10f and friends, so linking them stops the plugin from
+# loading in older runtimes such as fooyin's Flatpak.
+add_compile_options(-fno-math-errno)
+
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -54,6 +60,7 @@ add_library(
     src/analysis/trackanalyzer.h
     src/analysis/verdict.cpp
     src/analysis/verdict.h
+    src/lossprint/floatmath.h
     src/lossprint/lossprint.cpp
     src/lossprint/lossprint.h
     src/lossprint/lossprintfrontend.cpp

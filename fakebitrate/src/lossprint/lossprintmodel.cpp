@@ -18,6 +18,7 @@
 
 #include "lossprintmodel.h"
 
+#include "floatmath.h"
 #include "lossprintfrontend.h"
 
 #include <QByteArrayView>
@@ -519,13 +520,13 @@ WindowScore Model::run(std::span<const float> window, std::size_t frames) const
     const float top = std::ranges::max(logits);
     float total{0.0F};
     for(std::size_t k{0}; k < logits.size(); ++k) {
-        score.familyProbabilities[k] = std::exp(logits[k] - top);
+        score.familyProbabilities[k] = FloatMath::exp(logits[k] - top);
         total += score.familyProbabilities[k];
     }
     for(float& probability : score.familyProbabilities) {
         probability /= total;
     }
-    score.bitrateKbps = std::pow(2.0F, head(m_headKbps.data(), m_headKbpsBias)) * 64.0F;
+    score.bitrateKbps = FloatMath::exp2(head(m_headKbps.data(), m_headKbpsBias)) * 64.0F;
     return score;
 }
 

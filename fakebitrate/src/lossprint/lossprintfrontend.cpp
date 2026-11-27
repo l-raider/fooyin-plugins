@@ -18,6 +18,7 @@
 
 #include "lossprintfrontend.h"
 
+#include "floatmath.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -49,14 +50,14 @@ std::vector<float> periodicHann(int length)
     std::vector<float> window(static_cast<std::size_t>(length));
     for(int i{0}; i < length; ++i) {
         const float angle                   = 2.0F * Pi * static_cast<float>(i) / static_cast<float>(length);
-        window[static_cast<std::size_t>(i)] = 0.5F - 0.5F * std::cos(angle);
+        window[static_cast<std::size_t>(i)] = 0.5F - 0.5F * std::cos(angle);  // cosf, like Rust's f32::cos
     }
     return window;
 }
 
 float logMagnitude(float magnitude)
 {
-    return std::clamp(20.0F * std::log10(magnitude + 1e-7F), -100.0F, 40.0F) / 50.0F;
+    return std::clamp(20.0F * FloatMath::log10(magnitude + 1e-7F), -100.0F, 40.0F) / 50.0F;
 }
 
 Transform::Transform(uint32_t sampleRate)
@@ -126,7 +127,7 @@ void Transform::writePlane(bool isShort, std::span<const float> signal, std::spa
         fft.transform(buffer);
         for(int bin{0}; bin < bins; ++bin) {
             const auto& value = buffer[static_cast<std::size_t>(bin)];
-            const float level = logMagnitude(std::hypot(value.real(), value.imag()));
+            const float level = logMagnitude(FloatMath::hypot(value.real(), value.imag()));
             for(int row{bin * repeat}; row < (bin + 1) * repeat; ++row) {
                 output[static_cast<std::size_t>(row) * frames + frame] = level;
             }

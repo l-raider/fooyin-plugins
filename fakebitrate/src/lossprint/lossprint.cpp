@@ -18,6 +18,7 @@
 
 #include "lossprint.h"
 
+#include "floatmath.h"
 #include "lossprintfrontend.h"
 
 #include <algorithm>
@@ -134,13 +135,13 @@ TrackScore pool(std::span<const WindowScore> scores)
         for(std::size_t k{0}; k < encoderSums.size(); ++k) {
             encoderSums[k] += score.familyProbabilities[k];
         }
-        log2BitrateSum += std::log2(std::max(score.bitrateKbps, 1.0F));
+        log2BitrateSum += FloatMath::log2(std::max(score.bitrateKbps, 1.0F));
     }
     track.transcodeProbability = transcodeSum / windows;
     for(std::size_t k{0}; k < encoderSums.size(); ++k) {
         track.encoderProbabilities[k] = encoderSums[k] / windows;
     }
-    track.bitrateKbps = std::exp2(log2BitrateSum / windows);
+    track.bitrateKbps = FloatMath::exp2(log2BitrateSum / windows);
     track.windows     = static_cast<int>(scores.size());
     return track;
 }

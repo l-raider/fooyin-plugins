@@ -66,7 +66,7 @@ inline C mul(C left, C right)
 }
 
 //! sqrt(0.5) in f32, broadcast by half_root2().
-const float HalfRoot2 = std::sqrt(0.5F);
+constexpr float HalfRoot2 = 0.70710677F;  // f32 sqrt(0.5), 0x3F3504F3
 
 inline C scale(float factor, C a)
 {
