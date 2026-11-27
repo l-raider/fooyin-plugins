@@ -123,7 +123,10 @@ void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, cons
 
     if(expected && wall.cutoffHz < *expected - params.fakeBitrateMarginHz && wall.stepDb >= params.wallStepDb) {
         result.verdict       = LosslessVerdict::FakeBitrate;
-        result.estimatedKbps = estimateTrueKbps(*family, wall.cutoffHz);
+        // The cutoff is known to be far too low; the nearest class (within a
+        // wider window) is still the most useful estimate.
+        constexpr double EstimateToleranceScale = 2.0;
+        result.estimatedKbps = estimateTrueKbps(*family, wall.cutoffHz, EstimateToleranceScale);
         const double excess  = *expected - params.fakeBitrateMarginHz - wall.cutoffHz;
         result.confidence    = std::clamp(static_cast<int>(std::lround(60.0 + excess / 50.0)), 60, 98);
         result.reasons.push_back({.kind = ReasonKind::LossyCutoffTooLow,

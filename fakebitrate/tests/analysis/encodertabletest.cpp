@@ -104,6 +104,9 @@ TEST(EncoderTable, EstimateTrueBitrate)
     EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 20150.0), 320);
     EXPECT_EQ(estimateTrueKbps(CodecFamily::Vorbis, 17280.0), 112);
     EXPECT_FALSE(estimateTrueKbps(CodecFamily::Mp3, 9000.0).has_value());
+    // 16.18 kHz is 440 Hz below MP3 128k: outside 1×, inside 2× tolerance.
+    EXPECT_FALSE(estimateTrueKbps(CodecFamily::Mp3, 16180.0).has_value());
+    EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 16180.0, 2.0), 128);
 }
 
 TEST(EncoderTable, CodecFamilyFromFooyinNames)

@@ -82,16 +82,17 @@ std::optional<int> expectedMinimumEdgeHz(CodecFamily family, int declaredKbps)
     return minimumEdge;
 }
 
-std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz)
+std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz, double toleranceScale)
 {
     std::optional<int> best;
     int bestDistance{0};
     for(const auto& profile : EncoderProfiles) {
-        if(profile.family != family) {
+        // Bitrate classes are CBR; VBR averages vary per track.
+        if(profile.family != family || profile.isVbr) {
             continue;
         }
         const int distance = static_cast<int>(std::lround(std::abs(cutoffHz - profile.edgeHz)));
-        if(distance > profile.toleranceHz) {
+        if(distance > profile.toleranceHz * toleranceScale) {
             continue;
         }
         if(!best || distance < bestDistance) {

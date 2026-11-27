@@ -159,10 +159,11 @@ struct SourceCandidate
 [[nodiscard]] std::optional<int> expectedMinimumEdgeHz(CodecFamily family, int declaredKbps);
 
 /*!
- * Best-matching nominal bitrate for a wall measured in a file of @p family,
- * i.e. the bitrate that file was really encoded at. nullopt without a match.
+ * Best-matching CBR bitrate class for a wall measured in a file of @p family,
+ * i.e. the bitrate that file was really encoded at. nullopt without a match
+ * within toleranceScale × the profile tolerance.
  */
-[[nodiscard]] std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz);
+[[nodiscard]] std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz, double toleranceScale = 1.0);
 
 //! Maps a fooyin codec string (e.g. "MP3", "AAC", "Vorbis", "Opus") to a family.
 [[nodiscard]] std::optional<CodecFamily> codecFamilyFromName(std::string_view codec);
