@@ -82,6 +82,7 @@ std::optional<AnalysisResult> analyseFile(const QString& path, const AnalysisOpt
     }
 
     TrackAnalyzer analyzer{*stream, options};
+    analyzer.setExpectedFrames(static_cast<uint64_t>(probeDurationSeconds(path) * stream->sampleRate));
     std::vector<float> floats;
     QByteArray pending;
     while(ffmpeg.waitForReadyRead(-1) || ffmpeg.bytesAvailable() > 0) {
@@ -116,6 +117,9 @@ int main(int argc, char** argv)
         if(flag == u"--verbose"_s) {
             verbose = true;
         }
+        else if(flag == u"--no-grid"_s) {
+            options.checkCodecGrid = false;
+        }
         else if(flag == u"--sensitivity"_s && !args.isEmpty()) {
             const QString value = args.takeFirst();
             options.params      = DetectorParams::forSensitivity(value == u"conservative"_s ? Sensitivity::Conservative
@@ -124,8 +128,8 @@ int main(int argc, char** argv)
         }
     }
 
-    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9}  {}", "file", "verdict", "conf", "cutoff",
-                 "contr", "step", "floor", "cons", "hires", "source");
+    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9} {:>5}  {}", "file", "verdict", "conf",
+                 "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "source");
     for(const QString& path : args) {
         const auto result = analyseFile(path, options);
         const std::string name = QFileInfo{path}.fileName().left(46).toStdString();
@@ -134,11 +138,12 @@ int main(int argc, char** argv)
             continue;
         }
         const auto& wall = result->wall;
-        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9}  {}", name,
+        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9} {:>5}  {}", name,
                      verdictName(result->verdict), result->confidence,
                      result->cutoffHz ? std::format("{:.0f}", *result->cutoffHz) : std::string{"-"},
                      wall ? wall->contrastDb : 0.0, wall ? wall->stepDb : 0.0, wall ? wall->floorDb : 0.0,
                      result->hasReason(ReasonKind::ConsistentSegments) ? "yes" : "no", hiresName(result->hires),
+                     result->gridRatio ? std::format("{:.1f}", *result->gridRatio) : std::string{"-"},
                      result->sourceEstimate);
         if(verbose) {
             std::println("    extent {:.0f} Hz, hires edge {:.0f} Hz contrast {:.1f} dB, bits {}", result->extentHz,
