@@ -455,6 +455,41 @@ TEST(LossprintModel, ReadsEveryTensorEncoding)
     EXPECT_FALSE(readOnnxInitializers(inModel.bytes).has_value());
 }
 
+// readOnnxInitializers promises to fail on malformed input and only to accept
+// complete float32 tensors; these tensors' data does not match their dims.
+TEST(LossprintModel, InconsistentTensorsAreRejected)
+{
+    const auto parses = [](const Proto& tensorProto) {
+        Proto g;
+        g.message(5, tensorProto);
+        Proto m;
+        m.message(7, g);
+        return readOnnxInitializers(m.bytes).has_value();
+    };
+    const auto named = [](Proto& tensorProto) -> Proto& {
+        tensorProto.key(2, 0).varint(1);  // FLOAT
+        tensorProto.key(8, 2).varint(1).raw(std::as_bytes(std::span{"t", 1}));
+        return tensorProto;
+    };
+
+    // dims [2], raw_data of 9 bytes: two floats and a stray byte.
+    Proto ragged;
+    named(ragged).key(1, 0).varint(2);
+    ragged.key(9, 2).varint(9).raw(std::as_bytes(std::span{"123456789", 9}));
+    EXPECT_FALSE(parses(ragged)) << "raw_data that is not a whole number of floats was accepted";
+
+    // dims [2^32, 2^32] and no data: the element count wraps to 0.
+    Proto huge;
+    named(huge).key(1, 0).varint(uint64_t{1} << 32).key(1, 0).varint(uint64_t{1} << 32);
+    EXPECT_FALSE(parses(huge)) << "a 2^64-element tensor with no data was accepted";
+
+    // dims [-1, -1] (int64 varints) and one float: the element count wraps to 1.
+    Proto negative;
+    named(negative).key(1, 0).varint(~uint64_t{0}).key(1, 0).varint(~uint64_t{0});
+    negative.fixed32(4, 1.0F);
+    EXPECT_FALSE(parses(negative)) << "a tensor with negative dims was accepted";
+}
+
 TEST(LossprintModel, MissingOrMisshapenTensorsAreRejected)
 {
     auto tensors = readOnnxInitializers(Model::embeddedBytes());
