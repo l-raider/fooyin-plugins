@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace Fooyin::FakeBitrate {
@@ -57,14 +58,15 @@ struct DetectorParams
     double strongContrastDb{28.0};   ///< Contrast giving a strong wall
     double upperStdMaxDb{8.0};       ///< Max std-dev of the band above a strong wall
     double wallStepDb{12.0};         ///< Max 2-cell fall near the wall; below = mastering slope
-    double digitalSilenceDb{-58.0};  ///< Floor above wall relative to level below wall
+    double silenceBelowMidDb{80.0};  ///< Floor this far below the mid-band reference is silent...
+    double quantMarginDb{12.0};      ///< ...as is a floor within this of the container's quantisation noise
     double fullBandFraction{0.95};   ///< Walls at/above this fraction of Nyquist are ignored
     double nearNyquistFraction{0.91};///< Walls above this need every evidence family
     double maxAudioBandHz{24000.0};  ///< Wall search ceiling for hi-res material
 
     // ---- Segment consistency ----
-    double segmentToleranceHz{375.0}; ///< Segment wall must be within this of the track wall
-    double consistentFraction{0.8};   ///< Fraction of loud segments that must agree
+    double segmentContrastScale{0.75}; ///< Segment agrees if its contrast at the wall ≥ this × wallContrastDb
+    double consistentFraction{0.75};   ///< Fraction of loud segments that must agree
     int minSegmentsForConsistency{2};
 
     // ---- Encoder signature ----
@@ -78,9 +80,9 @@ struct DetectorParams
     double fakeBitrateMarginHz{2000.0};  ///< Cutoff this far below expectation = fake bitrate
 
     // ---- Hi-res ----
-    double hiresEdgeBelowRefDb{40.0};    ///< Content edge = last cell above (ref - this)
-    double hiresEmptyBelowRefDb{70.0};   ///< Region above edge must be this far below ref
-    double hiresEdgeTolerance{0.06};     ///< Edge within ±6 % of a base-rate Nyquist
+    double hiresEdgeBelowRefDb{65.0};    ///< Content edge = last cell above (ref - this)
+    double hiresKneeDb{20.0};            ///< Excess drop across a base-rate Nyquist meaning "upsampled"
+    double hiresGapToleranceDb{10.0};    ///< 44.1 vs 48k: content between both Nyquists within this of the band below
 
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
@@ -92,7 +94,7 @@ struct DetectorParams
             case Sensitivity::Conservative:
                 params.wallContrastDb   = 24.0;
                 params.strongContrastDb = 32.0;
-                params.digitalSilenceDb = -62.0;
+                params.silenceBelowMidDb = 90.0;
                 params.convictFamilies  = 3;
                 break;
             case Sensitivity::Balanced:
@@ -100,12 +102,29 @@ struct DetectorParams
             case Sensitivity::Aggressive:
                 params.wallContrastDb   = 16.0;
                 params.strongContrastDb = 24.0;
-                params.digitalSilenceDb = -50.0;
+                params.silenceBelowMidDb = 70.0;
                 params.convictFamilies  = 1;
                 break;
         }
         return params;
     }
+
+    /*!
+     * Per-bin level of plain quantisation noise for an integer container of
+     * @p bits, as seen by the analysis FFT (Blackman-Harris, ENBW ≈ 2 bins,
+     * full-scale sine = 0 dB). 16-bit at N = 8192 gives ≈ -131 dB.
+     */
+    [[nodiscard]] double quantisationFloorDb(int bits) const;
 };
+
+inline double DetectorParams::quantisationFloorDb(int bits) const
+{
+    constexpr double BlackmanHarrisEnbw = 2.0044;
+    const int effectiveBits = bits > 0 ? bits : 16;
+    const double lsb        = std::ldexp(1.0, -(effectiveBits - 1));
+    const double noisePower = lsb * lsb / 12.0;
+    const double binGain    = 4.0 * BlackmanHarrisEnbw / fftSize;
+    return 10.0 * std::log10(noisePower * binGain);
+}
 
 } // namespace Fooyin::FakeBitrate

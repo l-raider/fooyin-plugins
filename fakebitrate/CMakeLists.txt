@@ -34,9 +34,22 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(
     fakebitrate_analysis STATIC
+    src/analysis/analysistypes.h
+    src/analysis/cellprofile.cpp
+    src/analysis/cellprofile.h
+    src/analysis/cutoffdetector.cpp
+    src/analysis/cutoffdetector.h
     src/analysis/detectorparams.h
     src/analysis/encodertable.cpp
     src/analysis/encodertable.h
+    src/analysis/hiresdetector.cpp
+    src/analysis/hiresdetector.h
+    src/analysis/spectrumaccumulator.cpp
+    src/analysis/spectrumaccumulator.h
+    src/analysis/trackanalyzer.cpp
+    src/analysis/trackanalyzer.h
+    src/analysis/verdict.cpp
+    src/analysis/verdict.h
 )
 target_include_directories(fakebitrate_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(fakebitrate_analysis PUBLIC Fooyin::Core)

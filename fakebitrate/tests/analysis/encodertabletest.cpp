@@ -27,7 +27,7 @@ namespace {
 
 TEST(EncoderTable, ExactEdgeMatchesProfileFirst)
 {
-    const auto candidates = estimateSources(18600.0);
+    const auto candidates = estimateSources(18740.0);
     ASSERT_FALSE(candidates.empty());
     EXPECT_EQ(candidates.front().profile->label, "MP3 192k");
     EXPECT_EQ(candidates.front().distanceHz, 0);
@@ -51,17 +51,17 @@ TEST(EncoderTable, NoCandidateFarFromAnyEdge)
 
 TEST(EncoderTable, ToleranceScaleWidensAndNarrows)
 {
-    // 18 950 Hz is 350 Hz from MP3 192k (tolerance 300) and 50 Hz from Vorbis q4.
-    const auto normal = estimateSources(18950.0);
-    const auto wide   = estimateSources(18950.0, 2.0);
-    const auto narrow = estimateSources(18950.0, 0.1);
+    // 19 150 Hz: 200 Hz from AAC 192k (FFmpeg), 410 Hz from MP3 192k (tolerance 250).
+    const auto normal = estimateSources(19150.0);
+    const auto wide   = estimateSources(19150.0, 2.0);
+    const auto narrow = estimateSources(19150.0, 0.1);
     EXPECT_GT(wide.size(), normal.size());
     EXPECT_TRUE(narrow.empty());
 }
 
 TEST(EncoderTable, OpusEdgeIsRecognised)
 {
-    const auto candidates = estimateSources(20010.0);
+    const auto candidates = estimateSources(20070.0);
     const bool hasOpus    = std::ranges::any_of(
         candidates, [](const SourceCandidate& c) { return c.profile->family == CodecFamily::Opus; });
     EXPECT_TRUE(hasOpus);
@@ -69,7 +69,7 @@ TEST(EncoderTable, OpusEdgeIsRecognised)
 
 TEST(EncoderTable, DescribeJoinsBestCandidates)
 {
-    const auto candidates = estimateSources(17200.0);
+    const auto candidates = estimateSources(17285.0);
     ASSERT_GE(candidates.size(), 2U);
     const std::string description = describeSources(candidates, 2);
     EXPECT_NE(description.find(" / "), std::string::npos);
@@ -79,10 +79,12 @@ TEST(EncoderTable, DescribeJoinsBestCandidates)
 
 TEST(EncoderTable, ExpectedEdgeForDeclaredMp3Bitrate)
 {
-    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 320), 20300);
-    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 128), 16100);
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 320), 20100);
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 128), 16620);
     // 5 % slack: a 122 kbps average still counts as 128 kbps class.
-    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 122), 16100);
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 122), 16620);
+    // VBR averages never define the class (V5 averages 130 kbps).
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Mp3, 133), 16620);
     // Below the table
     EXPECT_FALSE(expectedMinimumEdgeHz(CodecFamily::Mp3, 32).has_value());
     EXPECT_FALSE(expectedMinimumEdgeHz(CodecFamily::Mp3, 0).has_value());
@@ -91,15 +93,16 @@ TEST(EncoderTable, ExpectedEdgeForDeclaredMp3Bitrate)
 TEST(EncoderTable, ExpectedAacEdgeUsesMostAggressiveEncoder)
 {
     // FDK cuts lower than FFmpeg at 128k; the expectation must not accuse FDK.
-    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Aac, 128), 15500);
-    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Aac, 256), 20000);
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Aac, 128), 15540);
+    // FDK keeps ~17 kHz at 256k
+    EXPECT_EQ(expectedMinimumEdgeHz(CodecFamily::Aac, 256), 17050);
 }
 
 TEST(EncoderTable, EstimateTrueBitrate)
 {
-    EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 16150.0), 128);
-    EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 20300.0), 320);
-    EXPECT_EQ(estimateTrueKbps(CodecFamily::Vorbis, 17200.0), 112);
+    EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 16645.0), 128);
+    EXPECT_EQ(estimateTrueKbps(CodecFamily::Mp3, 20150.0), 320);
+    EXPECT_EQ(estimateTrueKbps(CodecFamily::Vorbis, 17280.0), 112);
     EXPECT_FALSE(estimateTrueKbps(CodecFamily::Mp3, 9000.0).has_value());
 }
 

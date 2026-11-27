@@ -1,0 +1,251 @@
+/*
+ * Fooyin Fake Bitrate Detector Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "verdict.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Fooyin::FakeBitrate {
+
+namespace {
+
+// Lossy material from 44.1/48 kHz sources: judge walls against the CD band
+// even inside hi-res containers.
+constexpr double AudioBandNyquist = 22050.0;
+
+constexpr int GenuineMaxConfidence    = 95;
+constexpr int GenuineMinConfidence    = 50;
+constexpr int BandLimitedConfidence   = 65;
+constexpr int SlopeConfidence         = 70;
+constexpr int ConsistentLossyConf     = 80;
+
+void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
+{
+    if(!in.checkHiRes) {
+        return;
+    }
+
+    const bool upsampled = in.hires.applicable && in.hires.sourceRate.has_value();
+    const bool padded    = in.bits.padded();
+
+    if(upsampled) {
+        result.upsampledFrom = in.hires.sourceRate;
+        result.reasons.push_back({.kind = ReasonKind::Upsampled,
+                                  .a    = static_cast<double>(*in.hires.sourceRate),
+                                  .b    = in.hires.contentEdgeHz});
+    }
+    if(padded) {
+        result.reasons.push_back({.kind = ReasonKind::PaddedBits,
+                                  .a    = static_cast<double>(in.bits.effectiveBits),
+                                  .b    = static_cast<double>(in.bits.containerBits)});
+    }
+
+    if(upsampled && padded) {
+        result.hires = HiResVerdict::UpsampledAndPadded;
+    }
+    else if(upsampled) {
+        result.hires = HiResVerdict::Upsampled;
+    }
+    else if(padded) {
+        result.hires = HiResVerdict::PaddedBitDepth;
+    }
+    else if(in.hires.applicable || in.bits.containerBits > 16) {
+        result.hires = HiResVerdict::Genuine;
+    }
+}
+
+// A hi-res container whose content is a lossy transcode cannot be genuine
+// hi-res: the lossy wall hides the resampling knee, so report the lowest base
+// rate that holds the wall instead.
+void promoteLossyHiRes(const VerdictInputs& in, const WallFeatures& wall, AnalysisResult& result)
+{
+    if(!in.checkHiRes || !in.hires.applicable || result.upsampledFrom
+       || result.verdict != LosslessVerdict::LikelyTranscode) {
+        return;
+    }
+    constexpr int LowestBaseRate = 44100;
+    result.upsampledFrom = LowestBaseRate;
+    result.reasons.push_back({.kind = ReasonKind::Upsampled, .a = LowestBaseRate, .b = wall.cutoffHz});
+    result.hires = result.hires == HiResVerdict::PaddedBitDepth ? HiResVerdict::UpsampledAndPadded
+                                                                : HiResVerdict::Upsampled;
+}
+
+void decideNoWall(const VerdictInputs& in, const DetectorParams& params, AnalysisResult& result)
+{
+    const double bestContrast = in.cutoff.wall ? in.cutoff.wall->contrastDb : 0.0;
+
+    if(in.cutoff.extentHz < params.lowContentExtentHz) {
+        result.verdict = LosslessVerdict::Inconclusive;
+        result.reasons.push_back({.kind = ReasonKind::LittleHfContent, .a = in.cutoff.extentHz});
+        return;
+    }
+
+    if(!in.stream.lossless) {
+        result.verdict    = LosslessVerdict::ConsistentLossy;
+        result.confidence = ConsistentLossyConf;
+        const auto expected = in.stream.lossyFamily
+                                ? expectedMinimumEdgeHz(*in.stream.lossyFamily, in.stream.declaredKbps)
+                                : std::nullopt;
+        result.reasons.push_back({.kind = ReasonKind::LossyCutoffExpected, .a = 0.0, .b = expected.value_or(0)});
+        return;
+    }
+
+    result.verdict    = LosslessVerdict::Genuine;
+    result.confidence = std::clamp(static_cast<int>(std::lround(GenuineMaxConfidence - std::max(0.0, bestContrast - 8.0) * 2.5)),
+                                   GenuineMinConfidence, GenuineMaxConfidence);
+    if(in.cutoff.extentHz >= params.fullBandFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist)) {
+        result.reasons.push_back({.kind = ReasonKind::FullBand, .a = in.cutoff.extentHz});
+    }
+    result.reasons.push_back({.kind = ReasonKind::NoWall, .a = bestContrast});
+}
+
+void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
+                     AnalysisResult& result)
+{
+    const auto family   = in.stream.lossyFamily;
+    const auto expected = family ? expectedMinimumEdgeHz(*family, in.stream.declaredKbps) : std::nullopt;
+
+    if(expected && wall.cutoffHz < *expected - params.fakeBitrateMarginHz && wall.stepDb >= params.wallStepDb) {
+        result.verdict       = LosslessVerdict::FakeBitrate;
+        result.estimatedKbps = estimateTrueKbps(*family, wall.cutoffHz);
+        const double excess  = *expected - params.fakeBitrateMarginHz - wall.cutoffHz;
+        result.confidence    = std::clamp(static_cast<int>(std::lround(60.0 + excess / 50.0)), 60, 98);
+        result.reasons.push_back({.kind = ReasonKind::LossyCutoffTooLow,
+                                  .a    = wall.cutoffHz,
+                                  .b    = static_cast<double>(*expected),
+                                  .c    = static_cast<double>(result.estimatedKbps.value_or(0))});
+        return;
+    }
+
+    result.verdict    = LosslessVerdict::ConsistentLossy;
+    result.confidence = ConsistentLossyConf;
+    result.reasons.push_back(
+        {.kind = ReasonKind::LossyCutoffExpected, .a = wall.cutoffHz, .b = static_cast<double>(expected.value_or(0))});
+}
+
+void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
+                        const std::vector<SourceCandidate>& candidates, AnalysisResult& result)
+{
+    const double silenceDb = std::max(in.cutoff.midRefDb - params.silenceBelowMidDb,
+                                      params.quantisationFloorDb(in.stream.containerBits) + params.quantMarginDb);
+    const bool silentAbove = wall.floorDb <= silenceDb;
+    const bool consistent  = in.cutoff.segmentConsistency && *in.cutoff.segmentConsistency >= params.consistentFraction;
+    const bool signature   = !candidates.empty();
+
+    result.reasons.push_back({.kind = silentAbove ? ReasonKind::DigitalSilenceAbove : ReasonKind::ContentAboveWall,
+                              .a    = wall.floorDb,
+                              .b    = silenceDb});
+    if(in.cutoff.segmentConsistency) {
+        result.reasons.push_back(
+            {.kind = consistent ? ReasonKind::ConsistentSegments : ReasonKind::InconsistentSegments,
+             .a    = *in.cutoff.segmentConsistency,
+             .b    = static_cast<double>(in.cutoff.loudSegments)});
+    }
+    if(signature) {
+        result.reasons.push_back({.kind = ReasonKind::MatchesEncoder, .text = result.sourceEstimate});
+    }
+    else {
+        result.reasons.push_back({.kind = ReasonKind::NoEncoderMatch});
+    }
+
+    if(wall.stepDb < params.wallStepDb) {
+        result.reasons.push_back({.kind = ReasonKind::GentleSlope, .a = wall.stepDb});
+        if(!silentAbove) {
+            result.verdict    = LosslessVerdict::BandLimited;
+            result.confidence = SlopeConfidence;
+            return;
+        }
+    }
+
+    const int families = static_cast<int>(silentAbove) + static_cast<int>(consistent) + static_cast<int>(signature);
+    const bool nearNyquist = wall.cutoffHz >= params.nearNyquistFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist);
+    if(nearNyquist) {
+        result.reasons.push_back({.kind = ReasonKind::NearNyquist, .a = wall.cutoffHz});
+    }
+    const int required = nearNyquist ? 3 : params.convictFamilies;
+
+    if(families >= required) {
+        result.verdict    = LosslessVerdict::LikelyTranscode;
+        result.confidence = std::min(99, 55 + 15 * families);
+    }
+    else if(families >= 1) {
+        result.verdict    = LosslessVerdict::Uncertain;
+        result.confidence = 35 + 10 * families;
+    }
+    else {
+        result.verdict    = LosslessVerdict::BandLimited;
+        result.confidence = BandLimitedConfidence;
+    }
+}
+
+} // namespace
+
+AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
+{
+    AnalysisResult result;
+    result.analysedSeconds = in.secondsSeen;
+    result.extentHz        = in.cutoff.extentHz;
+    result.effectiveBits   = in.bits.effectiveBits;
+    result.contentEdgeHz         = in.hires.contentEdgeHz;
+    result.contentEdgeContrastDb = in.hires.edgeContrastDb;
+
+    decideHiRes(in, result);
+
+    if(!in.stream.lossless && !in.checkLossy) {
+        result.verdict = LosslessVerdict::NotChecked;
+        return result;
+    }
+    if(in.secondsSeen < params.minDurationSeconds) {
+        result.verdict = LosslessVerdict::Inconclusive;
+        result.reasons.push_back({.kind = ReasonKind::TooShort, .a = in.secondsSeen});
+        return result;
+    }
+    if(in.windowsUsed == 0) {
+        result.verdict = LosslessVerdict::Inconclusive;
+        result.reasons.push_back({.kind = ReasonKind::TooQuiet});
+        return result;
+    }
+
+    const double audioNyquist = std::min(in.stream.nyquistHz(), AudioBandNyquist);
+    const auto& wall          = in.cutoff.wall;
+    const bool isWall         = wall && wall->contrastDb >= params.wallContrastDb
+                     && wall->cutoffHz < params.fullBandFraction * audioNyquist;
+
+    if(!isWall) {
+        decideNoWall(in, params, result);
+        return result;
+    }
+
+    const auto candidates = estimateSources(wall->cutoffHz, params.signatureToleranceScale);
+    result.cutoffHz       = wall->cutoffHz;
+    result.wall           = wall;
+    result.sourceEstimate = describeSources(candidates);
+    result.reasons.push_back({.kind = ReasonKind::WallFound, .a = wall->cutoffHz, .b = wall->contrastDb});
+
+    if(in.stream.lossless) {
+        decideLosslessWall(in, params, *wall, candidates, result);
+        promoteLossyHiRes(in, *wall, result);
+    }
+    else {
+        decideLossyWall(in, params, *wall, result);
+    }
+    return result;
+}
+
+} // namespace Fooyin::FakeBitrate

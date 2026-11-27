@@ -130,7 +130,15 @@ TEST(DetectorParams, SensitivityPresetsOrderThresholds)
     EXPECT_GT(balanced.wallContrastDb, aggressive.wallContrastDb);
     EXPECT_GT(conservative.convictFamilies, balanced.convictFamilies);
     EXPECT_GT(balanced.convictFamilies, aggressive.convictFamilies);
-    EXPECT_LT(conservative.digitalSilenceDb, aggressive.digitalSilenceDb);
+    EXPECT_GT(conservative.silenceBelowMidDb, aggressive.silenceBelowMidDb);
+}
+
+TEST(DetectorParams, QuantisationFloor)
+{
+    const DetectorParams params;  // N = 8192, Blackman-Harris
+    EXPECT_NEAR(params.quantisationFloorDb(16), -131.2, 0.2);
+    EXPECT_NEAR(params.quantisationFloorDb(24), -131.2 - 8 * 6.0206, 0.2);
+    EXPECT_DOUBLE_EQ(params.quantisationFloorDb(0), params.quantisationFloorDb(16));
 }
 
 } // namespace

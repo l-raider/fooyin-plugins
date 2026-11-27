@@ -57,39 +57,46 @@ struct EncoderProfile
 };
 
 // clang-format off
+// Edges measured with LAME 3.100, FFmpeg 8 native AAC, libfdk-aac 2, libvorbis
+// 1.3.7 and libopus 1.5 (wall position = last bin above the midpoint between
+// the bands either side of the wall, see CutoffDetector).
 inline constexpr std::array EncoderProfiles{
     // LAME CBR / ABR
-    EncoderProfile{CodecFamily::Mp3, "MP3 64k",   11000, 400,  64},
-    EncoderProfile{CodecFamily::Mp3, "MP3 80k",   13500, 400,  80},
-    EncoderProfile{CodecFamily::Mp3, "MP3 96k",   15100, 300,  96},
-    EncoderProfile{CodecFamily::Mp3, "MP3 112k",  15600, 250, 112},
-    EncoderProfile{CodecFamily::Mp3, "MP3 128k",  16100, 400, 128},
-    EncoderProfile{CodecFamily::Mp3, "MP3 160k",  17500, 300, 160},
-    EncoderProfile{CodecFamily::Mp3, "MP3 192k",  18600, 300, 192},
-    EncoderProfile{CodecFamily::Mp3, "MP3 224k",  19400, 250, 224},
-    EncoderProfile{CodecFamily::Mp3, "MP3 256k",  19700, 250, 256},
-    EncoderProfile{CodecFamily::Mp3, "MP3 320k",  20300, 350, 320},
+    EncoderProfile{CodecFamily::Mp3, "MP3 64k",   11170, 300,  64},
+    EncoderProfile{CodecFamily::Mp3, "MP3 80k",   13250, 300,  80},
+    EncoderProfile{CodecFamily::Mp3, "MP3 96k",   15260, 250,  96},
+    EncoderProfile{CodecFamily::Mp3, "MP3 112k",  15290, 250, 112},
+    EncoderProfile{CodecFamily::Mp3, "MP3 128k",  16620, 300, 128},
+    EncoderProfile{CodecFamily::Mp3, "MP3 160k",  17360, 250, 160},
+    EncoderProfile{CodecFamily::Mp3, "MP3 192k",  18740, 250, 192},
+    EncoderProfile{CodecFamily::Mp3, "MP3 224k",  19445, 250, 224},
+    EncoderProfile{CodecFamily::Mp3, "MP3 256k",  19445, 250, 256},
+    EncoderProfile{CodecFamily::Mp3, "MP3 320k",  20100, 300, 320},
     // LAME VBR (V0 has no lowpass)
-    EncoderProfile{CodecFamily::Mp3, "MP3 V1",    19500, 250, 225, true},
-    EncoderProfile{CodecFamily::Mp3, "MP3 V2",    18500, 250, 190, true},
+    EncoderProfile{CodecFamily::Mp3, "MP3 V1",    19420, 250, 225, true},
+    EncoderProfile{CodecFamily::Mp3, "MP3 V2",    18690, 250, 190, true},
     EncoderProfile{CodecFamily::Mp3, "MP3 V3",    18000, 250, 175, true},
-    EncoderProfile{CodecFamily::Mp3, "MP3 V4",    17500, 250, 165, true},
-    EncoderProfile{CodecFamily::Mp3, "MP3 V5",    17000, 250, 130, true},
-    EncoderProfile{CodecFamily::Mp3, "MP3 V6",    16500, 250, 115, true},
-    // AAC
-    EncoderProfile{CodecFamily::Aac, "AAC 128k (FDK)",    15500, 400, 128},
-    EncoderProfile{CodecFamily::Aac, "AAC 128k (FFmpeg)", 17200, 350, 128},
-    EncoderProfile{CodecFamily::Aac, "AAC 192k (FFmpeg)", 19400, 300, 192},
-    EncoderProfile{CodecFamily::Aac, "AAC 256k",          20000, 300, 256},
-    // Vorbis
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q0", 15100, 300,  64},
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q1", 15800, 300,  80},
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q2", 16500, 300,  96},
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q3", 17200, 400, 112},
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q4", 18900, 300, 128},
-    EncoderProfile{CodecFamily::Vorbis, "Vorbis q5", 20100, 300, 160},
+    EncoderProfile{CodecFamily::Mp3, "MP3 V4",    17290, 250, 165, true},
+    EncoderProfile{CodecFamily::Mp3, "MP3 V5",    16575, 250, 130, true},
+    EncoderProfile{CodecFamily::Mp3, "MP3 V6",    16550, 250, 115, true},
+    // AAC (FDK keeps a ~17 kHz edge even at 256k)
+    EncoderProfile{CodecFamily::Aac, "AAC 96k (FDK)",     14310, 300,  96},
+    EncoderProfile{CodecFamily::Aac, "AAC 96k (FFmpeg)",  16490, 250,  96},
+    EncoderProfile{CodecFamily::Aac, "AAC 128k (FDK)",    15540, 300, 128},
+    EncoderProfile{CodecFamily::Aac, "AAC 128k (FFmpeg)", 17285, 250, 128},
+    EncoderProfile{CodecFamily::Aac, "AAC 192k (FDK)",    17050, 250, 192},
+    EncoderProfile{CodecFamily::Aac, "AAC 192k (FFmpeg)", 19350, 250, 192},
+    EncoderProfile{CodecFamily::Aac, "AAC 256k (FDK)",    17050, 250, 256},
+    EncoderProfile{CodecFamily::Aac, "AAC 256k",          19950, 250, 256},
+    // Vorbis (q6 and above have no lowpass)
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q0", 15210, 250,  64},
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q1", 16430, 150,  80},
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q2", 16590, 150,  96},
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q3", 17280, 250, 112},
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q4", 19330, 250, 128},
+    EncoderProfile{CodecFamily::Vorbis, "Vorbis q5", 20690, 250, 160},
     // Opus: CELT codes up to a hard 20 kHz edge at every music bitrate
-    EncoderProfile{CodecFamily::Opus, "Opus",        20000, 300,  96},
+    EncoderProfile{CodecFamily::Opus, "Opus",        20080, 250,  96},
 };
 // clang-format on
 

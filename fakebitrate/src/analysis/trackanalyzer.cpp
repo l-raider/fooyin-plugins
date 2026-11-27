@@ -1,0 +1,82 @@
+/*
+ * Fooyin Fake Bitrate Detector Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "trackanalyzer.h"
+
+#include "analysis/cellprofile.h"
+#include "analysis/cutoffdetector.h"
+#include "analysis/verdict.h"
+
+namespace Fooyin::FakeBitrate {
+
+TrackAnalyzer::TrackAnalyzer(const StreamInfo& stream, const AnalysisOptions& options)
+    : m_stream{stream}
+    , m_options{options}
+    , m_accumulator{stream.sampleRate, stream.channels, options.params}
+{ }
+
+bool TrackAnalyzer::isValid() const
+{
+    return m_accumulator.isValid();
+}
+
+void TrackAnalyzer::addFloat(std::span<const float> interleaved)
+{
+    m_accumulator.addInterleaved(interleaved);
+}
+
+void TrackAnalyzer::addLeftAligned(std::span<const int32_t> samples)
+{
+    m_bits.addLeftAligned(samples);
+}
+
+void TrackAnalyzer::addS16(std::span<const int16_t> samples)
+{
+    m_bits.addS16(samples);
+}
+
+void TrackAnalyzer::markDiscontinuity()
+{
+    m_accumulator.markDiscontinuity();
+}
+
+AnalysisResult TrackAnalyzer::finish()
+{
+    const SpectrumSummary summary = m_accumulator.finish();
+
+    VerdictInputs inputs;
+    inputs.stream      = m_stream;
+    inputs.checkLossy  = m_options.checkLossy;
+    inputs.checkHiRes  = m_options.checkHiRes;
+    inputs.secondsSeen = summary.secondsSeen();
+    inputs.windowsUsed = summary.windowsUsed;
+    inputs.cutoff      = CutoffDetector{m_options.params}.analyse(summary);
+    inputs.hires       = HiResDetector{m_options.params}.analyse(summary);
+    inputs.bits        = {.containerBits = m_stream.containerBits, .effectiveBits = m_bits.effectiveBits()};
+
+    AnalysisResult result = decide(inputs, m_options.params);
+
+    if(summary.windowsUsed > 0) {
+        result.cellHz          = m_options.params.cellHz;
+        result.spectrumCellsDb = cellsFromPower(summary.meanPower, summary.binHz(), result.cellHz);
+        clampCells(result.spectrumCellsDb, inputs.cutoff.midRefDb - m_options.params.clampBelowMidDb);
+    }
+    return result;
+}
+
+} // namespace Fooyin::FakeBitrate

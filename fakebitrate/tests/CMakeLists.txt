@@ -23,7 +23,13 @@ function(fakebitrate_add_test name)
     )
 endfunction()
 
+fakebitrate_add_test(test_cellprofile analysis/cellprofiletest.cpp)
+fakebitrate_add_test(test_cutoffdetector analysis/cutoffdetectortest.cpp)
 fakebitrate_add_test(test_encodertable analysis/encodertabletest.cpp)
+fakebitrate_add_test(test_hiresdetector analysis/hiresdetectortest.cpp)
+fakebitrate_add_test(test_spectrumaccumulator analysis/spectrumaccumulatortest.cpp)
+fakebitrate_add_test(test_trackanalyzer analysis/trackanalyzertest.cpp)
+fakebitrate_add_test(test_verdict analysis/verdicttest.cpp)
 fakebitrate_add_test(test_settings fakebitratesettingstest.cpp)
 
 if(FAKEBITRATE_COVERAGE)
