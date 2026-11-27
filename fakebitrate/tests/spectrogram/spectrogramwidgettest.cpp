@@ -333,9 +333,11 @@ TEST_F(GeneratorTest, ViewerGeneratesExportsAndRegenerates)
     // Changing the FFT size regenerates; palette only re-renders.
     const auto boxes = viewer.findChildren<QComboBox*>();
     ASSERT_EQ(boxes.size(), 4);
-    boxes[1]->setCurrentIndex(0);  // FFT 1024
+    // Settings persist between tests: pick an FFT size different from the current one.
+    const int fftIndex = boxes[1]->currentIndex() == 0 ? 1 : 0;
+    boxes[1]->setCurrentIndex(fftIndex);
     ASSERT_TRUE(done.wait(30000));
-    EXPECT_EQ(viewer.spectrogram()->data()->fftSize(), 1024);
+    EXPECT_EQ(viewer.spectrogram()->data()->fftSize(), boxes[1]->itemData(fftIndex).toInt());
     boxes[3]->setCurrentIndex(2);  // Magma
     EXPECT_EQ(viewer.spectrogram()->renderOptions().palette, PaletteKind::Magma);
 }

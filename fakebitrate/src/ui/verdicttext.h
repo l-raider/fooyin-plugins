@@ -38,6 +38,9 @@ enum class Severity : uint8_t
     Neutral,
 };
 
+//! File name with extension (Track::filename() drops the extension).
+[[nodiscard]] QString displayFileName(const Track& track);
+
 [[nodiscard]] QString verdictText(LosslessVerdict verdict);
 [[nodiscard]] QString hiresText(HiResVerdict verdict);
 [[nodiscard]] Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires);

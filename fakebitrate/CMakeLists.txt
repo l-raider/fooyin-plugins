@@ -87,6 +87,16 @@ add_library(
     src/spectrogram/spectrogramviewer.h
     src/spectrogram/spectrogramwidget.cpp
     src/spectrogram/spectrogramwidget.h
+    src/ui/csvexport.cpp
+    src/ui/csvexport.h
+    src/ui/resultsdialog.cpp
+    src/ui/resultsdialog.h
+    src/ui/resultsmodel.cpp
+    src/ui/resultsmodel.h
+    src/ui/settingsdialog.cpp
+    src/ui/settingsdialog.h
+    src/ui/tagwriter.cpp
+    src/ui/tagwriter.h
     src/ui/verdicttext.cpp
     src/ui/verdicttext.h
 )

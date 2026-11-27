@@ -85,7 +85,7 @@ SpectrogramViewer::SpectrogramViewer(std::shared_ptr<AudioLoader> audioLoader, c
     , m_progress{new QProgressBar(this)}
     , m_status{new QLabel(this)}
 {
-    setWindowTitle(tr("Spectrogram — %1").arg(track.filename()));
+    setWindowTitle(tr("Spectrogram — %1").arg(displayFileName(track)));
     setObjectName(u"FakeBitrateSpectrogramViewer"_s);
 
     m_channel->addItem(tr("Mix"), static_cast<int>(SpectrogramChannel::Mix));
@@ -258,7 +258,7 @@ void SpectrogramViewer::updateHeader()
         result.analysis = *analysis;
         parts.append(combinedVerdictText(result));
     }
-    m_spectrogram->setHeader(m_track.filename(), parts.join(u" · "_s));
+    m_spectrogram->setHeader(displayFileName(m_track), parts.join(u" · "_s));
 }
 
 bool SpectrogramViewer::exportPng(const QString& path) const
@@ -270,7 +270,7 @@ bool SpectrogramViewer::exportPng(const QString& path) const
 void SpectrogramViewer::exportPngInteractive()
 {
     const QString dir      = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    const QString suggested = QDir{dir}.filePath(QFileInfo{m_track.filename()}.completeBaseName() + u".png"_s);
+    const QString suggested = QDir{dir}.filePath(QFileInfo{displayFileName(m_track)}.completeBaseName() + u".png"_s);
     QString path = QFileDialog::getSaveFileName(this, tr("Export Spectrogram"), suggested, tr("PNG images (*.png)"));
     if(path.isEmpty()) {
         return;

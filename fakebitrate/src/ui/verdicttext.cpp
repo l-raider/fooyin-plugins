@@ -21,6 +21,7 @@
 #include "spectrogram/axes.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QPainter>
 #include <QPixmap>
 
@@ -55,6 +56,12 @@ QString khz(double hz)
 }
 
 } // namespace
+
+QString displayFileName(const Track& track)
+{
+    const QString name = QFileInfo{track.filepath()}.fileName();
+    return name.isEmpty() ? track.filename() : name;
+}
 
 QString verdictText(LosslessVerdict verdict)
 {

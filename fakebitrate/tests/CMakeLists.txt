@@ -37,6 +37,7 @@ fakebitrate_add_test(test_paletteaxes spectrogram/paletteaxestest.cpp)
 fakebitrate_add_test(test_spectrogramdata spectrogram/spectrogramdatatest.cpp)
 fakebitrate_add_test(test_spectrogramwidget spectrogram/spectrogramwidgettest.cpp testdecoder.h)
 fakebitrate_add_test(test_verdicttext ui/verdicttexttest.cpp)
+fakebitrate_add_test(test_results ui/resultstest.cpp testdecoder.h)
 
 if(FAKEBITRATE_COVERAGE)
     find_program(GCOVR gcovr REQUIRED)
