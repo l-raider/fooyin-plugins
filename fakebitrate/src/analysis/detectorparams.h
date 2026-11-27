@@ -84,6 +84,12 @@ struct DetectorParams
     double hiresKneeDb{20.0};            ///< Excess drop across a base-rate Nyquist meaning "upsampled"
     double hiresGapToleranceDb{10.0};    ///< 44.1 vs 48k: content between both Nyquists within this of the band below
 
+    // ---- Codec frame grid (see Grid::analyse) ----
+    double gridExcerptSeconds{30.0};     ///< Mono excerpt taken from the middle of the track
+    double gridMinSeconds{8.0};          ///< Shorter contiguous audio is not read
+    double gridReviewRatio{2.0};         ///< Grid counts as supporting evidence (genuine p99.9 ≈ 1.6)
+    double gridStrongRatio{3.0};         ///< Grid alone convicts
+
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
 
@@ -96,6 +102,8 @@ struct DetectorParams
                 params.strongContrastDb = 32.0;
                 params.silenceBelowMidDb = 90.0;
                 params.convictFamilies  = 3;
+                params.gridReviewRatio  = 2.5;
+                params.gridStrongRatio  = 4.0;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -104,6 +112,8 @@ struct DetectorParams
                 params.strongContrastDb = 24.0;
                 params.silenceBelowMidDb = 70.0;
                 params.convictFamilies  = 1;
+                params.gridReviewRatio  = 1.8;
+                params.gridStrongRatio  = 2.5;
                 break;
         }
         return params;

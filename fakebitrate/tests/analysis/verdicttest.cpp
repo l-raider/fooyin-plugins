@@ -20,6 +20,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace Fooyin::FakeBitrate {
 namespace {
 
@@ -296,6 +298,133 @@ TEST(Verdict, LossyTranscodeInHiResContainerIsUpsampled)
 
     in.bits = {.containerBits = 24, .effectiveBits = 16};
     EXPECT_EQ(decide(in, DetectorParams{}).hires, HiResVerdict::UpsampledAndPadded);
+}
+
+// ---- Codec frame grid ----
+
+VerdictInputs withGrid(VerdictInputs in, std::optional<double> mp3, std::optional<double> aac = {},
+                       std::optional<double> vorbis = {})
+{
+    in.grid = {.measured = true, .excerptSeconds = 30.0, .aacRatio = aac, .vorbisRatio = vorbis, .mp3Ratio = mp3};
+    return in;
+}
+
+TEST(Verdict, StrongGridConvictsAFullBandFile)
+{
+    const auto result = decide(withGrid(genuineInputs(), 5.4), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.confidence, 95);
+    EXPECT_EQ(result.sourceEstimate, "MP3 V0 / no lowpass");
+    EXPECT_EQ(result.gridFamily, CodecFamily::Mp3);
+    ASSERT_TRUE(result.gridRatio.has_value());
+    EXPECT_DOUBLE_EQ(*result.gridRatio, 5.4);
+    EXPECT_TRUE(result.hasReason(ReasonKind::FullBand));
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoWall));
+    ASSERT_TRUE(result.hasReason(ReasonKind::CodecGrid));
+    const auto grid = std::ranges::find(result.reasons, ReasonKind::CodecGrid, &Reason::kind);
+    EXPECT_EQ(grid->text, "MP3");
+    EXPECT_DOUBLE_EQ(grid->b, 1.0);
+    EXPECT_FALSE(result.cutoffHz.has_value());
+
+    EXPECT_EQ(decide(withGrid(genuineInputs(), {}, 3.0), DetectorParams{}).confidence, 85);
+    EXPECT_EQ(decide(withGrid(genuineInputs(), {}, 27.0), DetectorParams{}).sourceEstimate,
+              "AAC 256k+ / no lowpass");
+    EXPECT_EQ(decide(withGrid(genuineInputs(), {}, 1.9, 8.8), DetectorParams{}).sourceEstimate,
+              "Vorbis q6+ / no lowpass");
+}
+
+TEST(Verdict, ReviewGridAloneIsUncertain)
+{
+    const auto result = decide(withGrid(genuineInputs(), 2.4), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 45);
+    const auto grid = std::ranges::find(result.reasons, ReasonKind::CodecGrid, &Reason::kind);
+    ASSERT_NE(grid, result.reasons.end());
+    EXPECT_DOUBLE_EQ(grid->b, 0.0);
+}
+
+TEST(Verdict, NoGridIsReportedOnGenuineFiles)
+{
+    const auto result = decide(withGrid(genuineInputs(), 1.3, 1.2, 1.25), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Genuine);
+    EXPECT_FALSE(result.gridFamily.has_value());
+    ASSERT_TRUE(result.gridRatio.has_value());
+    EXPECT_DOUBLE_EQ(*result.gridRatio, 1.3);
+    const auto none = std::ranges::find(result.reasons, ReasonKind::NoCodecGrid, &Reason::kind);
+    ASSERT_NE(none, result.reasons.end());
+    EXPECT_DOUBLE_EQ(none->a, 1.3);
+
+    // Not measured (too short, disabled): no grid reason at all.
+    auto unmeasured = decide(genuineInputs(), DetectorParams{});
+    EXPECT_FALSE(unmeasured.hasReason(ReasonKind::NoCodecGrid));
+    EXPECT_FALSE(unmeasured.gridRatio.has_value());
+    auto empty         = genuineInputs();
+    empty.grid.measured = true;  // measured but every reading abstained
+    EXPECT_FALSE(decide(empty, DetectorParams{}).gridRatio.has_value());
+}
+
+TEST(Verdict, GridCompletesANearNyquistWall)
+{
+    auto in                  = transcodeInputs();
+    in.cutoff.wall->cutoffHz = 20150.0;  // MP3 320k
+    in.cutoff.segmentConsistency = 0.5;  // only two families without the grid
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+
+    // A review-level grid is the third family.
+    auto result = decide(withGrid(in, 2.5), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.sourceEstimate, "MP3 320k");
+
+    // A grid of another family keeps only that family's candidates.
+    result = decide(withGrid(in, {}, {}, 3.5), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.sourceEstimate, "Vorbis");
+    EXPECT_GE(result.confidence, 87);
+}
+
+TEST(Verdict, StrongGridOverridesAMasteringSlope)
+{
+    auto in                  = transcodeInputs();
+    in.cutoff.wall->stepDb   = 6.0;
+    in.cutoff.wall->floorDb  = -60.0;
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::BandLimited);
+    const auto result = decide(withGrid(in, 6.0), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_TRUE(result.hasReason(ReasonKind::GentleSlope));
+}
+
+TEST(Verdict, StrongGridConvictsLittleHfContent)
+{
+    auto in            = genuineInputs();
+    in.cutoff.extentHz = 9000.0;
+    in.cutoff.wall.reset();
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Inconclusive);
+    EXPECT_EQ(decide(withGrid(in, {}, 12.0), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+}
+
+TEST(Verdict, GridIsIgnoredForLossyInput)
+{
+    auto in            = withGrid(genuineInputs(), 9.0);
+    in.stream.lossless = false;
+    in.stream.lossyFamily  = CodecFamily::Mp3;
+    in.stream.declaredKbps = 320;
+    const auto result      = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::ConsistentLossy);
+    EXPECT_FALSE(result.gridRatio.has_value());
+    EXPECT_FALSE(result.hasReason(ReasonKind::CodecGrid));
+}
+
+TEST(Verdict, GridThresholdsFollowSensitivity)
+{
+    const auto in = withGrid(genuineInputs(), 3.2);
+    EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(decide(withGrid(genuineInputs(), 2.2), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(withGrid(genuineInputs(), 1.9), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::Uncertain);
+    EXPECT_EQ(decide(withGrid(genuineInputs(), 1.9), DetectorParams{}).verdict, LosslessVerdict::Genuine);
 }
 
 } // namespace

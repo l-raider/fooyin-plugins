@@ -22,13 +22,23 @@
 #include "analysis/cutoffdetector.h"
 #include "analysis/verdict.h"
 
+#include <cmath>
+
 namespace Fooyin::FakeBitrate {
 
 TrackAnalyzer::TrackAnalyzer(const StreamInfo& stream, const AnalysisOptions& options)
     : m_stream{stream}
     , m_options{options}
     , m_accumulator{stream.sampleRate, stream.channels, options.params}
-{ }
+{
+    if(stream.lossless && options.checkCodecGrid && stream.sampleRate > 0 && stream.channels > 0) {
+        const auto framesFor = [&stream](double seconds) {
+            return static_cast<uint64_t>(std::llround(seconds * stream.sampleRate));
+        };
+        m_excerpt.emplace(stream.channels, 0, framesFor(options.params.gridExcerptSeconds),
+                          framesFor(options.params.gridMinSeconds));
+    }
+}
 
 bool TrackAnalyzer::isValid() const
 {
@@ -38,6 +48,9 @@ bool TrackAnalyzer::isValid() const
 void TrackAnalyzer::addFloat(std::span<const float> interleaved)
 {
     m_accumulator.addInterleaved(interleaved);
+    if(m_excerpt) {
+        m_excerpt->add(interleaved);
+    }
 }
 
 void TrackAnalyzer::addLeftAligned(std::span<const int32_t> samples)
@@ -53,6 +66,18 @@ void TrackAnalyzer::addS16(std::span<const int16_t> samples)
 void TrackAnalyzer::markDiscontinuity()
 {
     m_accumulator.markDiscontinuity();
+    if(m_excerpt) {
+        m_excerpt->markDiscontinuity();
+    }
+}
+
+void TrackAnalyzer::setExpectedFrames(uint64_t frames)
+{
+    if(!m_excerpt) {
+        return;
+    }
+    const auto excerpt = static_cast<uint64_t>(std::llround(m_options.params.gridExcerptSeconds * m_stream.sampleRate));
+    m_excerpt->setStartFrame(frames > excerpt ? (frames - excerpt) / 2 : 0);
 }
 
 AnalysisResult TrackAnalyzer::finish()
@@ -67,6 +92,9 @@ AnalysisResult TrackAnalyzer::finish()
     inputs.windowsUsed = summary.windowsUsed;
     inputs.cutoff      = CutoffDetector{m_options.params}.analyse(summary);
     inputs.hires       = HiResDetector{m_options.params}.analyse(summary);
+    if(m_excerpt) {
+        inputs.grid = Grid::analyse(m_excerpt->excerpt(), m_stream.sampleRate);
+    }
     inputs.bits        = {.containerBits = m_stream.containerBits, .effectiveBits = m_bits.effectiveBits()};
 
     AnalysisResult result = decide(inputs, m_options.params);

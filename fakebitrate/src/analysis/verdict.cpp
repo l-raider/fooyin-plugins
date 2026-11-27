@@ -35,6 +35,51 @@ constexpr int BandLimitedConfidence   = 65;
 constexpr int SlopeConfidence         = 70;
 constexpr int ConsistentLossyConf     = 80;
 
+struct GridEvidence
+{
+    std::optional<CodecFamily> family;  ///< Set at/above the review ratio
+    std::optional<double> ratio;        ///< Strongest reading, when measured
+    bool review{false};
+    bool strong{false};
+};
+
+GridEvidence gridEvidence(const VerdictInputs& in, const DetectorParams& params)
+{
+    GridEvidence evidence;
+    if(!in.stream.lossless || !in.grid.measured) {
+        return evidence;
+    }
+    const auto strongest = in.grid.strongest();
+    if(!strongest) {
+        return evidence;
+    }
+    evidence.ratio  = strongest->ratio;
+    evidence.review = strongest->ratio >= params.gridReviewRatio;
+    evidence.strong = strongest->ratio >= params.gridStrongRatio;
+    if(evidence.review) {
+        evidence.family = strongest->family;
+    }
+    return evidence;
+}
+
+void addGridReason(const GridEvidence& grid, AnalysisResult& result)
+{
+    if(grid.family) {
+        result.reasons.push_back({.kind = ReasonKind::CodecGrid,
+                                  .a    = *grid.ratio,
+                                  .b    = grid.strong ? 1.0 : 0.0,
+                                  .text = std::string{codecFamilyName(*grid.family)}});
+    }
+    else if(grid.ratio) {
+        result.reasons.push_back({.kind = ReasonKind::NoCodecGrid, .a = *grid.ratio});
+    }
+}
+
+int gridOnlyConfidence(double ratio)
+{
+    return std::clamp(static_cast<int>(std::lround(70.0 + 5.0 * ratio)), 80, 95);
+}
+
 void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
 {
     if(!in.checkHiRes) {
@@ -86,9 +131,25 @@ void promoteLossyHiRes(const VerdictInputs& in, const WallFeatures& wall, Analys
                                                                 : HiResVerdict::Upsampled;
 }
 
-void decideNoWall(const VerdictInputs& in, const DetectorParams& params, AnalysisResult& result)
+void decideNoWall(const VerdictInputs& in, const DetectorParams& params, const GridEvidence& grid,
+                  AnalysisResult& result)
 {
     const double bestContrast = in.cutoff.wall ? in.cutoff.wall->contrastDb : 0.0;
+    const bool fullBand
+        = in.cutoff.extentHz >= params.fullBandFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist);
+
+    // A codec grid needs no lowpass: it is how full-band transcodes are caught.
+    if(grid.family) {
+        result.verdict        = grid.strong ? LosslessVerdict::LikelyTranscode : LosslessVerdict::Uncertain;
+        result.confidence     = grid.strong ? gridOnlyConfidence(*grid.ratio) : 45;
+        result.sourceEstimate = describeGridSource(*grid.family, {}, false);
+        if(fullBand) {
+            result.reasons.push_back({.kind = ReasonKind::FullBand, .a = in.cutoff.extentHz});
+        }
+        result.reasons.push_back({.kind = ReasonKind::NoWall, .a = bestContrast});
+        addGridReason(grid, result);
+        return;
+    }
 
     if(in.cutoff.extentHz < params.lowContentExtentHz) {
         result.verdict = LosslessVerdict::Inconclusive;
@@ -102,17 +163,18 @@ void decideNoWall(const VerdictInputs& in, const DetectorParams& params, Analysi
         const auto expected = in.stream.lossyFamily
                                 ? expectedMinimumEdgeHz(*in.stream.lossyFamily, in.stream.declaredKbps)
                                 : std::nullopt;
-        result.reasons.push_back({.kind = ReasonKind::LossyCutoffExpected, .a = 0.0, .b = expected.value_or(0)});
+        result.reasons.push_back({.kind = ReasonKind::LossyCutoffExpected, .a = 0.0, .b = static_cast<double>(expected.value_or(0))});
         return;
     }
 
     result.verdict    = LosslessVerdict::Genuine;
     result.confidence = std::clamp(static_cast<int>(std::lround(GenuineMaxConfidence - std::max(0.0, bestContrast - 8.0) * 2.5)),
                                    GenuineMinConfidence, GenuineMaxConfidence);
-    if(in.cutoff.extentHz >= params.fullBandFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist)) {
+    if(fullBand) {
         result.reasons.push_back({.kind = ReasonKind::FullBand, .a = in.cutoff.extentHz});
     }
     result.reasons.push_back({.kind = ReasonKind::NoWall, .a = bestContrast});
+    addGridReason(grid, result);
 }
 
 void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
@@ -143,7 +205,8 @@ void decideLossyWall(const VerdictInputs& in, const DetectorParams& params, cons
 }
 
 void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, const WallFeatures& wall,
-                        const std::vector<SourceCandidate>& candidates, AnalysisResult& result)
+                        const std::vector<SourceCandidate>& candidates, const GridEvidence& grid,
+                        AnalysisResult& result)
 {
     const double silenceDb = std::max(in.cutoff.midRefDb - params.silenceBelowMidDb,
                                       params.quantisationFloorDb(in.stream.containerBits) + params.quantMarginDb);
@@ -166,26 +229,34 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
     else {
         result.reasons.push_back({.kind = ReasonKind::NoEncoderMatch});
     }
+    addGridReason(grid, result);
+    if(grid.family) {
+        result.sourceEstimate = describeGridSource(*grid.family, candidates, true);
+    }
 
     if(wall.stepDb < params.wallStepDb) {
         result.reasons.push_back({.kind = ReasonKind::GentleSlope, .a = wall.stepDb});
-        if(!silentAbove) {
+        if(!silentAbove && !grid.strong) {
             result.verdict    = LosslessVerdict::BandLimited;
             result.confidence = SlopeConfidence;
             return;
         }
     }
 
-    const int families = static_cast<int>(silentAbove) + static_cast<int>(consistent) + static_cast<int>(signature);
+    const int families = static_cast<int>(silentAbove) + static_cast<int>(consistent) + static_cast<int>(signature)
+                       + static_cast<int>(grid.review);
     const bool nearNyquist = wall.cutoffHz >= params.nearNyquistFraction * std::min(in.stream.nyquistHz(), AudioBandNyquist);
     if(nearNyquist) {
         result.reasons.push_back({.kind = ReasonKind::NearNyquist, .a = wall.cutoffHz});
     }
     const int required = nearNyquist ? 3 : params.convictFamilies;
 
-    if(families >= required) {
+    if(families >= required || grid.strong) {
         result.verdict    = LosslessVerdict::LikelyTranscode;
         result.confidence = std::min(99, 55 + 15 * families);
+        if(grid.strong) {
+            result.confidence = std::max(result.confidence, gridOnlyConfidence(*grid.ratio));
+        }
     }
     else if(families >= 1) {
         result.verdict    = LosslessVerdict::Uncertain;
@@ -225,13 +296,17 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
         return result;
     }
 
+    const GridEvidence grid = gridEvidence(in, params);
+    result.gridRatio        = grid.ratio;
+    result.gridFamily       = grid.family;
+
     const double audioNyquist = std::min(in.stream.nyquistHz(), AudioBandNyquist);
     const auto& wall          = in.cutoff.wall;
     const bool isWall         = wall && wall->contrastDb >= params.wallContrastDb
                      && wall->cutoffHz < params.fullBandFraction * audioNyquist;
 
     if(!isWall) {
-        decideNoWall(in, params, result);
+        decideNoWall(in, params, grid, result);
         return result;
     }
 
@@ -242,7 +317,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     result.reasons.push_back({.kind = ReasonKind::WallFound, .a = wall->cutoffHz, .b = wall->contrastDb});
 
     if(in.stream.lossless) {
-        decideLosslessWall(in, params, *wall, candidates, result);
+        decideLosslessWall(in, params, *wall, candidates, grid, result);
         promoteLossyHiRes(in, *wall, result);
     }
     else {

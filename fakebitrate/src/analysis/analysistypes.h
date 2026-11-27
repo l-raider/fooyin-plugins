@@ -185,6 +185,8 @@ enum class ReasonKind : uint8_t
     LossyCutoffTooLow,    ///< a = cutoff Hz, b = expected Hz, c = estimated true kbps (0 unknown)
     Upsampled,            ///< a = source rate Hz, b = content edge Hz
     PaddedBits,           ///< a = effective bits, b = container bits
+    CodecGrid,            ///< a = ratio, b = 1 when strong (0 = review), text = codec family
+    NoCodecGrid,          ///< a = strongest ratio
 };
 
 struct Reason
@@ -211,6 +213,8 @@ struct AnalysisResult
     double contentEdgeHz{0.0};          ///< Hi-res: highest frequency with content
     double contentEdgeContrastDb{0.0};  ///< Hi-res: knee at the source-rate Nyquist (dB)
     int effectiveBits{0};
+    std::optional<double> gridRatio;         ///< Strongest codec-grid reading, when measured
+    std::optional<CodecFamily> gridFamily;   ///< Codec family of a grid at/above the review ratio
     double extentHz{0.0};
     double analysedSeconds{0.0};
     std::vector<float> spectrumCellsDb; ///< Whole-track profile for display

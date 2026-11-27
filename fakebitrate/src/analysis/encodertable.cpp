@@ -18,8 +18,10 @@
 
 #include "encodertable.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <ranges>
 
 namespace Fooyin::FakeBitrate {
@@ -101,6 +103,45 @@ std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz, double 
         }
     }
     return best;
+}
+
+std::string_view codecFamilyName(CodecFamily family)
+{
+    switch(family) {
+        case CodecFamily::Mp3:
+            return "MP3";
+        case CodecFamily::Aac:
+            return "AAC";
+        case CodecFamily::Vorbis:
+            return "Vorbis";
+        case CodecFamily::Opus:
+            return "Opus";
+    }
+    return {};
+}
+
+std::string describeGridSource(CodecFamily family, const std::vector<SourceCandidate>& candidates, bool hasWall)
+{
+    std::vector<SourceCandidate> sameFamily;
+    std::ranges::copy_if(candidates, std::back_inserter(sameFamily),
+                         [family](const SourceCandidate& c) { return c.profile->family == family; });
+    if(!sameFamily.empty()) {
+        return describeSources(sameFamily);
+    }
+    if(hasWall) {
+        return std::string{codecFamilyName(family)};
+    }
+    switch(family) {
+        case CodecFamily::Mp3:
+            return "MP3 V0 / no lowpass";
+        case CodecFamily::Aac:
+            return "AAC 256k+ / no lowpass";
+        case CodecFamily::Vorbis:
+            return "Vorbis q6+ / no lowpass";
+        case CodecFamily::Opus:
+            break;
+    }
+    return std::string{codecFamilyName(family)};
 }
 
 std::optional<CodecFamily> codecFamilyFromName(std::string_view codec)

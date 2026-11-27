@@ -121,5 +121,30 @@ TEST(EncoderTable, CodecFamilyFromFooyinNames)
     EXPECT_FALSE(codecFamilyFromName("").has_value());
 }
 
+TEST(EncoderTable, CodecFamilyNames)
+{
+    EXPECT_EQ(codecFamilyName(CodecFamily::Mp3), "MP3");
+    EXPECT_EQ(codecFamilyName(CodecFamily::Aac), "AAC");
+    EXPECT_EQ(codecFamilyName(CodecFamily::Vorbis), "Vorbis");
+    EXPECT_EQ(codecFamilyName(CodecFamily::Opus), "Opus");
+    EXPECT_TRUE(codecFamilyName(static_cast<CodecFamily>(99)).empty());
+}
+
+TEST(EncoderTable, GridSourceDescription)
+{
+    // Wall candidates of the grid's family win.
+    const auto mixed = estimateSources(20090.0);  // MP3 320k and Opus
+    EXPECT_EQ(describeGridSource(CodecFamily::Mp3, mixed, true), "MP3 320k");
+    EXPECT_EQ(describeGridSource(CodecFamily::Opus, mixed, true), "Opus");
+    EXPECT_EQ(describeGridSource(CodecFamily::Aac, mixed, true), "AAC 256k");
+    // A wall that matches no profile of that family: just the family.
+    EXPECT_EQ(describeGridSource(CodecFamily::Aac, estimateSources(11170.0), true), "AAC");
+    // No wall: the encoders that keep the whole band.
+    EXPECT_EQ(describeGridSource(CodecFamily::Mp3, {}, false), "MP3 V0 / no lowpass");
+    EXPECT_EQ(describeGridSource(CodecFamily::Aac, {}, false), "AAC 256k+ / no lowpass");
+    EXPECT_EQ(describeGridSource(CodecFamily::Vorbis, {}, false), "Vorbis q6+ / no lowpass");
+    EXPECT_EQ(describeGridSource(CodecFamily::Opus, {}, false), "Opus");
+}
+
 } // namespace
 } // namespace Fooyin::FakeBitrate

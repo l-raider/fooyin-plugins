@@ -19,10 +19,12 @@
 #pragma once
 
 #include "analysis/analysistypes.h"
+#include "analysis/codecgrid.h"
 #include "analysis/detectorparams.h"
 #include "analysis/hiresdetector.h"
 #include "analysis/spectrumaccumulator.h"
 
+#include <optional>
 #include <span>
 
 namespace Fooyin::FakeBitrate {
@@ -32,6 +34,7 @@ struct AnalysisOptions
     DetectorParams params;
     bool checkLossy{true};
     bool checkHiRes{true};
+    bool checkCodecGrid{true};  ///< Lossless input only
 };
 
 /*!
@@ -39,7 +42,7 @@ struct AnalysisOptions
  *
  * Decoder-agnostic: callers push float frames for the spectrum and, when the
  * source is integer PCM, the same samples left-aligned for the bit-depth
- * check. finish() runs every detector and returns the verdict.
+ * check. Lossless input also keeps a mono excerpt for the codec-grid check. finish() runs every detector and returns the verdict.
  */
 class TrackAnalyzer
 {
@@ -52,6 +55,12 @@ public:
     void addLeftAligned(std::span<const int32_t> samples);
     void addS16(std::span<const int16_t> samples);
     void markDiscontinuity();
+    /*!
+     * Number of frames that will be fed in total, when known. Centres the
+     * codec-grid excerpt; without it the excerpt starts at the beginning.
+     * Must be called before any audio is added.
+     */
+    void setExpectedFrames(uint64_t frames);
 
     [[nodiscard]] AnalysisResult finish();
 
@@ -60,6 +69,7 @@ private:
     AnalysisOptions m_options;
     SpectrumAccumulator m_accumulator;
     BitDepthAnalyzer m_bits;
+    std::optional<Grid::ExcerptCollector> m_excerpt;
 };
 
 } // namespace Fooyin::FakeBitrate

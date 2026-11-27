@@ -165,6 +165,18 @@ struct SourceCandidate
  */
 [[nodiscard]] std::optional<int> estimateTrueKbps(CodecFamily family, double cutoffHz, double toleranceScale = 1.0);
 
+//! Short name of a codec family: "MP3", "AAC", "Vorbis", "Opus".
+[[nodiscard]] std::string_view codecFamilyName(CodecFamily family);
+
+/*!
+ * Source description when a codec frame grid identified @p family: the wall
+ * candidates of that family when there are any, "<family> (no lowpass)" style
+ * labels when there is no wall (the encoders that keep the whole band), else
+ * just the family name.
+ */
+[[nodiscard]] std::string describeGridSource(CodecFamily family, const std::vector<SourceCandidate>& candidates,
+                                             bool hasWall);
+
 //! Maps a fooyin codec string (e.g. "MP3", "AAC", "Vorbis", "Opus") to a family.
 [[nodiscard]] std::optional<CodecFamily> codecFamilyFromName(std::string_view codec);
 
