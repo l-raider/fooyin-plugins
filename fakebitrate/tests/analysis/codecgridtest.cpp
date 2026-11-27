@@ -26,6 +26,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <numeric>
 #include <numbers>
 #include <random>
 
@@ -71,6 +73,63 @@ std::vector<float> mdctCoded(const std::vector<float>& window, double seconds, i
     std::vector<float> result(total);
     for(std::size_t i{0}; i < total; ++i) {
         result[i] = static_cast<float>(0.5 * out[i] / peak + 1e-6 * gauss(rng));
+    }
+    return result;
+}
+
+// AAC long-window scalefactor band offsets at 44.1 kHz (ISO 14496-3).
+constexpr std::array<int, 50> AacBands{0,   4,   8,   12,  16,  20,  24,  28,  32,  36,  40,  48,  56,  64,  72,  80,  88,
+                                       96,  108, 120, 132, 144, 160, 176, 196, 216, 240, 264, 292, 320, 352, 384, 416, 448,
+                                       480, 512, 544, 576, 608, 640, 672, 704, 736, 768, 800, 832, 864, 896, 928, 1024};
+
+/*!
+ * "Decoded" AAC-like audio: every coefficient is rebuilt as sign · q^(4/3) · step
+ * with integer q and one step per scalefactor band (largest q 3-10), then
+ * overlap-added from @p offset. @p envelope (0 = none) adds a slow gain wobble
+ * of that depth, the way a limiter rides the level.
+ */
+std::vector<float> mdctQuantised(const std::vector<float>& window, double seconds, int offset, double envelope = 0.0,
+                                 uint32_t seed = 4)
+{
+    const auto total = static_cast<std::size_t>(seconds * Rate);
+    std::vector<double> out(total + Block, 0.0);
+    std::mt19937 rng{seed};
+    std::normal_distribution<double> gauss;
+    std::uniform_real_distribution<double> uniform;
+    const double n0 = 0.5 + HalfBlock / 2.0;
+
+    for(std::size_t start = static_cast<std::size_t>(offset); start + Block <= out.size(); start += HalfBlock) {
+        std::vector<double> raw(HalfBlock);
+        for(int k{0}; k < HalfBlock; ++k) {
+            raw[static_cast<std::size_t>(k)] = gauss(rng) / std::sqrt(k + 1.0);
+        }
+        std::vector<std::complex<double>> spectrum(Block);
+        for(std::size_t b{0}; b + 1 < AacBands.size(); ++b) {
+            double peak{0.0};
+            for(int k{AacBands[b]}; k < AacBands[b + 1]; ++k) {
+                peak = std::max(peak, std::abs(raw[static_cast<std::size_t>(k)]));
+            }
+            const double step = peak / std::pow(3.0 + 7.0 * uniform(rng), 4.0 / 3.0);
+            for(int k{AacBands[b]}; k < AacBands[b + 1]; ++k) {
+                const double value = raw[static_cast<std::size_t>(k)];
+                const double q     = std::round(std::pow(std::abs(value) / step, 0.75));
+                const double coefficient = std::copysign(std::pow(q, 4.0 / 3.0) * step, value);
+                spectrum[static_cast<std::size_t>(k)] = coefficient * std::polar(1.0, Pi * n0 * (k + 0.5) / HalfBlock);
+            }
+        }
+        Gen::fft(spectrum, true);
+        for(int n{0}; n < Block; ++n) {
+            const double value = (spectrum[static_cast<std::size_t>(n)] * std::polar(1.0, Pi * n / Block)).real();
+            out[start + static_cast<std::size_t>(n)] += value * window[static_cast<std::size_t>(n)];
+        }
+    }
+
+    const double peak = std::ranges::max(out, {}, [](double v) { return std::abs(v); });
+    std::vector<float> result(total);
+    for(std::size_t i{0}; i < total; ++i) {
+        const double gain = 1.0 - envelope * (0.5 + 0.5 * std::sin(2.0 * Pi * 3.0 * static_cast<double>(i) / Rate));
+        // 16-bit output, like a FLAC of the decoded stream.
+        result[i] = static_cast<float>(std::round(0.5 * gain * out[i] / peak * 32767.0) / 32767.0);
     }
     return result;
 }
@@ -261,6 +320,138 @@ TEST(CodecGrid, StrongestIgnoresMissingReadings)
     EXPECT_EQ(grid.strongest()->family, CodecFamily::Mp3);
 }
 
+// ---- Quantizer steps ----
+
+TEST(CodecGridSteps, HitNeedsAnEvenGridOfPowerLawLevels)
+{
+    // |X| = q^(4/3) · step: on the grid at any step size (gain-free).
+    std::vector<float> band;
+    std::mt19937 rng{9};
+    std::uniform_int_distribution<int> level{0, 7};
+    for(int i{0}; i < 24; ++i) {
+        band.push_back(static_cast<float>(std::pow(level(rng), 4.0 / 3.0) * 0.0137));
+    }
+    band[3] = static_cast<float>(std::pow(7.0, 4.0 / 3.0) * 0.0137);
+    std::vector<int> lines(band.size());
+    std::iota(lines.begin(), lines.end(), 0);
+    EXPECT_EQ(stepsHit(band, lines), std::optional{true});
+
+    std::vector<float> scaled = band;
+    std::ranges::transform(scaled, scaled.begin(), [](float v) { return v * 0.61F; });
+    EXPECT_EQ(stepsHit(scaled, lines), std::optional{true});
+
+    // Continuous magnitudes are not on any grid.
+    std::uniform_real_distribution<float> uniform{0.0F, 1.0F};
+    int hits{0};
+    for(int trial{0}; trial < 200; ++trial) {
+        std::vector<float> noise(24);
+        std::ranges::generate(noise, [&] { return uniform(rng); });
+        hits += stepsHit(noise, lines).value_or(false) ? 1 : 0;
+    }
+    EXPECT_LT(hits, 6);
+
+    // Silent or empty bands abstain; so do bands too small for a 3σ test.
+    EXPECT_FALSE(stepsHit(std::vector<float>(24, 1e-5F), lines).has_value());
+    EXPECT_FALSE(stepsHit(band, {}).has_value());
+    EXPECT_FALSE(stepsHit(band, std::vector<int>{0, 1}).has_value());
+}
+
+TEST(CodecGridSteps, AacStepsFoundAtTheEncoderAlignment)
+{
+    const auto coded = mdctQuantised(kbdWindow(Block), 8.0, 211);
+    const std::array<std::span<const float>, 1> channels{std::span<const float>{coded}};
+    const auto reading = aacStepsAlignment(channels, Rate, MdctWindowShape::Kbd);
+    ASSERT_TRUE(reading.has_value());
+    EXPECT_EQ(reading->offset, 211);
+    EXPECT_GT(reading->fraction, 0.6);
+    EXPECT_LT(reading->baseline, 0.1);
+
+    // The wrong window shape blurs the levels.
+    const auto sine = aacStepsAlignment(channels, Rate, MdctWindowShape::Sine);
+    ASSERT_TRUE(sine.has_value());
+    EXPECT_LT(sine->fraction, reading->fraction);
+}
+
+TEST(CodecGridSteps, AacStepsSurviveALimiterThatFillsTheHoles)
+{
+    const auto coded = mdctQuantised(sineWindow(Block), 8.0, 40, 0.3);
+    const std::array<std::span<const float>, 1> channels{std::span<const float>{coded}};
+    const auto reading = aacStepsAlignment(channels, Rate, MdctWindowShape::Sine);
+    ASSERT_TRUE(reading.has_value());
+    EXPECT_EQ(reading->offset, 40);
+    EXPECT_GT(reading->fraction - reading->baseline, 0.3);
+}
+
+TEST(CodecGridSteps, GenuineAudioHasNoSteps)
+{
+    const auto audio = genuine(8.0);
+    const std::array<std::span<const float>, 1> channels{std::span<const float>{audio}};
+    for(const auto shape : {MdctWindowShape::Kbd, MdctWindowShape::Sine, MdctWindowShape::Vorbis}) {
+        const auto aac = aacStepsAlignment(channels, Rate, shape);
+        ASSERT_TRUE(aac.has_value());
+        EXPECT_LT(aac->fraction - aac->baseline, 0.1);
+    }
+    const auto mp3 = mp3StepsAlignment(channels, Rate);
+    ASSERT_TRUE(mp3.has_value());
+    EXPECT_LT(mp3->fraction - mp3->baseline, 0.1);
+}
+
+TEST(CodecGridSteps, StepsAbstain)
+{
+    const auto audio = genuine(8.0);
+    const std::array<std::span<const float>, 1> channels{std::span<const float>{audio}};
+    EXPECT_FALSE(aacStepsAlignment(channels, 96000, MdctWindowShape::Kbd).has_value());
+    EXPECT_FALSE(aacStepsAlignment({}, Rate, MdctWindowShape::Kbd).has_value());
+    EXPECT_FALSE(mp3StepsAlignment(channels, 22050).has_value());
+    EXPECT_FALSE(mp3StepsAlignment({}, Rate).has_value());
+    EXPECT_TRUE(mp3StepsAlignment(channels, 48000).has_value());
+    EXPECT_TRUE(mp3StepsAlignment(channels, 32000).has_value());
+
+    const auto shortAudio = genuine(0.05);
+    const std::array<std::span<const float>, 1> tooShort{std::span<const float>{shortAudio}};
+    EXPECT_FALSE(aacStepsAlignment(tooShort, Rate, MdctWindowShape::Kbd).has_value());
+    EXPECT_FALSE(mp3StepsAlignment(tooShort, Rate).has_value());
+
+    const std::vector<float> silence(static_cast<std::size_t>(8 * Rate), 0.0F);
+    const std::array<std::span<const float>, 1> silent{std::span<const float>{silence}};
+    EXPECT_FALSE(aacStepsAlignment(silent, Rate, MdctWindowShape::Kbd).has_value());
+    EXPECT_FALSE(mp3StepsAlignment(silent, Rate).has_value());
+}
+
+TEST(CodecGridSteps, AnalyseReadsEveryStereoChannel)
+{
+    // Steps only in the left channel (L/R stereo); the mix blurs them.
+    const auto coded = mdctQuantised(kbdWindow(Block), 8.0, 500);
+    const auto other = genuine(8.0, 4);
+    Excerpt excerpt;
+    excerpt.left  = coded;
+    excerpt.right = other;
+    for(std::size_t i{0}; i < coded.size(); ++i) {
+        excerpt.mono.push_back((coded[i] + other[i]) * 0.5F);
+    }
+    const auto stereo = analyse(excerpt, Rate);
+    ASSERT_TRUE(stereo.aacSteps.has_value());
+    EXPECT_GT(stereo.aacSteps->excess(), 0.4);
+    const auto strongest = stereo.strongestSteps();
+    ASSERT_TRUE(strongest.has_value());
+    EXPECT_EQ(strongest->family, CodecFamily::Aac);
+
+    const auto monoOnly = analyse(excerpt.mono, Rate);
+    ASSERT_TRUE(monoOnly.aacSteps.has_value());
+    EXPECT_LT(monoOnly.aacSteps->excess(), stereo.aacSteps->excess());
+}
+
+TEST(CodecGridSteps, StrongestStepsPicksTheLargestExcess)
+{
+    CodecGridAnalysis grid;
+    EXPECT_FALSE(grid.strongestSteps().has_value());
+    grid.aacSteps = CodecGridAnalysis::Steps{.fraction = 0.5, .baseline = 0.3};
+    grid.mp3Steps = CodecGridAnalysis::Steps{.fraction = 0.4, .baseline = 0.05};
+    ASSERT_TRUE(grid.strongestSteps().has_value());
+    EXPECT_EQ(grid.strongestSteps()->family, CodecFamily::Mp3);
+    EXPECT_NEAR(grid.strongestSteps()->steps.excess(), 0.35, 1e-12);
+}
+
 // ---- Real encoders (needs ffmpeg with libmp3lame / libvorbis) ----
 
 class RealEncoderGrid : public ::testing::Test
@@ -350,6 +541,33 @@ TEST_F(RealEncoderGrid, VorbisQ6)
     const auto grid = analyse(*audio, Rate);
     ASSERT_TRUE(grid.vorbisRatio.has_value());
     EXPECT_GT(*grid.vorbisRatio, 3.0);
+}
+
+TEST_F(RealEncoderGrid, LimitedAac320KeepsItsSteps)
+{
+    const auto audio = roundTrip({u"-c:a"_s, u"aac"_s, u"-b:a"_s, u"320k"_s, u"-cutoff"_s, u"22000"_s, u"-af"_s,
+                                  u"alimiter=limit=0.5:level=false"_s},
+                                 u"m4a"_s);
+    ASSERT_TRUE(audio.has_value());
+    const auto grid = analyse(*audio, Rate);
+    ASSERT_TRUE(grid.aacSteps.has_value());
+    EXPECT_GT(grid.aacSteps->excess(), 0.3);
+}
+
+TEST_F(RealEncoderGrid, LameV0Steps)
+{
+    const auto audio = roundTrip({u"-c:a"_s, u"libmp3lame"_s, u"-q:a"_s, u"0"_s}, u"mp3"_s);
+    if(!audio) {
+        GTEST_SKIP() << "ffmpeg without libmp3lame";
+    }
+    const auto grid = analyse(*audio, Rate);
+    ASSERT_TRUE(grid.mp3Steps.has_value());
+    EXPECT_GT(grid.mp3Steps->excess(), 0.2);
+    const auto lossless = roundTrip({u"-c:a"_s, u"flac"_s}, u"flac"_s);
+    ASSERT_TRUE(lossless.has_value());
+    const auto clean = analyse(*lossless, Rate);
+    ASSERT_TRUE(clean.strongestSteps().has_value());
+    EXPECT_LT(clean.strongestSteps()->steps.excess(), 0.1);
 }
 
 // ---- Excerpt collector ----

@@ -158,15 +158,6 @@ AlignmentCurve mdctCurve(std::span<const float> x, Mdct& mdct, std::span<const i
     return curve;
 }
 
-std::vector<float> sineWindow(int length)
-{
-    std::vector<float> window(static_cast<std::size_t>(length));
-    for(int n{0}; n < length; ++n) {
-        window[static_cast<std::size_t>(n)] = static_cast<float>(std::sin(Pi / length * (n + 0.5)));
-    }
-    return window;
-}
-
 // ---- MP3 hybrid filterbank ----
 
 using SubbandSlot = std::array<float, Subbands>;
@@ -360,6 +351,15 @@ std::vector<float> vorbisWindow(int length)
     for(int n{0}; n < length; ++n) {
         const double inner                  = std::sin(Pi / length * (n + 0.5));
         window[static_cast<std::size_t>(n)] = static_cast<float>(std::sin(Pi / 2.0 * inner * inner));
+    }
+    return window;
+}
+
+std::vector<float> sineWindow(int length)
+{
+    std::vector<float> window(static_cast<std::size_t>(length));
+    for(int n{0}; n < length; ++n) {
+        window[static_cast<std::size_t>(n)] = static_cast<float>(std::sin(Pi / length * (n + 0.5)));
     }
     return window;
 }

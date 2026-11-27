@@ -69,6 +69,8 @@ private:
 [[nodiscard]] std::vector<float> kbdWindow(int length, double alpha = 4.0);
 //! Vorbis power-complementary window sin(π/2 · sin²(π/N · (n + 0.5))).
 [[nodiscard]] std::vector<float> vorbisWindow(int length);
+//! Sine window sin(π/N · (n + 0.5)) (AAC's other long-block shape).
+[[nodiscard]] std::vector<float> sineWindow(int length);
 
 /*!
  * Windowed MDCT of length N (N/2 coefficients), restricted to bins
