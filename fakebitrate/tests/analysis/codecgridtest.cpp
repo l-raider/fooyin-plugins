@@ -231,7 +231,7 @@ TEST(CodecGrid, Mp3AlignmentAbstains)
 
 TEST(CodecGrid, AnalyseReportsEveryReading)
 {
-    EXPECT_FALSE(analyse({}, Rate).measured);
+    EXPECT_FALSE(analyse(Excerpt{}, Rate).measured);
     EXPECT_FALSE(analyse(genuine(1.0), 0).measured);
 
     const auto audio  = genuine(6.0);
@@ -391,11 +391,23 @@ TEST(ExcerptCollector, PrefersUnclippedThenLoudChunks)
     data[2 * Chunk * 2 + 10] = 1.0F;  // one clipped sample in the loudest chunk (0.3)
     collector.add(data);
     // 0.3 is clipped; of the clean ones the two loudest are kept, in stream order.
-    const auto excerpt = collector.excerpt();
+    const auto excerpt = collector.excerpt().mono;
     ASSERT_EQ(excerpt.size(), 2 * Chunk);
     const auto values = chunkValues(excerpt);
     EXPECT_FLOAT_EQ(values[0], 0.2F);
     EXPECT_FLOAT_EQ(values[1], 0.15F);
+}
+
+TEST(ExcerptCollector, StereoKeepsBothChannels)
+{
+    ExcerptCollector collector{2, Chunk, Chunk};
+    collector.add(chunks({0.4F}));
+    const auto excerpt = collector.excerpt();
+    ASSERT_EQ(excerpt.left.size(), Chunk);
+    ASSERT_EQ(excerpt.right.size(), Chunk);
+    EXPECT_FLOAT_EQ(excerpt.left.front(), 0.39F);
+    EXPECT_FLOAT_EQ(excerpt.right.front(), 0.41F);
+    EXPECT_FLOAT_EQ(excerpt.mono.front(), 0.4F);
 }
 
 TEST(ExcerptCollector, LeastClippedWhenEveryChunkClips)
@@ -409,8 +421,10 @@ TEST(ExcerptCollector, LeastClippedWhenEveryChunkClips)
     data[2 * Chunk] = 1.0F;  // chunk 2: one
     collector.add(data);
     const auto excerpt = collector.excerpt();
-    ASSERT_EQ(excerpt.size(), Chunk);
-    EXPECT_FLOAT_EQ(excerpt.front(), 1.0F);
+    ASSERT_EQ(excerpt.mono.size(), Chunk);
+    EXPECT_FLOAT_EQ(excerpt.mono.front(), 1.0F);
+    EXPECT_TRUE(excerpt.left.empty());  // mono streams keep no channel copies
+    EXPECT_TRUE(excerpt.right.empty());
 }
 
 TEST(ExcerptCollector, RunsAfterDiscontinuities)
@@ -423,7 +437,7 @@ TEST(ExcerptCollector, RunsAfterDiscontinuities)
     collector.markDiscontinuity();
     collector.add(chunks({0.4F}));
     // The second run has the most chunks.
-    const auto values = chunkValues(collector.excerpt());
+    const auto values = chunkValues(collector.excerpt().mono);
     ASSERT_EQ(values.size(), 2U);
     EXPECT_FLOAT_EQ(values[0], 0.2F);
     EXPECT_FLOAT_EQ(values[1], 0.3F);
@@ -433,14 +447,14 @@ TEST(ExcerptCollector, TooLittleAudioGivesNoExcerpt)
 {
     ExcerptCollector collector{1, 10 * Chunk, 2 * Chunk};
     collector.add(std::vector<float>(Chunk + Chunk / 2, 0.1F));
-    EXPECT_TRUE(collector.excerpt().empty());
+    EXPECT_TRUE(collector.excerpt().mono.empty());
     collector.add(std::vector<float>(Chunk, 0.1F));
-    EXPECT_EQ(collector.excerpt().size(), 2 * Chunk);
+    EXPECT_EQ(collector.excerpt().mono.size(), 2 * Chunk);
 
     ExcerptCollector zeroChannels{0, Chunk, Chunk};  // treated as mono
     zeroChannels.add(std::vector<float>(Chunk, 0.1F));
-    EXPECT_EQ(zeroChannels.excerpt().size(), Chunk);
-    EXPECT_TRUE(ExcerptCollector(2, Chunk, Chunk).excerpt().empty());
+    EXPECT_EQ(zeroChannels.excerpt().mono.size(), Chunk);
+    EXPECT_TRUE(ExcerptCollector(2, Chunk, Chunk).excerpt().mono.empty());
 }
 
 TEST(ExcerptCollector, ClippedPassagesNoLongerHideTheGrid)
@@ -456,7 +470,7 @@ TEST(ExcerptCollector, ClippedPassagesNoLongerHideTheGrid)
 
     ExcerptCollector collector{1, static_cast<uint64_t>(5 * Rate), static_cast<uint64_t>(4 * Rate)};
     collector.add(coded);
-    const auto excerpt = collector.excerpt();
+    const auto excerpt = collector.excerpt().mono;
     const auto selected = mdctAlignment(excerpt, Rate, MdctWindowShape::Kbd);
     ASSERT_TRUE(selected.has_value());
     EXPECT_GT(selected->ratio, 5.0);

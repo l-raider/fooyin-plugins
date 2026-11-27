@@ -141,6 +141,40 @@ struct CodecGridAnalysis
         consider(CodecFamily::Vorbis, vorbisRatio);
         return best;
     }
+
+    //! Quantizer-step reading: share of bands on the codec's step grid (see Grid::stepsHit).
+    struct Steps
+    {
+        double fraction{0.0};  ///< At the best alignment
+        double baseline{0.0};  ///< Median over other alignments
+
+        [[nodiscard]] double excess() const
+        {
+            return fraction - baseline;
+        }
+    };
+    std::optional<Steps> aacSteps;  ///< Best of the KBD and sine windows
+    std::optional<Steps> mp3Steps;
+
+    struct StrongestSteps
+    {
+        CodecFamily family;
+        Steps steps;
+    };
+
+    //! The step reading with the largest excess over its baseline.
+    [[nodiscard]] std::optional<StrongestSteps> strongestSteps() const
+    {
+        std::optional<StrongestSteps> best;
+        const auto consider = [&best](CodecFamily family, const std::optional<Steps>& steps) {
+            if(steps && (!best || steps->excess() > best->steps.excess())) {
+                best = StrongestSteps{.family = family, .steps = *steps};
+            }
+        };
+        consider(CodecFamily::Mp3, mp3Steps);
+        consider(CodecFamily::Aac, aacSteps);
+        return best;
+    }
 };
 
 enum class LosslessVerdict : uint8_t
@@ -215,6 +249,7 @@ struct AnalysisResult
     int effectiveBits{0};
     std::optional<double> gridRatio;         ///< Strongest codec-grid reading, when measured
     std::optional<CodecFamily> gridFamily;   ///< Codec family of a grid at/above the review ratio
+    std::optional<CodecGridAnalysis::StrongestSteps> gridSteps;  ///< Strongest quantizer-step reading
     double extentHz{0.0};
     double analysedSeconds{0.0};
     std::vector<float> spectrumCellsDb; ///< Whole-track profile for display

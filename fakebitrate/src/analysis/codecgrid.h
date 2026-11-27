@@ -125,6 +125,7 @@ enum class MdctWindowShape : uint8_t
 {
     Kbd = 0,  ///< AAC (FFmpeg, FDK)
     Vorbis,
+    Sine,     ///< AAC (other encoders)
 };
 
 /*!
@@ -142,11 +143,60 @@ enum class MdctWindowShape : uint8_t
  */
 [[nodiscard]] std::optional<Reading> mp3GranuleAlignment(std::span<const float> mono);
 
-//! All three readings on one excerpt.
+/*!
+ * Quantizer-step test (Derrien, "Detection of Genuine Lossless Audio Files",
+ * JAES 2019). AAC and MP3 decoders rebuild every coefficient as
+ * q^(4/3) · 2^(sf/4) with integer q, one scalefactor per band. At the codec's
+ * alignment, |X|^(3/4) of each band therefore sits on an evenly spaced grid.
+ * Unlike the hole test this survives a limiter or a gain change, which fill
+ * holes but barely move the larger steps.
+ *
+ * A band "hits" when, for one of the scales n / max(|X|^(3/4)) with
+ * n = 1..12, its rounding-error energy falls 3 standard deviations below that
+ * of uniform error (K/12 ± √(K/180) for K lines). Returns nullopt for a band
+ * whose largest magnitude is below the silence floor.
+ */
+[[nodiscard]] std::optional<bool> stepsHit(std::span<const float> magnitudes, std::span<const int> lines);
+
+struct StepsReading
+{
+    double fraction{0.0};  ///< Bands on the step grid at the best alignment (best channel)
+    double baseline{0.0};  ///< Median of the same over other alignments
+    int offset{-1};
+};
+
+/*!
+ * Quantizer-step fraction over the 1024 alignments of the AAC long block
+ * (scalefactor bands 22-45, about 3.4-19 kHz), read on every channel given
+ * (mid, side, left, right for stereo; joint stereo keeps the steps in M/S,
+ * L/R stereo in L and R). 44.1 and 48 kHz only.
+ */
+[[nodiscard]] std::optional<StepsReading> aacStepsAlignment(std::span<const std::span<const float>> channels,
+                                                            int sampleRate, MdctWindowShape shape);
+
+/*!
+ * The same over the 576 MP3 granule alignments (scalefactor bands 12-21).
+ * Lines 0-2 and 15-17 of each subband are skipped: the polyphase bank's
+ * overlap leaks between neighbouring subbands there. 32, 44.1 and 48 kHz.
+ */
+[[nodiscard]] std::optional<StepsReading> mp3StepsAlignment(std::span<const std::span<const float>> channels,
+                                                            int sampleRate);
+
+//! Audio the grid is read from: the channel average, plus left/right for stereo.
+struct Excerpt
+{
+    std::vector<float> mono;
+    std::vector<float> left;   ///< Empty unless the stream is stereo
+    std::vector<float> right;  ///< Empty unless the stream is stereo
+};
+
+//! Every reading on one excerpt.
+[[nodiscard]] CodecGridAnalysis analyse(const Excerpt& excerpt, int sampleRate);
+//! Mono only: the hole readings and single-channel step readings.
 [[nodiscard]] CodecGridAnalysis analyse(std::span<const float> mono, int sampleRate);
 
 /*!
- * Builds the mono excerpt the grid is read from, avoiding clipped audio.
+ * Builds the excerpt the grid is read from, avoiding clipped audio.
  *
  * Decoded lossy audio often overshoots full scale; written to integer PCM it
  * clips, and every clipped sample spreads energy over all coefficients of
@@ -173,7 +223,7 @@ public:
     void markDiscontinuity();
 
     //! The selected chunks in stream order, or empty when fewer than the minimum frames were seen.
-    [[nodiscard]] std::vector<float> excerpt() const;
+    [[nodiscard]] Excerpt excerpt() const;
 
 private:
     struct Chunk
@@ -183,9 +233,12 @@ private:
         uint32_t clipped{0};
         double energy{0.0};
         std::vector<float> mono;
+        std::vector<float> left;   // stereo only
+        std::vector<float> right;  // stereo only
     };
 
     void finishChunk();
+    void reserveCurrent();
 
     int m_channels;
     std::size_t m_maxChunks;

@@ -302,6 +302,9 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     const GridEvidence grid = gridEvidence(in, params);
     result.gridRatio        = grid.ratio;
     result.gridFamily       = grid.family;
+    if(in.stream.lossless && in.grid.measured) {
+        result.gridSteps = in.grid.strongestSteps();
+    }
 
     const double audioNyquist = std::min(in.stream.nyquistHz(), AudioBandNyquist);
     const auto& wall          = in.cutoff.wall;

@@ -24,6 +24,7 @@
 // runs TrackAnalyzer and prints one line per file. Independent of fooyin's
 // decoders, so results can be compared with the plugin's.
 
+#include "analysis/encodertable.h"
 #include "analysis/trackanalyzer.h"
 #include "benchprobe.h"
 
@@ -127,8 +128,8 @@ int main(int argc, char** argv)
         }
     }
 
-    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9} {:>5}  {}", "file", "verdict", "conf",
-                 "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "source");
+    std::println("{:<46} {:>12} {:>5} {:>8} {:>6} {:>6} {:>6} {:>5} {:>9} {:>5} {:>13}  {}", "file", "verdict",
+                 "conf", "cutoff", "contr", "step", "floor", "cons", "hires", "grid", "steps", "source");
     for(const QString& path : args) {
         const auto result = analyseFile(path, options);
         const std::string name = QFileInfo{path}.fileName().toStdString();
@@ -137,12 +138,16 @@ int main(int argc, char** argv)
             continue;
         }
         const auto& wall = result->wall;
-        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9} {:>5}  {}", name,
+        const auto& steps = result->gridSteps;
+        std::println("{:<46} {:>12} {:>5} {:>8} {:>6.1f} {:>6.1f} {:>6.1f} {:>5} {:>9} {:>5} {:>13}  {}", name,
                      verdictName(result->verdict), result->confidence,
                      result->cutoffHz ? std::format("{:.0f}", *result->cutoffHz) : std::string{"-"},
                      wall ? wall->contrastDb : 0.0, wall ? wall->stepDb : 0.0, wall ? wall->floorDb : 0.0,
                      result->hasReason(ReasonKind::ConsistentSegments) ? "yes" : "no", hiresName(result->hires),
                      result->gridRatio ? std::format("{:.1f}", *result->gridRatio) : std::string{"-"},
+                     steps ? std::format("{} {:.2f}/{:.2f}", codecFamilyName(steps->family), steps->steps.fraction,
+                                         steps->steps.baseline)
+                           : std::string{"-"},
                      result->sourceEstimate);
         if(verbose) {
             std::println("    extent {:.0f} Hz, hires edge {:.0f} Hz contrast {:.1f} dB, bits {}", result->extentHz,
