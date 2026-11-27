@@ -47,6 +47,28 @@ Candidates are sorted and the middle value is taken. A handful of wildly wrong b
 **Mode** *(most frequent integer BPM)*  
 Candidates are rounded to the nearest integer BPM and binned by total weight. The bin with the highest accumulated weight wins, always producing a whole-number result. Best for libraries where you want clean round values and the music has a steady, fixed tempo.
 
+### Fake Bitrate Detector
+
+- Detects "lossless" files that were made from lossy sources, lossy files whose bitrate was inflated by re-encoding, upsampled audio and padded bit depth. Accessible via **right-click → Utilities → Fake Bitrate Detector…**.
+- Results table with verdict, cutoff frequency, wall steepness, estimated source encoder (e.g. *≈ MP3 128k*) and confidence; hover the verdict to see the evidence behind it.
+- Spek-style spectrogram of the selected track under the table, plus a standalone viewer via **right-click → Utilities → Spectrogram…** (channel, FFT size, window, palette, dB range, log frequency, encoder reference lines, zoom/pan, PNG export).
+- Verdicts can be written to a configurable tag (default `LOSSLESS_CHECK`) and exported to CSV.
+- Configurable analysis mode (full track or sampled), sensitivity and concurrency (one file per CPU core by default).
+
+#### How it works
+
+The track is decoded and an averaged spectrum is built (Blackman-Harris, 8192-point FFT, quiet passages ignored). Lossy encoders remove everything above a fixed lowpass frequency, leaving a steep **wall** in the spectrum. A wall alone never convicts a file, because some genuine masters are band-limited too. A *Likely transcode* verdict needs the wall plus supporting evidence:
+
+| Evidence | Meaning |
+|---|---|
+| Digital silence above the wall | Nothing but quantisation noise above the cutoff |
+| Consistent across the track | The wall is present in (nearly) every loud 10-second segment |
+| Encoder signature | The cutoff matches a known encoder lowpass (LAME, FFmpeg/FDK AAC, Vorbis, Opus) |
+
+Walls close to the Nyquist frequency (e.g. MP3 320k at ~20.1 kHz) need all three, since genuine anti-alias filters live there too. A gradual drop is treated as a mastering roll-off. For lossy files the cutoff is compared with what the declared bitrate normally produces: a "320 kbps" MP3 that cuts off at 16.6 kHz was re-encoded from about 128 kbps. Upsampling is detected as a knee at the Nyquist frequency of a lower base rate (44.1/48/88.2/96 kHz); padded bit depth from samples whose low bits are never used.
+
+Transcodes from encoders without a lowpass (LAME V0, Vorbis q6+, FFmpeg AAC at 256k+) cannot be detected from the spectrum alone.
+
 ### ~~Shortcut Extender~~
 
 ~~- Adds new shorcuts (hotkeys) under **Settings → Shortcuts → Shortcut Extender**.~~  

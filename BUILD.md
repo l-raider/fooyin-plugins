@@ -42,6 +42,20 @@ cd fooyin-plugins/bpmanalyzer
 ./build.sh
 ```
 
+`fakebitrate` builds its tests by default (needs `gtest-devel` / `libgtest-dev`
+and Qt6 Test). Extra `build.sh` options:
+
+```bash
+cd fooyin-plugins/fakebitrate
+./build.sh --test          # build and run the test suite (ctest)
+./build.sh --coverage      # Debug + gcov build in build-coverage/, runs tests, gcovr report
+./build.sh --no-tests      # plugin only
+cmake --build build --target fakebitrate_bench   # accuracy benchmark CLI (uses ffmpeg)
+```
+
+The real-codec round-trip test and `fakebitrate_bench` use `ffmpeg` from
+`PATH`; the test is skipped when it is missing.
+
 ---
 
 ## Installing the plugin
@@ -64,7 +78,7 @@ cd audiochecksum
 
 ## Build script options
 
-Run from inside `audiochecksum/` or `bpmanalyzer/`:
+Run from inside `audiochecksum/`, `bpmanalyzer/` or `fakebitrate/`:
 
 | Option | Description |
 |---|---|
@@ -147,9 +161,15 @@ After a successful build the plugin modules are at:
 ```
 audiochecksum/build/fyplugin_audiochecksum.so
 bpmanalyzer/build/fyplugin_bpmanalyzer.so
+fakebitrate/build/fyplugin_fakebitrate.so
 ```
 
 fooyin loads plugins from (checked in order):
 
 1. `~/.local/lib/fooyin/plugins/`  — per-user
 2. `/usr/local/lib/fooyin/plugins/` — system-wide
+
+The Flatpak build (`org.fooyin.fooyin`) instead searches
+`~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins/` (the list is printed as
+"Plugin search paths" when fooyin starts from a terminal).
+`fakebitrate/build.sh --install-flatpak` installs there.
