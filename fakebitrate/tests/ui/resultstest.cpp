@@ -34,6 +34,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPromise>
 #include <QPushButton>
@@ -400,6 +401,53 @@ TEST_F(DialogTest, SavesVerdictsToTags)
     dialog.saveToTags();
     EXPECT_FALSE(dialog.isSaving());
     EXPECT_EQ(library.calls, 0);
+}
+
+TEST_F(DialogTest, SavesWritableResultsAndReportsOutcome)
+{
+    const auto runSave = [](FakeLibrary& library, bool cancelImmediately) {
+        auto dialog = std::make_unique<ResultsDialog>(makeTestLoader(), library.writer(), TrackList{});
+        for(int i{0}; i < 20; ++i) {
+            dialog->model()->appendResult(
+                makeResult(u"/w%1.flac"_s.arg(i), LosslessVerdict::LikelyTranscode, 85, 16620.0));
+        }
+        dialog->model()->appendResult(makeResult(u"/ro.flac"_s, LosslessVerdict::Genuine, 90, {}, false));
+        QSignalSpy saved{dialog.get(), &ResultsDialog::saveFinished};
+        dialog->saveToTags();
+        EXPECT_TRUE(dialog->isSaving());
+        dialog->saveToTags();  // ignored while saving
+        if(cancelImmediately) {
+            dialog->cancelActive();
+        }
+        EXPECT_TRUE(saved.wait(5000));
+        EXPECT_FALSE(dialog->isSaving());
+        const auto status = dialog->findChildren<QLabel*>();
+        QString text;
+        for(auto* label : status) {
+            text += label->text();
+        }
+        return std::pair{text, dialog->model()->resultAt(0).savedTag};
+    };
+
+    FakeLibrary ok;
+    auto [okText, okSaved] = runSave(ok, false);
+    EXPECT_TRUE(okText.contains(u"Saved 20 tag(s)"_s));
+    EXPECT_TRUE(okText.contains(u"read-only"_s));
+    EXPECT_TRUE(okSaved);
+    EXPECT_EQ(ok.chunks.front().front().extraTag(u"LOSSLESS_CHECK"_s).value(0),
+              u"Likely transcode (16.62 kHz, ≈MP3 128k)"_s);
+
+    FakeLibrary failing;
+    failing.failEvery = 1;
+    auto [failText, failSaved] = runSave(failing, false);
+    EXPECT_TRUE(failText.contains(u"failed"_s));
+    EXPECT_FALSE(failSaved);
+
+    FakeLibrary cancelling;
+    auto [cancelText, cancelSaved] = runSave(cancelling, true);
+    EXPECT_TRUE(cancelText.contains(u"cancelled"_s));
+    EXPECT_EQ(cancelling.calls, 1);
+    (void)cancelSaved;
 }
 
 TEST_F(DialogTest, CancelAndCloseDuringScan)

@@ -45,7 +45,7 @@ if(FAKEBITRATE_COVERAGE)
         coverage
         COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
         COMMAND
-            ${GCOVR} --root ${PROJECT_SOURCE_DIR} --filter ${PROJECT_SOURCE_DIR}/src/ --exclude-throw-branches
+            ${GCOVR} --root ${PROJECT_SOURCE_DIR} --filter ${PROJECT_SOURCE_DIR}/src/ --exclude-throw-branches --gcov-ignore-parse-errors=negative_hits.warn
             --exclude-unreachable-branches --print-summary --txt ${CMAKE_BINARY_DIR}/coverage.txt --html-details
             ${CMAKE_BINARY_DIR}/coverage/index.html ${CMAKE_BINARY_DIR}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}

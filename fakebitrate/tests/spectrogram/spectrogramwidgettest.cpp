@@ -340,6 +340,10 @@ TEST_F(GeneratorTest, ViewerGeneratesExportsAndRegenerates)
     EXPECT_EQ(viewer.spectrogram()->data()->fftSize(), boxes[1]->itemData(fftIndex).toInt());
     boxes[3]->setCurrentIndex(2);  // Magma
     EXPECT_EQ(viewer.spectrogram()->renderOptions().palette, PaletteKind::Magma);
+
+    // Esc closes the window.
+    QTest::keyClick(&viewer, Qt::Key_Escape);
+    EXPECT_FALSE(viewer.isVisible());
 }
 
 } // namespace

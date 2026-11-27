@@ -117,7 +117,8 @@ SpectrogramViewer::SpectrogramViewer(std::shared_ptr<AudioLoader> audioLoader, c
     m_progress->setRange(0, 100);
     m_progress->setTextVisible(false);
     m_progress->setMaximumWidth(160);
-    m_status->setText(tr("Wheel: zoom time · Ctrl+wheel: zoom frequency · drag: pan · double-click: reset"));
+    m_status->setText(
+        tr("Wheel: zoom time · Ctrl+wheel: zoom frequency · drag: pan · double-click: reset · Ctrl+S: export · Esc: close"));
     m_status->setStyleSheet(u"color: gray"_s);
 
     auto* toolbar = new QHBoxLayout;
@@ -166,6 +167,8 @@ SpectrogramViewer::SpectrogramViewer(std::shared_ptr<AudioLoader> audioLoader, c
     QObject::connect(m_exportButton, &QPushButton::clicked, this, &SpectrogramViewer::exportPngInteractive);
     QObject::connect(new QShortcut(QKeySequence::Save, this), &QShortcut::activated, this,
                      &SpectrogramViewer::exportPngInteractive);
+    QObject::connect(new QShortcut(QKeySequence::Close, this), &QShortcut::activated, this, &QWidget::close);
+    QObject::connect(new QShortcut(QKeySequence{Qt::Key_Escape}, this), &QShortcut::activated, this, &QWidget::close);
 
     QObject::connect(m_controller, &SpectrogramController::progressChanged, m_progress, &QProgressBar::setValue);
     QObject::connect(m_controller, &SpectrogramController::analysisReady, this, [this]() { updateHeader(); });

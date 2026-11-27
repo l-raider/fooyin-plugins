@@ -24,7 +24,8 @@ find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 
 if(FAKEBITRATE_COVERAGE)
-    add_compile_options(--coverage -O0 -g)
+    # Atomic counters: the scanner and generator run instrumented code on many threads.
+    add_compile_options(--coverage -fprofile-update=atomic -O0 -g)
     add_link_options(--coverage)
 endif()
 
