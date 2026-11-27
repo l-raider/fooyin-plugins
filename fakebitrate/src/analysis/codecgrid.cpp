@@ -173,18 +173,12 @@ struct Mp3Bank
     void polyphase(std::span<const float> x, int phase, int64_t t, SubbandSlot& out) const
     {
         std::array<float, 64> folded{};
-        const int64_t newest = phase + 31 + 32 * t;
-        if(newest >= PolyphaseTaps - 1) {
-            const float* sample = x.data() + newest;  // walks backwards
-            for(int r{0}; r < PolyphaseTaps / 64; ++r) {
-                for(int i{0}; i < 64; ++i) {
-                    folded[i] += sample[-(64 * r + i)] * window[64 * r + i];
-                }
-            }
-        }
-        else {
-            for(int j{0}; j <= newest; ++j) {  // zero padding before the excerpt
-                folded[j % 64] += x[static_cast<std::size_t>(newest - j)] * window[j];
+        // Granules start at slot 18, so the 512-tap window never reaches
+        // before the excerpt (newest >= 18·32 + 31).
+        const float* sample = x.data() + (phase + 31 + 32 * t);  // walks backwards
+        for(int r{0}; r < PolyphaseTaps / 64; ++r) {
+            for(int i{0}; i < 64; ++i) {
+                folded[i] += sample[-(64 * r + i)] * window[64 * r + i];
             }
         }
         for(int k{0}; k < Subbands; ++k) {
@@ -453,11 +447,10 @@ std::optional<Reading> mdctAlignment(std::span<const float> mono, int sampleRate
             baseline.push_back(offset);
         }
     }
+    // 24 candidates with a ±4 guard cover at most 216 of the 1024 offsets,
+    // so the baseline is never empty.
     if(baseline.size() > BaselineOffsets) {
         baseline.resize(BaselineOffsets);
-    }
-    if(baseline.empty()) {
-        return {};
     }
 
     // Stage 2: full precision on the candidates and the baseline.
@@ -502,15 +495,13 @@ std::optional<Reading> mp3GranuleAlignment(std::span<const float> mono)
         return {};
     }
     const int64_t stride = std::max<int64_t>(1, usable / Granules);
+    // usable >= 2 guarantees at least the first granule fits.
     std::vector<int64_t> starts;
     for(int g{0}; g < Granules; ++g) {
         const int64_t start = GranuleSlots + GranuleSlots * stride * g;
         if(start + GranuleSlots + MdctInputs <= totalSlots) {
             starts.push_back(start);
         }
-    }
-    if(starts.empty()) {
-        return {};
     }
 
     // Subband slots needed by any granule at any of the 18 slot shifts.

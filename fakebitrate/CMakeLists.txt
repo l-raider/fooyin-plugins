@@ -56,6 +56,13 @@ add_library(
     src/analysis/verdict.h
 )
 target_include_directories(fakebitrate_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(FAKEBITRATE_COVERAGE)
+    # The codec-grid scan is ~20x slower unoptimised, enough to time out the
+    # scanner and dialog tests; gcov still records its lines at -O2.
+    # Plain counters: atomic ones in its inner loops serialise the scanner
+    # threads. Hit counts may be racy there; line coverage is unaffected.
+    set_source_files_properties(src/analysis/codecgrid.cpp PROPERTIES COMPILE_OPTIONS "-O2;-fprofile-update=single")
+endif()
 target_link_libraries(fakebitrate_analysis PUBLIC Fooyin::Core)
 
 # ---------------------------------------------------------------------------
