@@ -83,11 +83,14 @@ std::optional<AnalysisResult> analyseFile(const QString& path, const AnalysisOpt
     }
 
     TrackAnalyzer analyzer{*stream, options};
+    const qsizetype frameBytes = static_cast<qsizetype>(sizeof(int32_t)) * std::max(1, stream->channels);
     std::vector<float> floats;
     QByteArray pending;
     while(ffmpeg.waitForReadyRead(-1) || ffmpeg.bytesAvailable() > 0) {
         pending += ffmpeg.readAll();
-        const qsizetype usable = pending.size() - pending.size() % 4;
+        // Whole frames only: the analyzer drops a trailing partial frame, and
+        // pipe reads need not end on a frame (4096 bytes is not a 6-channel frame multiple).
+        const qsizetype usable = pending.size() - pending.size() % frameBytes;
         const auto* ints       = reinterpret_cast<const int32_t*>(pending.constData());
         const std::span<const int32_t> samples{ints, static_cast<std::size_t>(usable / 4)};
         floats.resize(samples.size());
