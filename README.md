@@ -53,7 +53,7 @@ Candidates are rounded to the nearest integer BPM and binned by total weight. Th
 - Results table with verdict, cutoff frequency, wall steepness, estimated source encoder (e.g. *≈ MP3 128k*) and confidence; hover the verdict to see the evidence behind it.
 - Spek-style spectrogram of the selected track under the table, plus a standalone viewer via **right-click → Utilities → Spectrogram…** (channel, FFT size, window, palette, dB range, log frequency, encoder reference lines, zoom/pan, PNG export).
 - Verdicts can be written to a configurable tag (default `LOSSLESS_CHECK`) and exported to CSV.
-- Configurable analysis mode (full track or sampled), sensitivity and concurrency (one file per CPU core by default).
+- Configurable analysis mode (full track or sampled), sensitivity, codec frame-grid check and concurrency (one file per CPU core by default).
 
 #### How it works
 
@@ -64,10 +64,11 @@ The track is decoded and an averaged spectrum is built (Blackman-Harris, 8192-po
 | Digital silence above the wall | Nothing but quantisation noise above the cutoff |
 | Consistent across the track | The wall is present in (nearly) every loud 10-second segment |
 | Encoder signature | The cutoff matches a known encoder lowpass (LAME, FFmpeg/FDK AAC, Vorbis, Opus) |
+| Codec frame grid | The audio still carries an MP3, AAC or Vorbis encoder's zeroed coefficients (see below) |
 
-Walls close to the Nyquist frequency (e.g. MP3 320k at ~20.1 kHz) need all three, since genuine anti-alias filters live there too. A gradual drop is treated as a mastering roll-off. For lossy files the cutoff is compared with what the declared bitrate normally produces: a "320 kbps" MP3 that cuts off at 16.6 kHz was re-encoded from about 128 kbps. Upsampling is detected as a knee at the Nyquist frequency of a lower base rate (44.1/48/88.2/96 kHz); padded bit depth from samples whose low bits are never used.
+Walls close to the Nyquist frequency (e.g. MP3 320k at ~20.1 kHz) need three, since genuine anti-alias filters live there too. A gradual drop is treated as a mastering roll-off. For lossy files the cutoff is compared with what the declared bitrate normally produces: a "320 kbps" MP3 that cuts off at 16.6 kHz was re-encoded from about 128 kbps. Upsampling is detected as a knee at the Nyquist frequency of a lower base rate (44.1/48/88.2/96 kHz); padded bit depth from samples whose low bits are never used.
 
-Transcodes from encoders without a lowpass (LAME V0, Vorbis q6+, FFmpeg AAC at 256k+) cannot be detected from the spectrum alone.
+**Codec frame grid.** Some encoders keep the whole band (LAME V0, Vorbis q6+, FFmpeg AAC at 256k+), so there is no wall to find. A lossy encoder still quantises many transform coefficients to exactly zero, and those zeros survive decoding: re-analyse the audio with the encoder's own transform at the same sample alignment and they come back as holes, while at any other alignment they smear away. The plugin reads a 30-second excerpt with the AAC and Vorbis MDCT (all 1024 alignments) and the MP3 hybrid filterbank (all 576 granule alignments), and compares the hole rate at the best alignment with the median. Genuine audio reads about 1.3×; a grid at 2× counts as evidence, and at 3× it convicts on its own and names the codec family. This is the "inverse decoder" technique (Herre & Schug, AES 2000), with the calibration published by [FLAC_Detective](https://github.com/Guillain-RDCDE/FLAC_Detective). Audio that was resampled after decoding loses its grid, and Opus is not covered.
 
 ### ~~Shortcut Extender~~
 
