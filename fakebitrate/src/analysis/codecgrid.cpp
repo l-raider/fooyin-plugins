@@ -225,6 +225,13 @@ struct Mp3Bank
     //! 36 slots × 32 subbands → 576 alias-reduced lines (magnitudes), line index = 18·subband + m.
     void granule(std::span<const SubbandSlot> slots, std::span<float, GranuleLines> out) const
     {
+        granuleLines(slots, out);
+        std::ranges::transform(out, out.begin(), [](float v) { return std::abs(v); });
+    }
+
+    //! The same lines, signed.
+    void granuleLines(std::span<const SubbandSlot> slots, std::span<float, GranuleLines> out) const
+    {
         std::array<SubbandSlot, GranuleSlots> acc{};
         for(int n{0}; n < MdctInputs; ++n) {
             SubbandSlot input = slots[n];
@@ -257,7 +264,7 @@ struct Mp3Bank
                 lines[b]       = dn * cs[i] + up * ca[i];
             }
         }
-        std::ranges::transform(lines, out.begin(), [](float v) { return std::abs(v); });
+        std::ranges::copy(lines, out.begin());
     }
 };
 
@@ -389,6 +396,18 @@ Mdct::Mdct(std::vector<float> window, int firstBin, int lastBin)
             = {static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
     }
     m_work.resize(static_cast<std::size_t>(n));
+}
+
+void Mdct::coefficients(std::span<const float> input, std::span<float> coefficients)
+{
+    for(std::size_t i{0}; i < m_work.size(); ++i) {
+        m_work[i] = m_preTwiddle[i] * (input[i] * m_window[i]);
+    }
+    m_fft.transform(m_work);
+    for(int k{m_firstBin}; k < m_lastBin; ++k) {
+        const auto index      = static_cast<std::size_t>(k - m_firstBin);
+        coefficients[index]   = (m_postTwiddle[index] * m_work[static_cast<std::size_t>(k)]).real();
+    }
 }
 
 void Mdct::magnitudes(std::span<const float> input, std::span<float> magnitudes)
@@ -619,17 +638,17 @@ std::optional<bool> stepsHit(std::span<const float> magnitudes, std::span<const 
     }
     thread_local std::vector<float> levels;
     levels.resize(lines.size());
-    float peak{0.0F};
     float loudest{0.0F};
     for(std::size_t i{0}; i < lines.size(); ++i) {
         const float magnitude = magnitudes[static_cast<std::size_t>(lines[i])];
         loudest               = std::max(loudest, magnitude);
-        levels[i]             = std::pow(magnitude, 0.75F);
-        peak                  = std::max(peak, levels[i]);
+        const float root      = std::sqrt(magnitude);
+        levels[i]             = root * std::sqrt(root);  // |X|^(3/4)
     }
     if(loudest < StepsSilence) {
         return {};
     }
+    const float peak = std::sqrt(loudest) * std::sqrt(std::sqrt(loudest));
 
     // Rounding error of a uniform variable: mean 1/12, variance 1/180 per line.
     const auto count  = static_cast<double>(lines.size());
@@ -643,8 +662,9 @@ std::optional<bool> stepsHit(std::span<const float> magnitudes, std::span<const 
         const float scale = static_cast<float>(level) / peak;
         float error{0.0F};
         for(const float value : levels) {
+            // Non-negative, so truncating x + 0.5 rounds (and vectorises).
             const float scaled = value * scale;
-            const float d      = scaled - std::nearbyint(scaled);
+            const float d      = scaled - static_cast<float>(static_cast<int>(scaled + 0.5F));
             error += d * d;
         }
         if(error < limit) {
@@ -656,8 +676,8 @@ std::optional<bool> stepsHit(std::span<const float> magnitudes, std::span<const 
 
 namespace {
 
-//! Hit fraction for one channel at one alignment over @p frames frames, or nullopt.
-using StepsScorer = std::function<std::optional<double>(std::size_t channel, int alignment, int frames)>;
+//! Best channel's hit fraction at one alignment over @p frames frames, or nullopt.
+using StepsScorer = std::function<std::optional<double>(int alignment, int frames)>;
 
 struct StepsCurvePoint
 {
@@ -670,18 +690,10 @@ struct StepsCurvePoint
  * pick candidates, then more frames on the candidates and on a spread of
  * other alignments (the baseline). Each alignment scores its best channel.
  */
-std::optional<StepsReading> stepsSearch(int alignments, std::size_t channels, const StepsScorer& score,
-                                        const std::function<int(int)>& offsetOf)
+std::optional<StepsReading> stepsSearch(int alignments, const StepsScorer& score, const std::function<int(int)>& offsetOf)
 {
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const auto at    = [&](int alignment, int frames) {
-        double best{nan};
-        for(std::size_t channel{0}; channel < channels; ++channel) {
-            if(const auto value = score(channel, alignment, frames)) {
-                best = std::isfinite(best) ? std::max(best, *value) : *value;
-            }
-        }
-        return best;
+    const auto at = [&](int alignment, int frames) {
+        return score(alignment, frames).value_or(std::numeric_limits<double>::quiet_NaN());
     };
 
     std::vector<StepsCurvePoint> coarse;
@@ -803,6 +815,58 @@ struct FrameTally
     }
 };
 
+/*!
+ * Tallies per channel view. Transforms are linear, so for a left/right pair
+ * the mid and side spectra are combined from the two signed transforms
+ * instead of being transformed separately.
+ */
+class ViewTallies
+{
+public:
+    ViewTallies(std::size_t sources, const std::vector<std::vector<int>>& bands)
+        : m_pair{sources == 2}
+        , m_tallies(m_pair ? 4 : sources)
+        , m_bands{&bands}
+    { }
+
+    //! One frame: the signed coefficients of every source.
+    void add(std::span<const std::vector<float>> sources)
+    {
+        const std::size_t size = sources.front().size();
+        m_scratch.resize(size);
+        for(std::size_t view{0}; view < m_tallies.size(); ++view) {
+            if(m_pair && view < 2) {
+                const float sign = view == 0 ? 1.0F : -1.0F;  // mid, side
+                for(std::size_t i{0}; i < size; ++i) {
+                    m_scratch[i] = std::abs(sources[0][i] + sign * sources[1][i]) * 0.5F;
+                }
+            }
+            else {
+                const auto& source = sources[m_pair ? view - 2 : view];
+                std::ranges::transform(source, m_scratch.begin(), [](float v) { return std::abs(v); });
+            }
+            m_tallies[view].add(m_scratch, *m_bands);
+        }
+    }
+
+    [[nodiscard]] std::optional<double> best() const
+    {
+        std::optional<double> best;
+        for(const auto& tally : m_tallies) {
+            if(const auto mean = tally.mean(); mean && (!best || *mean > *best)) {
+                best = mean;
+            }
+        }
+        return best;
+    }
+
+private:
+    bool m_pair;
+    std::vector<FrameTally> m_tallies;
+    const std::vector<std::vector<int>>* m_bands;
+    std::vector<float> m_scratch;
+};
+
 } // namespace
 
 std::optional<StepsReading> aacStepsAlignment(std::span<const std::span<const float>> channels, int sampleRate,
@@ -828,7 +892,8 @@ std::optional<StepsReading> aacStepsAlignment(std::span<const std::span<const fl
             break;
     }
     Mdct mdct{std::move(window), firstBin, lastBin};
-    std::vector<float> mags(static_cast<std::size_t>(mdct.binCount()));
+    std::vector<std::vector<float>> coefficients(channels.size(),
+                                                 std::vector<float>(static_cast<std::size_t>(mdct.binCount())));
 
     const auto size     = static_cast<int64_t>(channels.front().size());
     const int64_t usable = size - BlockLength - Hop;
@@ -836,21 +901,22 @@ std::optional<StepsReading> aacStepsAlignment(std::span<const std::span<const fl
         return {};
     }
 
-    const StepsScorer score = [&](std::size_t channel, int offset, int frames) -> std::optional<double> {
-        const auto x         = channels[channel];
+    const StepsScorer score = [&](int offset, int frames) -> std::optional<double> {
         const int64_t stride = std::max<int64_t>(Hop, (usable / frames) / Hop * Hop);
-        FrameTally tally;
+        ViewTallies tallies{channels.size(), bands};
         for(int frame{0}; frame < frames; ++frame) {
             const int64_t start = frame * stride + offset;
             if(start + BlockLength > size) {
-                break;
+                break;  // short excerpt: the minimum stride runs past the end
             }
-            mdct.magnitudes(x.subspan(static_cast<std::size_t>(start), BlockLength), mags);
-            tally.add(mags, bands);
+            for(std::size_t c{0}; c < channels.size(); ++c) {
+                mdct.coefficients(channels[c].subspan(static_cast<std::size_t>(start), BlockLength), coefficients[c]);
+            }
+            tallies.add(coefficients);
         }
-        return tally.mean();
+        return tallies.best();
     };
-    return stepsSearch(Hop, channels.size(), score, [](int alignment) { return alignment; });
+    return stepsSearch(Hop, score, [](int alignment) { return alignment; });
 }
 
 std::optional<StepsReading> mp3StepsAlignment(std::span<const std::span<const float>> channels, int sampleRate)
@@ -877,14 +943,17 @@ std::optional<StepsReading> mp3StepsAlignment(std::span<const std::span<const fl
         std::vector<SubbandSlot> slots;  // MdctInputs + GranuleSlots per granule
     };
     std::vector<Cache> caches(channels.size());
-    std::array<float, GranuleLines> lines{};
+    std::vector<std::vector<float>> lines(channels.size(), std::vector<float>(GranuleLines));
     constexpr int SlotsPerGranule = MdctInputs + GranuleSlots;
 
-    const StepsScorer score = [&](std::size_t channel, int alignment, int frames) -> std::optional<double> {
+    const StepsScorer score = [&](int alignment, int frames) -> std::optional<double> {
         const int phase = alignment / GranuleSlots;
         const int shift = alignment % GranuleSlots;
-        Cache& cache    = caches[channel];
-        if(cache.phase != phase || cache.frames != frames) {
+        for(std::size_t channel{0}; channel < channels.size(); ++channel) {
+            Cache& cache = caches[channel];
+            if(cache.phase == phase && cache.frames == frames) {
+                continue;
+            }
             const int64_t stride = std::max<int64_t>(1, usable / frames);
             cache.starts.clear();
             for(int g{0}; g < frames; ++g) {
@@ -903,15 +972,18 @@ std::optional<StepsReading> mp3StepsAlignment(std::span<const std::span<const fl
             cache.phase  = phase;
             cache.frames = frames;
         }
-        FrameTally tally;
-        for(std::size_t g{0}; g < cache.starts.size(); ++g) {
+        ViewTallies tallies{channels.size(), *bands};
+        for(std::size_t g{0}; g < caches.front().starts.size(); ++g) {
             const auto first = g * SlotsPerGranule + static_cast<std::size_t>(shift);
-            bank.granule(std::span{cache.slots}.subspan(first, MdctInputs), lines);
-            tally.add(lines, *bands);
+            for(std::size_t channel{0}; channel < channels.size(); ++channel) {
+                bank.granuleLines(std::span{caches[channel].slots}.subspan(first, MdctInputs),
+                                  std::span<float, GranuleLines>{lines[channel]});
+            }
+            tallies.add(lines);
         }
-        return tally.mean();
+        return tallies.best();
     };
-    return stepsSearch(GranuleLines, channels.size(), score, [](int alignment) {
+    return stepsSearch(GranuleLines, score, [](int alignment) {
         return alignment / GranuleSlots + Subbands * (alignment % GranuleSlots);
     });
 }
@@ -933,15 +1005,11 @@ CodecGridAnalysis analyse(const Excerpt& excerpt, int sampleRate)
     result.vorbisRatio = ratioOf(mdctAlignment(mono, sampleRate, MdctWindowShape::Vorbis));
     result.mp3Ratio    = ratioOf(mp3GranuleAlignment(mono));
 
-    // Joint stereo keeps the steps in mid/side, L/R stereo in left/right.
-    std::vector<float> side;
+    // Joint stereo keeps the steps in mid/side, L/R stereo in left/right;
+    // a left/right pair is read in all four.
     std::vector<std::span<const float>> channels{mono};
     if(excerpt.left.size() == mono.size() && excerpt.right.size() == mono.size()) {
-        side.resize(mono.size());
-        for(std::size_t i{0}; i < mono.size(); ++i) {
-            side[i] = (excerpt.left[i] - excerpt.right[i]) * 0.5F;
-        }
-        channels.insert(channels.end(), {side, excerpt.left, excerpt.right});
+        channels = {excerpt.left, excerpt.right};
     }
     const auto stepsOf = [](const std::optional<StepsReading>& reading) -> std::optional<CodecGridAnalysis::Steps> {
         if(!reading) {

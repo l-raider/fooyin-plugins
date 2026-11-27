@@ -92,6 +92,8 @@ public:
     }
     //! @p input holds length() samples; @p magnitudes receives binCount() values |X[k]|.
     void magnitudes(std::span<const float> input, std::span<float> magnitudes);
+    //! The same, signed: X[k].
+    void coefficients(std::span<const float> input, std::span<float> coefficients);
 
 private:
     std::vector<float> m_window;
@@ -169,9 +171,10 @@ struct StepsReading
 
 /*!
  * Quantizer-step fraction over the 1024 alignments of the AAC long block
- * (scalefactor bands 22-45, about 3.4-19 kHz), read on every channel given
- * (mid, side, left, right for stereo; joint stereo keeps the steps in M/S,
- * L/R stereo in L and R). 44.1 and 48 kHz only.
+ * (scalefactor bands 22-45, about 3.4-19 kHz), scoring the best channel.
+ * Two channels are taken as left and right and read as mid, side, left and
+ * right (joint stereo keeps the steps in M/S, L/R stereo in L and R); any
+ * other count is read channel by channel. 44.1 and 48 kHz only.
  */
 [[nodiscard]] std::optional<StepsReading> aacStepsAlignment(std::span<const std::span<const float>> channels,
                                                             int sampleRate, MdctWindowShape shape);
