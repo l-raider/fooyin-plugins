@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Build script for the fakebitrate fooyin plugin.
+#
+# Prerequisites:
+#   fooyin must be installed (or built) with -DINSTALL_HEADERS=ON so that
+#   find_package(Fooyin) can locate the headers and cmake config files.
+#   Tests additionally need GoogleTest (gtest-devel / libgtest-dev) and
+#   Qt6 Test; the integration tests use ffmpeg when it is on PATH.
+#
+# Usage:
+#   ./build.sh                        # auto-detects fooyin install prefix
+#   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
+#   ./build.sh --test                 # build and run the test suite
+#   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
+#   ./build.sh --no-tests             # do not build the tests
+#   ./build.sh --install              # also install plugin after building
+#   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
+#   ./build.sh --debug                # Debug build instead of Release
+#   ./build.sh --clean                # remove the build directory first
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BUILD_DIR="${SCRIPT_DIR}/build"
+BUILD_TYPE="Release"
+FOOYIN_PREFIX=""
+DO_INSTALL=false
+DO_INSTALL_FLATPAK=false
+DO_TEST=false
+DO_COVERAGE=false
+BUILD_TESTS=ON
+FOOYIN_SIBLING_BUILD="${REPO_ROOT}/../fooyin/build"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --prefix)          FOOYIN_PREFIX="$2"; shift 2 ;;
+        --install)         DO_INSTALL=true; shift ;;
+        --install-flatpak) DO_INSTALL_FLATPAK=true; shift ;;
+        --debug)           BUILD_TYPE="Debug"; shift ;;
+        --test)            DO_TEST=true; shift ;;
+        --coverage)        DO_COVERAGE=true; DO_TEST=true; BUILD_TYPE="Debug"
+                           BUILD_DIR="${SCRIPT_DIR}/build-coverage"; shift ;;
+        --no-tests)        BUILD_TESTS=OFF; shift ;;
+        --clean)           CLEAN=true; shift ;;
+        --help|-h)         sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *)                 echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+
+if [[ "${CLEAN:-false}" == true ]]; then
+    echo "Removing build directory: ${BUILD_DIR}"
+    rm -rf "${BUILD_DIR}"
+fi
+
+# ---- Locate fooyin cmake config ----
+CMAKE_EXTRA_ARGS=()
+
+if [[ -n "${FOOYIN_PREFIX}" ]]; then
+    CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${FOOYIN_PREFIX}")
+else
+    FOOYIN_SIBLING="${REPO_ROOT}/../fooyin"
+    if [[ -f "${FOOYIN_SIBLING}/CMakeLists.txt" ]]; then
+        echo "Found fooyin checkout at: ${FOOYIN_SIBLING}"
+        if [[ ! -d "${FOOYIN_SIBLING_BUILD}/install" ]]; then
+            echo "Building fooyin (this may take a while)..."
+            cmake -S "${FOOYIN_SIBLING}" -B "${FOOYIN_SIBLING_BUILD}" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release \
+                  -DINSTALL_HEADERS=ON \
+                  -DBUILD_PLUGINS=OFF \
+                  -DBUILD_TRANSLATIONS=OFF \
+                  -DCMAKE_INSTALL_PREFIX="${FOOYIN_SIBLING_BUILD}/install"
+            cmake --build "${FOOYIN_SIBLING_BUILD}" -- -j"$(nproc)"
+            cmake --install "${FOOYIN_SIBLING_BUILD}" --prefix "${FOOYIN_SIBLING_BUILD}/install"
+        fi
+        CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${FOOYIN_SIBLING_BUILD}/install")
+        echo "Using fooyin prefix: ${FOOYIN_SIBLING_BUILD}/install"
+    else
+        for try_prefix in /usr/local /usr; do
+            if [[ -d "${try_prefix}/lib/cmake/fooyin" || -d "${try_prefix}/lib64/cmake/fooyin" ]]; then
+                CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${try_prefix}")
+                echo "Found fooyin cmake config under: ${try_prefix}"
+                break
+            fi
+        done
+    fi
+fi
+
+COVERAGE_FLAG=OFF
+[[ "${DO_COVERAGE}" == true ]] && COVERAGE_FLAG=ON
+
+# ---- Configure & build ----
+echo "Configuring (${BUILD_TYPE})..."
+cmake -S "${SCRIPT_DIR}" -B "${BUILD_DIR}" -G Ninja \
+      -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+      -DFAKEBITRATE_BUILD_TESTS="${BUILD_TESTS}" \
+      -DFAKEBITRATE_COVERAGE="${COVERAGE_FLAG}" \
+      "${CMAKE_EXTRA_ARGS[@]}"
+
+echo "Building..."
+cmake --build "${BUILD_DIR}" -- -j"$(nproc)"
+
+# ---- Tests ----
+if [[ "${DO_COVERAGE}" == true ]]; then
+    find "${BUILD_DIR}" -name '*.gcda' -delete
+    cmake --build "${BUILD_DIR}" --target coverage
+    echo "HTML report: ${BUILD_DIR}/coverage/index.html"
+elif [[ "${DO_TEST}" == true ]]; then
+    ctest --test-dir "${BUILD_DIR}" --output-on-failure -j"$(nproc)"
+fi
+
+echo ""
+echo "Build complete. Plugin library:"
+find "${BUILD_DIR}" -maxdepth 1 -name "fyplugin_*.so" 2>/dev/null
+
+# ---- Install (optional) ----
+if [[ "${DO_INSTALL}" == true ]]; then
+    echo "Installing plugin..."
+    cmake --install "${BUILD_DIR}"
+fi
+
+if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
+    FLATPAK_PLUGIN_DIR="${HOME}/.local/lib/fooyin/plugins"
+    mkdir -p "${FLATPAK_PLUGIN_DIR}"
+    find "${BUILD_DIR}" -maxdepth 1 -name "fyplugin_*.so" -exec cp -v {} "${FLATPAK_PLUGIN_DIR}/" \;
+    echo "Installed to: ${FLATPAK_PLUGIN_DIR}"
+fi

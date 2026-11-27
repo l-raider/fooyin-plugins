@@ -1,0 +1,10 @@
+{
+    "Name": "Fake Bitrate Detector",
+    "Version": "@Fooyin_VERSION@",
+    "Author": "l-raider",
+    "Copyright": "",
+    "License": ["GPL v3"],
+    "Category": "Tools",
+    "Description": "Detects lossy-sourced \"lossless\" files, transcoded lossy files with an inflated bitrate, upsampled audio and padded bit depth. Includes a Spek-style spectrogram viewer.",
+    "Url": "https://github.com/l-raider/fooyin-plugins"
+}

@@ -1,0 +1,77 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(
+    fakebitrate
+    VERSION 0.1.0
+    DESCRIPTION "Fake bitrate / fake lossless detector plugin for fooyin"
+    HOMEPAGE_URL "https://github.com/l-raider/fooyin-plugins"
+    LANGUAGES CXX
+)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
+option(FAKEBITRATE_BUILD_TESTS "Build the fakebitrate unit and integration tests" ON)
+option(FAKEBITRATE_COVERAGE "Instrument fakebitrate code for coverage (gcov)" OFF)
+
+find_package(Fooyin REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
+
+if(FAKEBITRATE_COVERAGE)
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+endif()
+
+# ---------------------------------------------------------------------------
+# Analysis core: pure C++ signal analysis. Depends only on Fooyin::Core for
+# Dsp::RealFft and the window functions; no decoder or widget code.
+# ---------------------------------------------------------------------------
+add_library(
+    fakebitrate_analysis STATIC
+    src/analysis/detectorparams.h
+    src/analysis/encodertable.cpp
+    src/analysis/encodertable.h
+)
+target_include_directories(fakebitrate_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(fakebitrate_analysis PUBLIC Fooyin::Core)
+
+# ---------------------------------------------------------------------------
+# Plugin library: decoding, scanning, spectrogram and UI. Kept as a static
+# library so the tests can exercise every class outside the plugin module.
+# ---------------------------------------------------------------------------
+add_library(
+    fakebitrate_lib STATIC
+    src/fakebitratedefs.h
+    src/fakebitratesettings.cpp
+    src/fakebitratesettings.h
+)
+target_include_directories(fakebitrate_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(
+    fakebitrate_lib
+    PUBLIC
+        fakebitrate_analysis
+        Fooyin::Core
+        Fooyin::Gui
+        Qt6::Concurrent
+        Qt6::Widgets
+)
+
+create_fooyin_plugin(
+    fakebitrate
+    JSON_IN src/fakebitrate.json.in
+    DEPENDS fakebitrate_lib
+    SOURCES
+        src/fakebitrateplugin.cpp
+        src/fakebitrateplugin.h
+)
+
+if(FAKEBITRATE_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
