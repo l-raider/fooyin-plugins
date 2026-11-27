@@ -61,7 +61,7 @@ struct DetectorParams
     double silenceBelowMidDb{80.0};  ///< Floor this far below the mid-band reference is silent...
     double quantMarginDb{12.0};      ///< ...as is a floor within this of the container's quantisation noise
     double fullBandFraction{0.95};   ///< Walls at/above this fraction of Nyquist are ignored
-    double nearNyquistFraction{0.91};///< Walls above this need every evidence family
+    double nearNyquistFraction{0.895};///< Walls above this (≈19.7 kHz at 44.1k) also need a codec grid
     double maxAudioBandHz{24000.0};  ///< Wall search ceiling for hi-res material
 
     // ---- Segment consistency ----

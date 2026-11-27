@@ -129,19 +129,6 @@ TEST(Verdict, GentleSlopeIsBandLimitedUnlessSilentAbove)
     EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
 }
 
-TEST(Verdict, NearNyquistNeedsAllFamilies)
-{
-    auto in                  = transcodeInputs();
-    in.cutoff.wall->cutoffHz = 20100.0;  // MP3 320k
-    in.cutoff.wall->floorDb  = -60.0;    // not silent
-    auto result              = decide(in, DetectorParams{});
-    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
-    EXPECT_TRUE(result.hasReason(ReasonKind::NearNyquist));
-
-    in.cutoff.wall->floorDb = -135.0;
-    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
-}
-
 TEST(Verdict, SilenceThresholdFollowsContainerDepth)
 {
     // -125 dB is above 16-bit quantisation noise + margin? No: 16-bit floor is
@@ -425,6 +412,32 @@ TEST(Verdict, GridThresholdsFollowSensitivity)
     EXPECT_EQ(decide(withGrid(genuineInputs(), 1.9), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
               LosslessVerdict::Uncertain);
     EXPECT_EQ(decide(withGrid(genuineInputs(), 1.9), DetectorParams{}).verdict, LosslessVerdict::Genuine);
+}
+
+TEST(Verdict, NearNyquistNeedsACodecGrid)
+{
+    // A steep, silent, consistent wall at 20 kHz matching Opus / MP3 320k:
+    // also exactly what a mastering brick wall looks like.
+    auto in                  = transcodeInputs();
+    in.cutoff.wall->cutoffHz = 20060.0;
+    auto result              = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 65);
+    EXPECT_TRUE(result.hasReason(ReasonKind::NearNyquist));
+    in.cutoff.wall->cutoffHz = 19800.0;  // the zone starts at 0.895 × 22050
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    in.cutoff.wall->cutoffHz = 19450.0;  // LAME 256k: below it
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+
+    // With a review-level grid three families convict...
+    in.cutoff.wall->cutoffHz = 20100.0;
+    in.cutoff.wall->floorDb  = -60.0;  // not silent: consistency + signature + grid
+    EXPECT_EQ(decide(withGrid(in, 2.2), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    // ...but not two.
+    in.cutoff.segmentConsistency = 0.2;
+    EXPECT_EQ(decide(withGrid(in, 2.2), DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    // A strong grid always does.
+    EXPECT_EQ(decide(withGrid(in, 4.0), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
 } // namespace

@@ -43,7 +43,8 @@ struct VerdictInputs
  * are (1) digital silence above the wall, (2) the wall recurring in loud
  * segments, (3) a known encoder edge, (4) a codec frame grid at or above
  * the review ratio. LikelyTranscode needs DetectorParams::convictFamilies of
- * them (three near Nyquist, where genuine anti-alias filters live). A grid
+ * them. Near Nyquist, where mastering brick walls live too, it needs three
+ * and one of them must be a codec grid. A grid
  * at or above the strong ratio convicts on its own, with or without a wall:
  * it reads the encoder's arithmetic, not its lowpass. A gentle slope is a mastering roll-off
  * unless the region above is digitally silent.

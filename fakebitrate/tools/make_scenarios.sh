@@ -78,6 +78,8 @@ for source in "$@"; do
     run "${p}genuine_shibata_dither" ff -i "${src}" -af "volume=-3dB,aresample=osf=s16:dither_method=shibata" -c:a flac "${OUT}/${p}genuine_shibata_dither.flac"
     run "${p}genuine_limited" ff -i "${src}" -af "alimiter=limit=0.7:level=false" -c:a flac -sample_fmt s16 "${OUT}/${p}genuine_limited.flac"
     run "${p}genuine_lowpass19k" ff -i "${src}" -af "lowpass=f=19000:poles=2,lowpass=f=19000:poles=2" -c:a flac -sample_fmt s16 "${OUT}/${p}genuine_lowpass19k.flac"
+    # A mastering brick wall at 20 kHz (linear phase), right where Opus cuts off.
+    run "${p}genuine_brickwall20k" ff -i "${src}" -af "firequalizer=gain='if(lt(f,20000),0,-120)':delay=0.02:fft2=on" -c:a flac -sample_fmt s16 "${OUT}/${p}genuine_brickwall20k.flac"
 
     # ---- Baselines ----
     run "${p}fake_mp3_192" eval "encode '${src}' mp3 -c:a libmp3lame -b:a 192k && finish '' '${p}fake_mp3_192'"
@@ -104,6 +106,8 @@ for source in "$@"; do
 
     # ---- Codecs and paths not covered by the grid ----
     run "${p}fake_opus_128" eval "encode '${src}' opus -c:a libopus -b:a 128k && finish aresample=44100 '${p}fake_opus_128'"
+    # A YouTube-style rip kept at Opus's native 48 kHz.
+    run "${p}fake_opus_160_48k" eval "encode '${src}' opus -c:a libopus -b:a 160k && ff -i '${TMP}/enc.opus' -c:a flac -sample_fmt s16 '${OUT}/${p}fake_opus_160_48k.flac'"
     run "${p}fake_opus_192" eval "encode '${src}' opus -c:a libopus -b:a 192k && finish aresample=44100 '${p}fake_opus_192'"
     run "${p}fake_heaac_64" eval "encode '${src}' m4a -c:a libfdk_aac -profile:a aac_he -b:a 64k && finish aresample=44100 '${p}fake_heaac_64'"
     run "${p}fake_heaacv2_48" eval "encode '${src}' m4a -c:a libfdk_aac -profile:a aac_he_v2 -b:a 48k && finish aresample=44100 '${p}fake_heaacv2_48'"

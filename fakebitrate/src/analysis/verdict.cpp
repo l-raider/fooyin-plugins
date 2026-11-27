@@ -249,9 +249,12 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
     if(nearNyquist) {
         result.reasons.push_back({.kind = ReasonKind::NearNyquist, .a = wall.cutoffHz});
     }
-    const int required = nearNyquist ? 3 : params.convictFamilies;
+    // Near Nyquist a steep, silent, consistent wall is also what a mastering
+    // brick wall (e.g. 20 kHz) looks like; only the codec grid tells them apart.
+    const int required    = nearNyquist ? 3 : params.convictFamilies;
+    const bool convicting = grid.strong || (families >= required && (!nearNyquist || grid.review));
 
-    if(families >= required || grid.strong) {
+    if(convicting) {
         result.verdict    = LosslessVerdict::LikelyTranscode;
         result.confidence = std::min(99, 55 + 15 * families);
         if(grid.strong) {

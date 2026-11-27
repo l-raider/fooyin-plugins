@@ -211,8 +211,8 @@ QString reasonText(const Reason& reason)
         case ReasonKind::NoEncoderMatch:
             return tr("The cutoff does not match a known encoder lowpass.");
         case ReasonKind::NearNyquist:
-            return tr("The cutoff is close to Nyquist, where some genuine masters also cut off, so all evidence is "
-                      "required.");
+            return tr("The cutoff is close to Nyquist, where mastering filters also cut off, so a codec frame grid "
+                      "is required as well.");
         case ReasonKind::LossyCutoffExpected:
             return reason.a <= 0.0 ? tr("No lowpass; consistent with the declared bitrate.")
                                    : tr("The cutoff at %1 is consistent with the declared bitrate.").arg(formatFrequency(reason.a));
