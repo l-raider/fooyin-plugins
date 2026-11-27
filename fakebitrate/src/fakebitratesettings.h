@@ -69,6 +69,7 @@ struct FakeBitrateSettings
     Sensitivity sensitivity{Sensitivity::Balanced};
     bool checkLossy{true};
     bool checkHiRes{true};
+    bool checkCodecGrid{true};
     bool concurrencyAuto{true};
     int concurrencyCount{4};
     QString tagField;

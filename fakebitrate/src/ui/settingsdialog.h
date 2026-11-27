@@ -54,6 +54,7 @@ private:
     QComboBox* m_sensitivity;
     QCheckBox* m_checkLossy;
     QCheckBox* m_checkHiRes;
+    QCheckBox* m_checkCodecGrid;
     QCheckBox* m_autoThreads;
     QSlider* m_threads;
     QLabel* m_threadLabel;

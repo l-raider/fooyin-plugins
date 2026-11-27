@@ -85,7 +85,7 @@ TEST(VerdictText, CombinedText)
 
 TEST(VerdictText, EveryReasonHasText)
 {
-    for(int k{0}; k <= static_cast<int>(ReasonKind::PaddedBits); ++k) {
+    for(int k{0}; k <= static_cast<int>(ReasonKind::NoCodecGrid); ++k) {
         const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
         EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
     }
@@ -94,6 +94,13 @@ TEST(VerdictText, EveryReasonHasText)
     EXPECT_NE(reasonText({.kind = ReasonKind::LossyCutoffTooLow, .a = 1.0, .b = 2.0, .c = 0.0}),
               reasonText({.kind = ReasonKind::LossyCutoffTooLow, .a = 1.0, .b = 2.0, .c = 128.0}));
     EXPECT_TRUE(reasonText({.kind = ReasonKind::ConsistentSegments, .a = 0.95, .b = 20}).contains(u"95%"_s));
+
+    const QString strongGrid = reasonText({.kind = ReasonKind::CodecGrid, .a = 5.43, .b = 1.0, .text = "MP3"});
+    const QString reviewGrid = reasonText({.kind = ReasonKind::CodecGrid, .a = 2.4, .b = 0.0, .text = "AAC"});
+    EXPECT_TRUE(strongGrid.contains(u"MP3"_s));
+    EXPECT_TRUE(strongGrid.contains(u"5.4"_s));
+    EXPECT_TRUE(reviewGrid.startsWith(u"Possible AAC"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::NoCodecGrid, .a = 1.27}).contains(u"1.3×"_s));
 }
 
 TEST(VerdictText, Tooltip)

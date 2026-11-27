@@ -42,6 +42,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     , m_sensitivity{new QComboBox(this)}
     , m_checkLossy{new QCheckBox(tr("Check lossy files for inflated bitrates"), this)}
     , m_checkHiRes{new QCheckBox(tr("Detect upsampling and padded bit depth"), this)}
+    , m_checkCodecGrid{new QCheckBox(tr("Look for MP3/AAC/Vorbis frame grids (catches full-band transcodes)"), this)}
     , m_autoThreads{new QCheckBox(tr("Auto (one per CPU core)"), this)}
     , m_threads{new QSlider(Qt::Horizontal, this)}
     , m_threadLabel{new QLabel(this)}
@@ -76,6 +77,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     analysisForm->addRow(tr("Sensitivity:"), m_sensitivity);
     analysisForm->addRow(m_checkLossy);
     analysisForm->addRow(m_checkHiRes);
+    analysisForm->addRow(m_checkCodecGrid);
 
     auto* threadRow = new QHBoxLayout;
     threadRow->addWidget(m_threads, 1);
@@ -119,6 +121,7 @@ void SettingsDialog::setSettings(const FakeBitrateSettings& settings)
     m_sensitivity->setCurrentIndex(std::max(0, m_sensitivity->findData(static_cast<int>(settings.sensitivity))));
     m_checkLossy->setChecked(settings.checkLossy);
     m_checkHiRes->setChecked(settings.checkHiRes);
+    m_checkCodecGrid->setChecked(settings.checkCodecGrid);
     m_autoThreads->setChecked(settings.concurrencyAuto);
     m_threads->setValue(std::clamp(settings.concurrencyCount, m_threads->minimum(), m_threads->maximum()));
     m_tagField->setText(settings.tagField);
@@ -134,6 +137,7 @@ FakeBitrateSettings SettingsDialog::currentSettings() const
     settings.sensitivity      = static_cast<Sensitivity>(m_sensitivity->currentData().toInt());
     settings.checkLossy       = m_checkLossy->isChecked();
     settings.checkHiRes       = m_checkHiRes->isChecked();
+    settings.checkCodecGrid   = m_checkCodecGrid->isChecked();
     settings.concurrencyAuto  = m_autoThreads->isChecked();
     settings.concurrencyCount = m_threads->value();
     settings.tagField  = m_tagField->text().trimmed().isEmpty() ? FakeBitrateSettings{}.tagField : m_tagField->text().trimmed();

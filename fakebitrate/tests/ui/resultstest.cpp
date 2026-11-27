@@ -505,9 +505,24 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     EXPECT_EQ(dialog.currentSettings().tagField, u"LOSSLESS_CHECK"_s);
     EXPECT_EQ(dialog.currentSettings().tagFormat, u"%summary%"_s);
 
-    auto* autoThreads = dialog.findChildren<QCheckBox*>().at(2);
+    const auto checkBox = [&dialog](const QString& text) {
+        for(auto* box : dialog.findChildren<QCheckBox*>()) {
+            if(box->text().contains(text)) {
+                return box;
+            }
+        }
+        return static_cast<QCheckBox*>(nullptr);
+    };
+    auto* autoThreads = checkBox(u"Auto"_s);
+    ASSERT_NE(autoThreads, nullptr);
     autoThreads->setChecked(false);
     EXPECT_FALSE(dialog.currentSettings().concurrencyAuto);
+
+    auto* codecGrid = checkBox(u"frame grids"_s);
+    ASSERT_NE(codecGrid, nullptr);
+    EXPECT_TRUE(dialog.currentSettings().checkCodecGrid);
+    codecGrid->setChecked(false);
+    EXPECT_FALSE(dialog.currentSettings().checkCodecGrid);
 
     // Restore defaults keeps the spectrogram preferences.
     for(auto* button : dialog.findChildren<QPushButton*>()) {

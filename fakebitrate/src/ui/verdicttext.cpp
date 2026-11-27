@@ -50,6 +50,11 @@ QString decibels(double db)
     return QString::number(db, 'f', 1);
 }
 
+QString ratio(double value)
+{
+    return QString::number(value, 'f', 1);
+}
+
 QString khz(double hz)
 {
     return QString::number(hz / 1000.0, 'f', 1);
@@ -224,6 +229,15 @@ QString reasonText(const Reason& reason)
                 .arg(QString::number(reason.a / 1000.0, 'g', 4), formatFrequency(reason.b));
         case ReasonKind::PaddedBits:
             return tr("Only %1 of %2 bits are used (padded bit depth).").arg(reason.a).arg(reason.b);
+        case ReasonKind::CodecGrid:
+            return reason.b > 0.0
+                     ? tr("%1 frame grid found: the audio still carries the encoder's zeroed coefficients (%2× the "
+                          "normal level).")
+                           .arg(QString::fromStdString(reason.text), ratio(reason.a))
+                     : tr("Possible %1 frame grid (%2× the normal level of zeroed coefficients).")
+                           .arg(QString::fromStdString(reason.text), ratio(reason.a));
+        case ReasonKind::NoCodecGrid:
+            return tr("No MP3, AAC or Vorbis frame grid (%1×; genuine audio reads about 1.3×).").arg(ratio(reason.a));
     }
     std::unreachable();
 }
