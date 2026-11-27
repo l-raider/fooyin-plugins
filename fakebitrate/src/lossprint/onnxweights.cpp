@@ -21,7 +21,7 @@
 #include <bit>
 #include <cstring>
 #include <functional>
-#include <numeric>
+#include <limits>
 #include <optional>
 
 namespace Fooyin::FakeBitrate::Lossprint {
@@ -128,8 +128,12 @@ private:
     std::size_t m_pos{0};
 };
 
-void appendFloats(std::span<const std::byte> raw, std::vector<float>& out)
+//! Fails on a length that is not a whole number of floats.
+bool appendFloats(std::span<const std::byte> raw, std::vector<float>& out)
 {
+    if(raw.size() % sizeof(float) != 0) {
+        return false;
+    }
     const std::size_t count = raw.size() / sizeof(float);
     const std::size_t first = out.size();
     out.resize(first + count);
@@ -139,6 +143,7 @@ void appendFloats(std::span<const std::byte> raw, std::vector<float>& out)
             out[i] = std::bit_cast<float>(std::byteswap(std::bit_cast<uint32_t>(out[i])));
         }
     }
+    return true;
 }
 
 struct ParsedTensor
@@ -187,17 +192,11 @@ std::optional<ParsedTensor> parseTensor(std::span<const std::byte> message)
         }
         if((number == TensorRaw || number == TensorFloat) && wire == WireLength) {
             const auto raw = reader.lengthDelimited();
-            if(raw) {
-                appendFloats(*raw, parsed.tensor.values);
-            }
-            return raw.has_value();
+            return raw && appendFloats(*raw, parsed.tensor.values);
         }
         if(number == TensorFloat && wire == Wire32) {  // unpacked float_data
             const auto raw = reader.bytes(4);
-            if(raw) {
-                appendFloats(*raw, parsed.tensor.values);
-            }
-            return raw.has_value();
+            return raw && appendFloats(*raw, parsed.tensor.values);
         }
         return reader.skip(wire);
     });
@@ -211,8 +210,13 @@ std::optional<ParsedTensor> parseTensor(std::span<const std::byte> message)
 
 std::size_t Tensor::elementCount() const
 {
-    return std::accumulate(dims.begin(), dims.end(), std::size_t{1},
-                           [](std::size_t product, int64_t dim) { return product * static_cast<std::size_t>(dim); });
+    std::size_t product{1};
+    for(const int64_t dim : dims) {
+        if(dim < 0 || __builtin_mul_overflow(product, static_cast<std::size_t>(dim), &product)) {
+            return std::numeric_limits<std::size_t>::max();
+        }
+    }
+    return product;
 }
 
 std::expected<std::map<std::string, Tensor>, std::string> readOnnxInitializers(std::span<const std::byte> model)

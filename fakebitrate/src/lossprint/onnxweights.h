@@ -33,6 +33,7 @@ struct Tensor
     std::vector<int64_t> dims;
     std::vector<float> values;
 
+    //! Product of the dims; SIZE_MAX for a negative dim or on overflow (never a valid size).
     [[nodiscard]] std::size_t elementCount() const;
 };
 
