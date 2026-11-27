@@ -3,7 +3,7 @@
 ## Requirements
 
 - CMake 3.14+
-- C++23 compiler (GCC 13+, Clang 16+)
+- C++23 compiler (GCC 13+, Clang 16+; the Fake Bitrate Detector embeds its model with `#embed`, which needs GCC 15+ or Clang 19+)
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
