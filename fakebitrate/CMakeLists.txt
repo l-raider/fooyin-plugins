@@ -71,6 +71,24 @@ add_library(
     src/scan/trackpcmreader.cpp
     src/scan/trackpcmreader.h
     src/scan/trackresult.h
+    src/spectrogram/axes.cpp
+    src/spectrogram/axes.h
+    src/spectrogram/palette.cpp
+    src/spectrogram/palette.h
+    src/spectrogram/spectrogramcontroller.cpp
+    src/spectrogram/spectrogramcontroller.h
+    src/spectrogram/spectrogramdata.cpp
+    src/spectrogram/spectrogramdata.h
+    src/spectrogram/spectrogramgenerator.cpp
+    src/spectrogram/spectrogramgenerator.h
+    src/spectrogram/spectrogramrenderer.cpp
+    src/spectrogram/spectrogramrenderer.h
+    src/spectrogram/spectrogramviewer.cpp
+    src/spectrogram/spectrogramviewer.h
+    src/spectrogram/spectrogramwidget.cpp
+    src/spectrogram/spectrogramwidget.h
+    src/ui/verdicttext.cpp
+    src/ui/verdicttext.h
 )
 target_include_directories(fakebitrate_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(

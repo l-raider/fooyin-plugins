@@ -1,0 +1,145 @@
+/*
+ * Fooyin Fake Bitrate Detector Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "ui/verdicttext.h"
+
+#include <gtest/gtest.h>
+
+using namespace Qt::StringLiterals;
+
+namespace Fooyin::FakeBitrate {
+namespace {
+
+TrackResult transcode()
+{
+    TrackResult result;
+    result.status                    = TrackResult::Status::Analysed;
+    result.analysis.verdict          = LosslessVerdict::LikelyTranscode;
+    result.analysis.confidence       = 85;
+    result.analysis.cutoffHz         = 19640.0;
+    result.analysis.wall             = WallFeatures{.cutoffHz = 19640.0, .contrastDb = 33.4};
+    result.analysis.sourceEstimate   = "MP3 256k / AAC 256k";
+    result.analysis.reasons          = {{.kind = ReasonKind::WallFound, .a = 19640.0, .b = 33.4},
+                                        {.kind = ReasonKind::MatchesEncoder, .text = "MP3 256k"}};
+    return result;
+}
+
+TEST(VerdictText, EveryVerdictHasText)
+{
+    for(int v{0}; v <= static_cast<int>(LosslessVerdict::NotChecked); ++v) {
+        EXPECT_FALSE(verdictText(static_cast<LosslessVerdict>(v)).isEmpty()) << v;
+    }
+    EXPECT_TRUE(hiresText(HiResVerdict::NotApplicable).isEmpty());
+    for(int v{1}; v <= static_cast<int>(HiResVerdict::UpsampledAndPadded); ++v) {
+        EXPECT_FALSE(hiresText(static_cast<HiResVerdict>(v)).isEmpty()) << v;
+    }
+}
+
+TEST(VerdictText, SeverityMapping)
+{
+    using enum LosslessVerdict;
+    EXPECT_EQ(verdictSeverity(LikelyTranscode, HiResVerdict::NotApplicable), Severity::Critical);
+    EXPECT_EQ(verdictSeverity(FakeBitrate, HiResVerdict::NotApplicable), Severity::Critical);
+    EXPECT_EQ(verdictSeverity(Uncertain, HiResVerdict::NotApplicable), Severity::Warning);
+    EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Upsampled), Severity::Serious);
+    EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Genuine), Severity::Good);
+    EXPECT_EQ(verdictSeverity(ConsistentLossy, HiResVerdict::NotApplicable), Severity::Good);
+    EXPECT_EQ(verdictSeverity(Inconclusive, HiResVerdict::NotApplicable), Severity::Neutral);
+    for(int s{0}; s <= static_cast<int>(Severity::Neutral); ++s) {
+        EXPECT_TRUE(severityColour(static_cast<Severity>(s)).isValid());
+        EXPECT_FALSE(severityIcon(static_cast<Severity>(s)).isNull());
+    }
+    // Cached
+    EXPECT_EQ(severityIcon(Severity::Good).cacheKey(), severityIcon(Severity::Good).cacheKey());
+}
+
+TEST(VerdictText, CombinedText)
+{
+    TrackResult result = transcode();
+    EXPECT_EQ(combinedVerdictText(result), u"Likely transcode"_s);
+    result.analysis.verdict = LosslessVerdict::Genuine;
+    result.analysis.hires   = HiResVerdict::Upsampled;
+    EXPECT_EQ(combinedVerdictText(result), u"Genuine · Upsampled"_s);
+    result.status = TrackResult::Status::Skipped;
+    EXPECT_EQ(combinedVerdictText(result), u"Skipped"_s);
+    result.status = TrackResult::Status::Error;
+    EXPECT_EQ(combinedVerdictText(result), u"Error"_s);
+    result.status = TrackResult::Status::Cancelled;
+    EXPECT_EQ(combinedVerdictText(result), u"Cancelled"_s);
+}
+
+TEST(VerdictText, EveryReasonHasText)
+{
+    for(int k{0}; k <= static_cast<int>(ReasonKind::PaddedBits); ++k) {
+        const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
+        EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
+    }
+    EXPECT_NE(reasonText({.kind = ReasonKind::LossyCutoffExpected, .a = 0.0}),
+              reasonText({.kind = ReasonKind::LossyCutoffExpected, .a = 16000.0}));
+    EXPECT_NE(reasonText({.kind = ReasonKind::LossyCutoffTooLow, .a = 1.0, .b = 2.0, .c = 0.0}),
+              reasonText({.kind = ReasonKind::LossyCutoffTooLow, .a = 1.0, .b = 2.0, .c = 128.0}));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::ConsistentSegments, .a = 0.95, .b = 20}).contains(u"95%"_s));
+}
+
+TEST(VerdictText, Tooltip)
+{
+    TrackResult result = transcode();
+    const QString tip  = verdictTooltip(result);
+    EXPECT_TRUE(tip.contains(u"Likely transcode"_s));
+    EXPECT_TRUE(tip.contains(u"85%"_s));
+    EXPECT_TRUE(tip.contains(u"<li>"_s));
+
+    result.status = TrackResult::Status::Error;
+    result.error  = u"No decoder <available>"_s;
+    EXPECT_TRUE(verdictTooltip(result).contains(u"&lt;available&gt;"_s));
+
+    result.status    = TrackResult::Status::Skipped;
+    result.storedTag = u"Genuine"_s;
+    EXPECT_TRUE(verdictTooltip(result).contains(u"Genuine"_s));
+}
+
+TEST(VerdictText, CutoffLabel)
+{
+    EXPECT_EQ(cutoffLabel(transcode().analysis), u"cutoff 19.64 kHz · −33 dB wall · ≈MP3 256k / AAC 256k"_s);
+    EXPECT_TRUE(cutoffLabel(AnalysisResult{}).isEmpty());
+}
+
+TEST(VerdictText, TagValues)
+{
+    TrackResult result = transcode();
+    EXPECT_EQ(formatTagValue(u"%summary%"_s, result), u"Likely transcode (19.64 kHz, ≈MP3 256k / AAC 256k)"_s);
+    EXPECT_EQ(formatTagValue(u"%verdict%|%cutoff%|%confidence%"_s, result), u"Likely transcode|19.64 kHz|85"_s);
+
+    result.analysis.verdict       = LosslessVerdict::FakeBitrate;
+    result.analysis.estimatedKbps = 128;
+    EXPECT_EQ(formatTagValue(u"%summary%"_s, result), u"Fake bitrate (19.64 kHz, ≈128 kbps)"_s);
+
+    TrackResult genuine;
+    genuine.status           = TrackResult::Status::Analysed;
+    genuine.analysis.verdict = LosslessVerdict::Genuine;
+    EXPECT_EQ(formatTagValue(u"%summary%"_s, genuine), u"Genuine"_s);
+    EXPECT_EQ(formatTagValue(u"%cutoff%"_s, genuine), u"full band"_s);
+
+    genuine.analysis.hires         = HiResVerdict::Upsampled;
+    genuine.analysis.upsampledFrom = 44100;
+    EXPECT_EQ(formatTagValue(u"%summary%"_s, genuine), u"Genuine; Upsampled from 44.1 kHz"_s);
+    EXPECT_EQ(formatTagValue(u" %hires% "_s, genuine), u"Upsampled"_s);
+}
+
+} // namespace
+} // namespace Fooyin::FakeBitrate

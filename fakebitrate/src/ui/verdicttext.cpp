@@ -1,0 +1,313 @@
+/*
+ * Fooyin Fake Bitrate Detector Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "verdicttext.h"
+
+#include "spectrogram/axes.h"
+
+#include <QCoreApplication>
+#include <QPainter>
+#include <QPixmap>
+
+#include <array>
+#include <cmath>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace Fooyin::FakeBitrate {
+
+namespace {
+
+QString tr(const char* text)
+{
+    return QCoreApplication::translate("FakeBitrate", text);
+}
+
+QString percent(double fraction)
+{
+    return QString::number(static_cast<int>(std::lround(fraction * 100.0)));
+}
+
+QString decibels(double db)
+{
+    return QString::number(db, 'f', 1);
+}
+
+QString khz(double hz)
+{
+    return QString::number(hz / 1000.0, 'f', 1);
+}
+
+} // namespace
+
+QString verdictText(LosslessVerdict verdict)
+{
+    switch(verdict) {
+        case LosslessVerdict::Genuine:         return tr("Genuine");
+        case LosslessVerdict::BandLimited:     return tr("Band-limited");
+        case LosslessVerdict::Uncertain:       return tr("Uncertain");
+        case LosslessVerdict::LikelyTranscode: return tr("Likely transcode");
+        case LosslessVerdict::FakeBitrate:     return tr("Fake bitrate");
+        case LosslessVerdict::ConsistentLossy: return tr("Consistent");
+        case LosslessVerdict::Inconclusive:    return tr("Inconclusive");
+        case LosslessVerdict::NotChecked:      return tr("Not checked");
+    }
+    std::unreachable();
+}
+
+QString hiresText(HiResVerdict verdict)
+{
+    switch(verdict) {
+        case HiResVerdict::NotApplicable:      return {};
+        case HiResVerdict::Genuine:            return tr("Hi-res");
+        case HiResVerdict::Upsampled:          return tr("Upsampled");
+        case HiResVerdict::PaddedBitDepth:     return tr("Padded bit depth");
+        case HiResVerdict::UpsampledAndPadded: return tr("Upsampled + padded");
+    }
+    std::unreachable();
+}
+
+Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires)
+{
+    switch(verdict) {
+        case LosslessVerdict::LikelyTranscode:
+        case LosslessVerdict::FakeBitrate:
+            return Severity::Critical;
+        case LosslessVerdict::Uncertain:
+            return Severity::Warning;
+        case LosslessVerdict::Inconclusive:
+        case LosslessVerdict::NotChecked:
+            return Severity::Neutral;
+        case LosslessVerdict::Genuine:
+        case LosslessVerdict::BandLimited:
+        case LosslessVerdict::ConsistentLossy:
+            break;
+    }
+    const bool fakeHiRes = hires == HiResVerdict::Upsampled || hires == HiResVerdict::PaddedBitDepth
+                        || hires == HiResVerdict::UpsampledAndPadded;
+    return fakeHiRes ? Severity::Serious : Severity::Good;
+}
+
+QColor severityColour(Severity severity)
+{
+    switch(severity) {
+        case Severity::Good:     return QColor{0x3f, 0xae, 0x6a};
+        case Severity::Warning:  return QColor{0xd9, 0xa3, 0x3a};
+        case Severity::Serious:  return QColor{0xe0, 0x74, 0x2e};
+        case Severity::Critical: return QColor{0xe0, 0x52, 0x4d};
+        case Severity::Neutral:  return QColor{0x8a, 0x8d, 0x93};
+    }
+    std::unreachable();
+}
+
+QIcon severityIcon(Severity severity)
+{
+    static std::array<QIcon, 5> cache;
+    QIcon& icon = cache[std::to_underlying(severity)];
+    if(!icon.isNull()) {
+        return icon;
+    }
+
+    static constexpr std::array<const char*, 5> Glyphs{"✔", "?", "↑", "✖", "–"};
+    for(const int size : {16, 32}) {
+        QPixmap pixmap{size, size};
+        pixmap.fill(Qt::transparent);
+        QPainter painter{&pixmap};
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(severityColour(severity));
+        painter.drawEllipse(QRectF{1.0, 1.0, size - 2.0, size - 2.0});
+        QFont font = painter.font();
+        font.setPixelSize(size * 11 / 16);
+        font.setBold(true);
+        painter.setFont(font);
+        painter.setPen(QColor{0x11, 0x11, 0x11});
+        painter.drawText(QRectF{0.0, 0.0, static_cast<qreal>(size), static_cast<qreal>(size)}, Qt::AlignCenter,
+                         QString::fromUtf8(Glyphs[std::to_underlying(severity)]));
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
+
+QString combinedVerdictText(const TrackResult& result)
+{
+    switch(result.status) {
+        case TrackResult::Status::Skipped:
+            return tr("Skipped");
+        case TrackResult::Status::Error:
+            return tr("Error");
+        case TrackResult::Status::Cancelled:
+            return tr("Cancelled");
+        case TrackResult::Status::Analysed:
+            break;
+    }
+    QString text          = verdictText(result.analysis.verdict);
+    const auto hires      = result.analysis.hires;
+    if(hires != HiResVerdict::NotApplicable && hires != HiResVerdict::Genuine) {
+        text += u" · "_s + hiresText(hires);
+    }
+    return text;
+}
+
+QString reasonText(const Reason& reason)
+{
+    switch(reason.kind) {
+        case ReasonKind::TooShort:
+            return tr("Only %1 s of audio could be analysed (at least 10 s are needed).").arg(reason.a, 0, 'f', 1);
+        case ReasonKind::TooQuiet:
+            return tr("The track is too quiet to analyse.");
+        case ReasonKind::LittleHfContent:
+            return tr("There is little content above %1 kHz, so the source may simply be band-limited.").arg(khz(reason.a));
+        case ReasonKind::FullBand:
+            return tr("Content extends to %1 kHz (full band).").arg(khz(reason.a));
+        case ReasonKind::NoWall:
+            return tr("No lowpass wall: the steepest drop is %1 dB.").arg(decibels(reason.a));
+        case ReasonKind::WallFound:
+            return tr("The spectrum drops by %1 dB at %2.").arg(decibels(reason.b), formatFrequency(reason.a));
+        case ReasonKind::GentleSlope:
+            return tr("The drop is gradual (%1 dB per 500 Hz), which is typical of a mastering roll-off.")
+                .arg(decibels(reason.a));
+        case ReasonKind::DigitalSilenceAbove:
+            return tr("Near-digital silence above the cutoff (%1 dB).").arg(decibels(reason.a));
+        case ReasonKind::ContentAboveWall:
+            return tr("There is content above the cutoff (%1 dB), unlike most lossy encoders.").arg(decibels(reason.a));
+        case ReasonKind::ConsistentSegments:
+            return tr("The cutoff is present in %1% of %2 loud passages.").arg(percent(reason.a)).arg(reason.b);
+        case ReasonKind::InconsistentSegments:
+            return tr("The cutoff appears in only %1% of %2 loud passages.").arg(percent(reason.a)).arg(reason.b);
+        case ReasonKind::MatchesEncoder:
+            return tr("The cutoff matches the lowpass of %1.").arg(QString::fromStdString(reason.text));
+        case ReasonKind::NoEncoderMatch:
+            return tr("The cutoff does not match a known encoder lowpass.");
+        case ReasonKind::NearNyquist:
+            return tr("The cutoff is close to Nyquist, where some genuine masters also cut off, so all evidence is "
+                      "required.");
+        case ReasonKind::LossyCutoffExpected:
+            return reason.a <= 0.0 ? tr("No lowpass; consistent with the declared bitrate.")
+                                   : tr("The cutoff at %1 is consistent with the declared bitrate.").arg(formatFrequency(reason.a));
+        case ReasonKind::LossyCutoffTooLow:
+            return reason.c > 0.0
+                     ? tr("The cutoff at %1 is far below the %2 expected for this bitrate; probably re-encoded from about "
+                          "%3 kbps.")
+                           .arg(formatFrequency(reason.a), formatFrequency(reason.b))
+                           .arg(static_cast<int>(reason.c))
+                     : tr("The cutoff at %1 is far below the %2 expected for this bitrate.")
+                           .arg(formatFrequency(reason.a), formatFrequency(reason.b));
+        case ReasonKind::Upsampled:
+            return tr("Upsampled from %1 kHz: content ends at %2.")
+                .arg(QString::number(reason.a / 1000.0, 'g', 4), formatFrequency(reason.b));
+        case ReasonKind::PaddedBits:
+            return tr("Only %1 of %2 bits are used (padded bit depth).").arg(reason.a).arg(reason.b);
+    }
+    std::unreachable();
+}
+
+QStringList reasonTexts(const AnalysisResult& analysis)
+{
+    QStringList texts;
+    for(const auto& reason : analysis.reasons) {
+        texts.append(reasonText(reason));
+    }
+    return texts;
+}
+
+QString verdictTooltip(const TrackResult& result)
+{
+    if(result.status == TrackResult::Status::Error || result.status == TrackResult::Status::Cancelled) {
+        return u"<b>%1</b><br>%2"_s.arg(combinedVerdictText(result), result.error.toHtmlEscaped());
+    }
+    if(result.status == TrackResult::Status::Skipped) {
+        return u"<b>%1</b><br>%2"_s.arg(tr("Skipped"), tr("Already tagged: %1").arg(result.storedTag.toHtmlEscaped()));
+    }
+
+    const auto& analysis = result.analysis;
+    QString html         = u"<b>%1</b>"_s.arg(combinedVerdictText(result).toHtmlEscaped());
+    if(analysis.confidence > 0) {
+        html += u" &nbsp;<span style='color:gray'>%1</span>"_s.arg(tr("confidence %1%").arg(analysis.confidence));
+    }
+    const QStringList reasons = reasonTexts(analysis);
+    if(!reasons.isEmpty()) {
+        html += u"<ul style='margin-left:-20px'>"_s;
+        for(const auto& reason : reasons) {
+            html += u"<li>%1</li>"_s.arg(reason.toHtmlEscaped());
+        }
+        html += u"</ul>"_s;
+    }
+    return html;
+}
+
+QString cutoffLabel(const AnalysisResult& analysis)
+{
+    if(!analysis.cutoffHz) {
+        return {};
+    }
+    QString label = tr("cutoff %1").arg(formatFrequency(*analysis.cutoffHz));
+    if(analysis.wall) {
+        label += u" · "_s + tr("−%1 dB wall").arg(static_cast<int>(std::lround(analysis.wall->contrastDb)));
+    }
+    if(!analysis.sourceEstimate.empty()) {
+        label += u" · ≈"_s + QString::fromStdString(analysis.sourceEstimate);
+    }
+    return label;
+}
+
+QString formatTagValue(const QString& format, const TrackResult& result)
+{
+    const auto& analysis = result.analysis;
+    const QString verdict = verdictText(analysis.verdict);
+    const QString cutoff  = analysis.cutoffHz ? formatFrequency(*analysis.cutoffHz) : tr("full band");
+    QString source        = QString::fromStdString(analysis.sourceEstimate);
+    if(analysis.verdict == LosslessVerdict::FakeBitrate && analysis.estimatedKbps) {
+        source = tr("%1 kbps").arg(*analysis.estimatedKbps);
+    }
+    const QString hires = hiresText(analysis.hires);
+
+    QString summary = verdict;
+    QStringList details;
+    if(analysis.verdict == LosslessVerdict::LikelyTranscode || analysis.verdict == LosslessVerdict::FakeBitrate
+       || analysis.verdict == LosslessVerdict::Uncertain) {
+        if(analysis.cutoffHz) {
+            details.append(cutoff);
+        }
+        if(!source.isEmpty()) {
+            details.append(u"≈"_s + source);
+        }
+    }
+    if(!details.isEmpty()) {
+        summary += u" ("_s + details.join(u", "_s) + u')';
+    }
+    if(analysis.hires != HiResVerdict::NotApplicable && analysis.hires != HiResVerdict::Genuine) {
+        summary += u"; "_s + hires;
+        if(analysis.upsampledFrom) {
+            summary += u' ' + tr("from %1 kHz").arg(QString::number(*analysis.upsampledFrom / 1000.0, 'g', 4));
+        }
+    }
+
+    QString value = format;
+    value.replace(u"%summary%"_s, summary);
+    value.replace(u"%verdict%"_s, verdict);
+    value.replace(u"%cutoff%"_s, cutoff);
+    value.replace(u"%source%"_s, source);
+    value.replace(u"%confidence%"_s, QString::number(analysis.confidence));
+    value.replace(u"%hires%"_s, hires);
+    return value.trimmed();
+}
+
+} // namespace Fooyin::FakeBitrate
