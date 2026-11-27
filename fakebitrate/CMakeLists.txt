@@ -54,6 +54,16 @@ add_library(
     src/analysis/trackanalyzer.h
     src/analysis/verdict.cpp
     src/analysis/verdict.h
+    src/lossprint/lossprint.cpp
+    src/lossprint/lossprint.h
+    src/lossprint/lossprintfrontend.cpp
+    src/lossprint/lossprintfrontend.h
+    src/lossprint/lossprintmodel.cpp
+    src/lossprint/lossprintmodel.h
+    src/lossprint/onnxweights.cpp
+    src/lossprint/onnxweights.h
+    src/lossprint/rustfftport.cpp
+    src/lossprint/rustfftport.h
 )
 target_include_directories(fakebitrate_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(FAKEBITRATE_COVERAGE)
@@ -62,7 +72,28 @@ if(FAKEBITRATE_COVERAGE)
     # Plain counters: atomic ones in its inner loops serialise the scanner
     # threads. Hit counts may be racy there; line coverage is unaffected.
     set_source_files_properties(src/analysis/codecgrid.cpp PROPERTIES COMPILE_OPTIONS "-O2;-fprofile-update=single")
+    # The lossprint network is ~6 G multiply-adds per window.
+    set_source_files_properties(
+        src/lossprint/lossprintmodel.cpp PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=fast;-fprofile-update=single"
+    )
+    set_source_files_properties(
+        src/lossprint/lossprintfrontend.cpp src/lossprint/rustfftport.cpp
+        PROPERTIES COMPILE_OPTIONS "-O2;-fprofile-update=single"
+    )
+else()
+    # Let the matrix kernel's AVX2 clone use fused multiply-adds, as tract does.
+    set_source_files_properties(src/lossprint/lossprintmodel.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=fast")
 endif()
+# The frontend must round like lossprint's: no contraction into FMAs.
+set_property(
+    SOURCE src/lossprint/lossprintfrontend.cpp src/lossprint/rustfftport.cpp
+    APPEND PROPERTY COMPILE_OPTIONS "-ffp-contract=off"
+)
+# model.onnx is compiled in with #embed (GCC 15+, Clang 19+).
+set_property(
+    SOURCE src/lossprint/lossprintmodel.cpp
+    APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/models/lossprint/model.onnx
+)
 target_link_libraries(fakebitrate_analysis PUBLIC Fooyin::Core)
 
 # ---------------------------------------------------------------------------
@@ -134,6 +165,10 @@ create_fooyin_plugin(
 # Accuracy benchmark: runs the analysis core over files decoded by ffmpeg.
 add_executable(fakebitrate_bench EXCLUDE_FROM_ALL tools/fakebitrate_bench.cpp tools/benchprobe.h)
 target_link_libraries(fakebitrate_bench PRIVATE fakebitrate_analysis Qt6::Core)
+
+# lossprint port check: prints the same JSON as lossprint's reference example.
+add_executable(lossprint_score EXCLUDE_FROM_ALL tools/lossprint_score.cpp)
+target_link_libraries(lossprint_score PRIVATE fakebitrate_analysis Qt6::Core)
 
 if(FAKEBITRATE_BUILD_TESTS)
     enable_testing()
