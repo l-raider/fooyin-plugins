@@ -84,6 +84,10 @@ create_fooyin_plugin(
         src/fakebitrateplugin.h
 )
 
+# Accuracy benchmark: runs the analysis core over files decoded by ffmpeg.
+add_executable(fakebitrate_bench EXCLUDE_FROM_ALL tools/fakebitrate_bench.cpp tools/benchprobe.h)
+target_link_libraries(fakebitrate_bench PRIVATE fakebitrate_analysis Qt6::Core)
+
 if(FAKEBITRATE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
