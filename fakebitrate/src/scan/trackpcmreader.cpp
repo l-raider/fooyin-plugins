@@ -34,8 +34,8 @@ namespace Fooyin::FakeBitrate {
 
 namespace {
 
-//! CD audio sector size in frames (1/75 s at 44100 Hz), as used by CUE sheets.
-constexpr uint64_t FramesPerSector = 588;
+//! CUE sheet positions are CD sectors: 1/75 s at every sample rate.
+constexpr uint64_t SectorsPerSecond = 75;
 constexpr size_t ChunkBytes        = 65536;
 //! Sampled reading needs this much more audio than the windows cover.
 constexpr double SampledMinCoverage = 1.5;
@@ -52,16 +52,22 @@ std::optional<uint64_t> cueSectorProperty(const Track& track, const char* name)
     return ok ? std::optional<uint64_t>{sector} : std::nullopt;
 }
 
-uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+//! Frames in @p time units of 1/@p unitsPerSecond s, rounded down (as fooyin's AudioVerifier).
+uint64_t framesForTime(uint64_t time, int sampleRate, uint64_t unitsPerSecond)
 {
     if(sampleRate <= 0) {
         return 0;
     }
     const auto rate = static_cast<uint64_t>(sampleRate);
-    if(durationMs > std::numeric_limits<uint64_t>::max() / rate) {
+    if(time > std::numeric_limits<uint64_t>::max() / rate) {
         return std::numeric_limits<uint64_t>::max();
     }
-    return durationMs * rate / 1000;
+    return time * rate / unitsPerSecond;
+}
+
+uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+{
+    return framesForTime(durationMs, sampleRate, 1000);
 }
 
 AudioBuffer trimBuffer(const AudioBuffer& buffer, uint64_t frames)
@@ -265,14 +271,17 @@ std::expected<void, ReadFailure> TrackPcmReader::read(const BufferSink& onBuffer
         decoder->seek(baseMs);
     }
 
-    uint64_t framesToSkip = p->cueStart.value_or(0) * FramesPerSector;
+    const uint64_t cueStartFrame = framesForTime(p->cueStart.value_or(0), sampleRate, SectorsPerSecond);
+    uint64_t framesToSkip        = cueStartFrame;
     std::optional<uint64_t> framesRemaining;
 
     if(p->cueStart && p->cueEnd) {
-        framesRemaining = (*p->cueEnd - *p->cueStart) * FramesPerSector;
+        framesRemaining = framesForTime(*p->cueEnd, sampleRate, SectorsPerSecond) - cueStartFrame;
         if(decoder->isSeekable()) {
-            decoder->seek(*p->cueStart * FramesPerSector * 1000 / static_cast<uint64_t>(sampleRate));
-            framesToSkip = 0;
+            // Seek to the millisecond at or before the index, then skip the remainder.
+            const uint64_t seekMs = cueStartFrame * 1000 / static_cast<uint64_t>(sampleRate);
+            decoder->seek(seekMs);
+            framesToSkip = cueStartFrame - framesForDuration(seekMs, sampleRate);
         }
     }
     else if((track.isBoundedSegment() || baseMs > 0) && totalMs > 0 && !p->cueStart) {

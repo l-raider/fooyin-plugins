@@ -28,6 +28,8 @@
 #include <gtest/gtest.h>
 
 #include <QProcess>
+
+#include <tuple>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -224,6 +226,42 @@ TEST_F(WorkerTest, CueSectorBoundsAt48kWithoutSeeking)
     const auto result = analyse(track);
     ASSERT_EQ(result.status, TrackResult::Status::Analysed) << result.error.toStdString();
     EXPECT_NEAR(result.analysis.analysedSeconds, 10.0, 0.05);
+}
+
+// The span must also start at the index: frame i of the file holds the value i (mod 30000).
+TEST_F(WorkerTest, CueStartLandsOnTheIndexFrame)
+{
+    for(const auto& [rate, sector, seekable] : {std::tuple{48000, uint64_t{375}, true}, {48000, uint64_t{375}, false},
+                                                {32000, uint64_t{376}, true}, {44100, uint64_t{376}, true}}) {
+        const auto frames = static_cast<std::size_t>(rate) * 20;
+        std::vector<int16_t> pcm(frames);
+        for(std::size_t i{0}; i < frames; ++i) {
+            pcm[i] = static_cast<int16_t>(i % 30000);
+        }
+        const QString path
+            = m_dir.filePath(u"index%1.%2"_s.arg(rate).arg(seekable ? u"fbraw"_s : u"fbrawns"_s));
+        ASSERT_TRUE(writeRawFile<int16_t>(path, rate, 1, SampleFormat::S16, pcm));
+        Track track = makeTrack(path, 20000);
+        track.setExtraProperty(QString::fromLatin1(Constants::CueIndex01Sector), QString::number(sector));
+        track.setExtraProperty(QString::fromLatin1(Constants::CueEndSector), QString::number(sector + 75));
+
+        CancellationToken token;
+        TrackPcmReader reader{m_loader, token};
+        ASSERT_TRUE(reader.open(track).has_value());
+        std::vector<int16_t> read;
+        ASSERT_TRUE(reader
+                        .read([&read](const AudioBuffer& buffer) {
+                            const auto bytes = buffer.constData();
+                            const auto* s    = reinterpret_cast<const int16_t*>(bytes.data());
+                            read.insert(read.end(), s, s + bytes.size() / sizeof(int16_t));
+                        })
+                        .has_value());
+        const uint64_t first = sector * static_cast<uint64_t>(rate) / 75;  // floor, like fooyin
+        const uint64_t last  = (sector + 75) * static_cast<uint64_t>(rate) / 75;
+        ASSERT_EQ(read.size(), last - first) << rate;
+        EXPECT_EQ(read.front(), static_cast<int16_t>(first % 30000)) << rate << (seekable ? " seek" : " skip");
+        EXPECT_EQ(read.back(), static_cast<int16_t>((last - 1) % 30000)) << rate;
+    }
 }
 
 TEST_F(WorkerTest, CueEndBeyondFileIsAnError)
