@@ -650,16 +650,93 @@ TEST(Verdict, StrongClassifierOverridesAMasteringSlope)
     EXPECT_EQ(decide(withClassifier(in, 0.999), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
-TEST(Verdict, ClassifierIsIgnoredForLossyInput)
+//! A full-band 320 kbps MP3 with a lossprint reading of @p kbps.
+VerdictInputs lossyWithEstimate(double kbps, double probability = 0.9999)
 {
-    auto in                = withClassifier(genuineInputs(), 0.9999);
+    auto in                = withClassifier(genuineInputs(), probability, "MP3", kbps);
     in.stream.lossless     = false;
     in.stream.lossyFamily  = CodecFamily::Mp3;
     in.stream.declaredKbps = 320;
+    return in;
+}
+
+const Reason* bitrateReason(const AnalysisResult& result)
+{
+    const auto it = std::ranges::find(result.reasons, ReasonKind::ClassifierBitrate, &Reason::kind);
+    return it == result.reasons.end() ? nullptr : &*it;
+}
+
+TEST(Verdict, LossyInputIgnoresTheTranscodeProbability)
+{
+    // Every lossy file "is" a transcode to lossprint; only its bitrate head counts.
+    const auto result = decide(lossyWithEstimate(310.0), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::ConsistentLossy);
+    EXPECT_FALSE(result.hasReason(ReasonKind::Classifier));
+    ASSERT_TRUE(result.classifier.has_value());
+    const Reason* reason = bitrateReason(result);
+    ASSERT_NE(reason, nullptr);
+    EXPECT_DOUBLE_EQ(reason->a, 310.0);
+    EXPECT_DOUBLE_EQ(reason->b, 320.0);
+    EXPECT_DOUBLE_EQ(reason->c, 0.0);
+}
+
+TEST(Verdict, LossyEstimateFarBelowDeclaredIsFakeBitrate)
+{
+    const auto result = decide(lossyWithEstimate(150.0), DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_EQ(result.estimatedKbps, 150);
+    // ratio 0.47 against 0.60: 70 + 25 · 0.13 / 0.30
+    EXPECT_EQ(result.confidence, 81);
+    ASSERT_NE(bitrateReason(result), nullptr);
+    EXPECT_DOUBLE_EQ(bitrateReason(result)->c, 1.0);
+
+    EXPECT_EQ(decide(lossyWithEstimate(40.0), DetectorParams{}).confidence, 95);  // capped
+    EXPECT_EQ(decide(lossyWithEstimate(191.0), DetectorParams{}).confidence, 70); // just below
+    EXPECT_EQ(decide(lossyWithEstimate(193.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
+}
+
+TEST(Verdict, LossyEstimateNeverClearsACutoffConviction)
+{
+    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 320.0);
+    const auto ok = decide(in, DetectorParams{});
+    EXPECT_EQ(ok.verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_EQ(ok.estimatedKbps, 128);  // the cutoff's estimate stays
+    ASSERT_NE(bitrateReason(ok), nullptr);
+    EXPECT_DOUBLE_EQ(bitrateReason(ok)->c, 0.0);
+
+    in.classifier->bitrateKbps = 40.0;
+    const auto both            = decide(in, DetectorParams{});
+    EXPECT_EQ(both.verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_EQ(both.estimatedKbps, 128);
+    EXPECT_GE(both.confidence, 95);
+}
+
+TEST(Verdict, LossyEstimateNeedsADeclaredBitrate)
+{
+    auto in                = lossyWithEstimate(100.0);
+    in.stream.declaredKbps = 0;
     const auto result      = decide(in, DetectorParams{});
     EXPECT_EQ(result.verdict, LosslessVerdict::ConsistentLossy);
-    EXPECT_FALSE(result.classifier.has_value());
-    EXPECT_FALSE(result.hasReason(ReasonKind::Classifier));
+    EXPECT_EQ(bitrateReason(result), nullptr);
+}
+
+TEST(Verdict, LossyEstimateIsNotUsedWhenInconclusive)
+{
+    auto in            = lossyWithEstimate(100.0);
+    in.cutoff.extentHz = 3000.0;  // too little high-frequency content to judge
+    const auto result  = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Inconclusive);
+    EXPECT_EQ(bitrateReason(result), nullptr);
+}
+
+TEST(Verdict, LossyBitrateRatioFollowsSensitivity)
+{
+    const auto in = lossyWithEstimate(176.0);  // ratio 0.55
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
+              LosslessVerdict::ConsistentLossy);
+    EXPECT_EQ(decide(lossyWithEstimate(208.0), DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::FakeBitrate);  // ratio 0.65
 }
 
 TEST(Verdict, ClassifierThresholdsFollowSensitivity)

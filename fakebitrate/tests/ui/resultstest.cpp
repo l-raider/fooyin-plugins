@@ -524,11 +524,25 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     codecGrid->setChecked(false);
     EXPECT_FALSE(dialog.currentSettings().checkCodecGrid);
 
-    auto* lossprint = checkBox(u"lossprint"_s);
+    auto* lossprint = checkBox(u"lossprint neural"_s);
     ASSERT_NE(lossprint, nullptr);
     EXPECT_TRUE(dialog.currentSettings().useLossprint);
     lossprint->setChecked(false);
     EXPECT_FALSE(dialog.currentSettings().useLossprint);
+
+    // The lossy-file option follows "Check lossy files".
+    auto* lossprintLossy = checkBox(u"MP3 and AAC files with lossprint"_s);
+    auto* checkLossy     = checkBox(u"inflated bitrates"_s);
+    ASSERT_NE(lossprintLossy, nullptr);
+    ASSERT_NE(checkLossy, nullptr);
+    EXPECT_TRUE(dialog.currentSettings().useLossprintLossy);
+    EXPECT_TRUE(lossprintLossy->isEnabled());
+    lossprintLossy->setChecked(false);
+    EXPECT_FALSE(dialog.currentSettings().useLossprintLossy);
+    checkLossy->setChecked(false);
+    EXPECT_FALSE(lossprintLossy->isEnabled());
+    checkLossy->setChecked(true);
+    EXPECT_TRUE(lossprintLossy->isEnabled());
 
     // Restore defaults keeps the spectrogram preferences.
     for(auto* button : dialog.findChildren<QPushButton*>()) {

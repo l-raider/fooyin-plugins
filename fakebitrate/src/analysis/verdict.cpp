@@ -157,6 +157,40 @@ std::string classifierSource(const ClassifierReading& reading)
     return reading.encoder + " ~" + std::to_string(std::lround(reading.bitrateKbps)) + " kbps";
 }
 
+/*!
+ * Lossy input: lossprint's bitrate head estimates the bitrate the audio was
+ * last encoded at with all its information intact. A file re-encoded from a
+ * lower bitrate reads near the source bitrate, not the declared one. The
+ * reading only ever adds evidence: a cutoff conviction stays.
+ */
+void applyLossyBitrate(const VerdictInputs& in, const DetectorParams& params, AnalysisResult& result)
+{
+    if(in.stream.lossless || !in.classifier || in.stream.declaredKbps <= 0) {
+        return;
+    }
+    if(result.verdict != LosslessVerdict::ConsistentLossy && result.verdict != LosslessVerdict::FakeBitrate) {
+        return;
+    }
+    const double declared = in.stream.declaredKbps;
+    const double kbps     = in.classifier->bitrateKbps;
+    const double ratio    = kbps / declared;
+    const bool low        = ratio < params.lossyBitrateRatio;
+    result.reasons.push_back({.kind = ReasonKind::ClassifierBitrate, .a = kbps, .b = declared, .c = low ? 1.0 : 0.0});
+    if(!low) {
+        return;
+    }
+    // 70 at the threshold, 95 at half of it.
+    const double depth   = (params.lossyBitrateRatio - ratio) / (params.lossyBitrateRatio / 2.0);
+    const int confidence = std::clamp(static_cast<int>(std::lround(70.0 + 25.0 * depth)), 70, 95);
+    if(result.verdict == LosslessVerdict::FakeBitrate) {
+        result.confidence = std::max(result.confidence, confidence);
+        return;
+    }
+    result.verdict       = LosslessVerdict::FakeBitrate;
+    result.confidence    = confidence;
+    result.estimatedKbps = static_cast<int>(std::lround(kbps));
+}
+
 void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
 {
     if(!in.checkHiRes) {
@@ -377,7 +411,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     result.contentEdgeContrastDb = in.hires.edgeContrastDb;
 
     decideHiRes(in, result);
-    if(in.stream.lossless && in.classifier) {
+    if(in.classifier) {
         result.classifier = in.classifier;  // reported even when the verdict is inconclusive
     }
 
@@ -411,6 +445,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
 
     if(!isWall) {
         decideNoWall(in, params, grid, classifier, result);
+        applyLossyBitrate(in, params, result);
         return result;
     }
 
@@ -426,6 +461,7 @@ AnalysisResult decide(const VerdictInputs& in, const DetectorParams& params)
     }
     else {
         decideLossyWall(in, params, *wall, result);
+        applyLossyBitrate(in, params, result);
     }
     return result;
 }

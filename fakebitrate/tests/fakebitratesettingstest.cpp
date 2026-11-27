@@ -45,6 +45,7 @@ TEST_F(SettingsTest, DefaultsWhenEmpty)
     EXPECT_TRUE(settings.concurrencyAuto);
     EXPECT_TRUE(settings.checkCodecGrid);
     EXPECT_TRUE(settings.useLossprint);
+    EXPECT_TRUE(settings.useLossprintLossy);
     EXPECT_EQ(settings.tagField, u"LOSSLESS_CHECK"_s);
     EXPECT_EQ(settings.tagFormat, u"%summary%"_s);
 }
@@ -58,6 +59,7 @@ TEST_F(SettingsTest, RoundTrip)
     settings.checkHiRes       = false;
     settings.checkCodecGrid   = false;
     settings.useLossprint     = false;
+    settings.useLossprintLossy = false;
     settings.concurrencyAuto  = false;
     settings.concurrencyCount = 3;
     settings.tagField         = u"FAKE_CHECK"_s;

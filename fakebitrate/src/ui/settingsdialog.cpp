@@ -46,6 +46,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     , m_useLossprint{new QCheckBox(tr("Use the lossprint neural classifier (catches Opus, MP2 and time-stretched "
                                       "transcodes)"),
                                    this)}
+    , m_useLossprintLossy{new QCheckBox(tr("Also check MP3 and AAC files with lossprint (catches re-encodes from a "
+                                           "lower bitrate)"),
+                                        this)}
     , m_autoThreads{new QCheckBox(tr("Auto (one per CPU core)"), this)}
     , m_threads{new QSlider(Qt::Horizontal, this)}
     , m_threadLabel{new QLabel(this)}
@@ -84,6 +87,11 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     m_useLossprint->setToolTip(tr("lossprint 1.0 by Max Johnson (MIT): a small neural network that reads six 14.5 s "
                                   "windows of each lossless track. Adds about two seconds of CPU time per track."));
     analysisForm->addRow(m_useLossprint);
+    m_useLossprintLossy->setToolTip(tr("Compares lossprint's estimate of the bitrate the audio really carries with "
+                                       "the bitrate the file declares, catching e.g. a 128 kbps MP3 re-encoded at "
+                                       "320 kbps that shows no low cutoff. Adds about two seconds per MP3/AAC "
+                                       "track."));
+    analysisForm->addRow(m_useLossprintLossy);
 
     auto* threadRow = new QHBoxLayout;
     threadRow->addWidget(m_threads, 1);
@@ -109,6 +117,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, this,
                      &SettingsDialog::restoreDefaults);
     QObject::connect(m_autoThreads, &QCheckBox::toggled, this, &SettingsDialog::updateThreadLabel);
+    QObject::connect(m_checkLossy, &QCheckBox::toggled, m_useLossprintLossy, &QWidget::setEnabled);
     QObject::connect(m_threads, &QSlider::valueChanged, this, &SettingsDialog::updateThreadLabel);
 
     auto* layout = new QVBoxLayout(this);
@@ -129,6 +138,8 @@ void SettingsDialog::setSettings(const FakeBitrateSettings& settings)
     m_checkHiRes->setChecked(settings.checkHiRes);
     m_checkCodecGrid->setChecked(settings.checkCodecGrid);
     m_useLossprint->setChecked(settings.useLossprint);
+    m_useLossprintLossy->setChecked(settings.useLossprintLossy);
+    m_useLossprintLossy->setEnabled(settings.checkLossy);
     m_autoThreads->setChecked(settings.concurrencyAuto);
     m_threads->setValue(std::clamp(settings.concurrencyCount, m_threads->minimum(), m_threads->maximum()));
     m_tagField->setText(settings.tagField);
@@ -146,6 +157,7 @@ FakeBitrateSettings SettingsDialog::currentSettings() const
     settings.checkHiRes       = m_checkHiRes->isChecked();
     settings.checkCodecGrid   = m_checkCodecGrid->isChecked();
     settings.useLossprint     = m_useLossprint->isChecked();
+    settings.useLossprintLossy = m_useLossprintLossy->isChecked();
     settings.concurrencyAuto  = m_autoThreads->isChecked();
     settings.concurrencyCount = m_threads->value();
     settings.tagField  = m_tagField->text().trimmed().isEmpty() ? FakeBitrateSettings{}.tagField : m_tagField->text().trimmed();

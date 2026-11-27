@@ -121,7 +121,11 @@ int main(int argc, char** argv)
             options.checkCodecGrid = false;
         }
         else if(flag == u"--no-lossprint"_s) {
-            options.useLossprint = false;
+            options.useLossprint      = false;
+            options.useLossprintLossy = false;
+        }
+        else if(flag == u"--no-lossprint-lossy"_s) {
+            options.useLossprintLossy = false;
         }
         else if(flag == u"--sensitivity"_s && !args.isEmpty()) {
             const QString value = args.takeFirst();

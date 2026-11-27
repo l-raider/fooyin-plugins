@@ -235,6 +235,7 @@ enum class ReasonKind : uint8_t
     NoCodecGrid,          ///< a = strongest ratio
     QuantizerSteps,       ///< a = fraction, b = baseline, c = 1 when strong (0 = review), text = codec family
     Classifier,           ///< a = probability, b = kbps, c = 2 strong / 1 support / 0 clean, text = encoder
+    ClassifierBitrate,    ///< lossy input: a = lossprint kbps, b = declared kbps, c = 1 when far below
 };
 
 struct Reason

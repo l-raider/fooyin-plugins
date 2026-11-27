@@ -38,7 +38,13 @@ TrackAnalyzer::TrackAnalyzer(const StreamInfo& stream, const AnalysisOptions& op
         m_excerpt.emplace(stream.channels, framesFor(options.params.gridExcerptSeconds),
                           framesFor(options.params.gridMinSeconds));
     }
-    if(stream.lossless && options.useLossprint && stream.sampleRate > 0 && Lossprint::Model::embedded()) {
+    // On lossy input only the bitrate estimate is used, and only for the
+    // families it was validated on.
+    const bool lossyCandidate = !stream.lossless && options.checkLossy && options.useLossprintLossy
+                             && stream.declaredKbps > 0
+                             && (stream.lossyFamily == CodecFamily::Mp3 || stream.lossyFamily == CodecFamily::Aac);
+    const bool wanted = stream.lossless ? options.useLossprint : lossyCandidate;
+    if(wanted && stream.sampleRate > 0 && Lossprint::Model::embedded()) {
         Lossprint::ClipCollector collector{stream.channels, static_cast<uint32_t>(stream.sampleRate),
                                            stream.estimatedFrames};
         if(collector.isActive()) {

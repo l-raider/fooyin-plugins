@@ -71,6 +71,7 @@ struct FakeBitrateSettings
     bool checkHiRes{true};
     bool checkCodecGrid{true};
     bool useLossprint{true};
+    bool useLossprintLossy{true};
     bool concurrencyAuto{true};
     int concurrencyCount{4};
     QString tagField;

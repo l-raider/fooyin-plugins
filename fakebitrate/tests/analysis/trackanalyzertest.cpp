@@ -105,15 +105,32 @@ TEST(TrackAnalyzer, LossprintRunsOnLosslessInputOfKnownLength)
     EXPECT_LE(result.classifier->probability, 1.0);
     EXPECT_FALSE(result.classifier->encoder.empty());
 
-    // Disabled, lossy input, or an unknown length: not run.
+    // Disabled or an unknown length: not run.
     AnalysisOptions off;
     off.useLossprint = false;
     EXPECT_FALSE(run(stream, off).classifier.has_value());
-    StreamInfo lossy  = stream;
-    lossy.lossless    = false;
-    lossy.lossyFamily = CodecFamily::Mp3;
-    EXPECT_FALSE(run(lossy, AnalysisOptions{}).classifier.has_value());
     EXPECT_FALSE(run(cdStream(), AnalysisOptions{}).classifier.has_value());
+
+    // Lossy input: MP3 and AAC with a declared bitrate, under their own option.
+    StreamInfo lossy   = stream;
+    lossy.lossless     = false;
+    lossy.lossyFamily  = CodecFamily::Mp3;
+    lossy.declaredKbps = 320;
+    EXPECT_TRUE(run(lossy, AnalysisOptions{}).classifier.has_value());
+    EXPECT_TRUE(run(lossy, off).classifier.has_value());  // independent of the lossless toggle
+    lossy.lossyFamily = CodecFamily::Aac;
+    EXPECT_TRUE(run(lossy, AnalysisOptions{}).classifier.has_value());
+    AnalysisOptions lossyOff;
+    lossyOff.useLossprintLossy = false;
+    EXPECT_FALSE(run(lossy, lossyOff).classifier.has_value());
+    AnalysisOptions noLossyCheck;
+    noLossyCheck.checkLossy = false;
+    EXPECT_FALSE(run(lossy, noLossyCheck).classifier.has_value());
+    lossy.lossyFamily = CodecFamily::Vorbis;
+    EXPECT_FALSE(run(lossy, AnalysisOptions{}).classifier.has_value());
+    lossy.lossyFamily  = CodecFamily::Mp3;
+    lossy.declaredKbps = 0;
+    EXPECT_FALSE(run(lossy, AnalysisOptions{}).classifier.has_value());
 
     // Sampled reading: each run is a window.
     TrackAnalyzer sampled{stream, AnalysisOptions{}};

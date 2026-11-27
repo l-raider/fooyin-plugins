@@ -64,6 +64,7 @@ ScanOptions ScanOptions::fromSettings(const FakeBitrateSettings& settings)
     options.analysis.checkHiRes = settings.checkHiRes;
     options.analysis.checkCodecGrid = settings.checkCodecGrid;
     options.analysis.useLossprint   = settings.useLossprint;
+    options.analysis.useLossprintLossy = settings.useLossprintLossy;
     if(settings.mode == AnalysisMode::Sampled) {
         options.sampled = SampledReading{.windows       = FakeBitrateSettings::SampledWindows,
                                          .windowSeconds = FakeBitrateSettings::SampledWindowSecond};

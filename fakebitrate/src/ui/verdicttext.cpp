@@ -238,6 +238,15 @@ QString reasonText(const Reason& reason)
                            .arg(QString::fromStdString(reason.text), ratio(reason.a));
         case ReasonKind::NoCodecGrid:
             return tr("No MP3, AAC or Vorbis frame grid (%1×; genuine audio reads about 1.3×).").arg(ratio(reason.a));
+        case ReasonKind::ClassifierBitrate:
+            return reason.c > 0.0
+                     ? tr("lossprint estimates the audio at about %1 kbps, far below the declared %2 kbps; probably "
+                          "re-encoded from a lower bitrate.")
+                           .arg(std::lround(reason.a))
+                           .arg(std::lround(reason.b))
+                     : tr("lossprint estimates the audio at about %1 kbps, consistent with the declared %2 kbps.")
+                           .arg(std::lround(reason.a))
+                           .arg(std::lround(reason.b));
         case ReasonKind::Classifier: {
             const QString probability = reason.a >= 0.9995 ? u">99.9%"_s
                                       : reason.a < 0.0005  ? u"<0.1%"_s
