@@ -307,6 +307,81 @@ TEST_F(GeneratorTest, ControllerStreamsIntoWidgetAndCaches)
     EXPECT_FALSE(controller.currentAnalysis().has_value());
 }
 
+// A cache hit cancels the running request, but its already-queued signals
+// still carry the controller's current request id and are applied.
+TEST_F(GeneratorTest, CacheHitIgnoresSignalsOfTheCancelledRequest)
+{
+    SpectrogramWidget widget;
+    widget.resize(600, 300);
+    SpectrogramController controller{makeTestLoader(), &widget};
+    QSignalSpy done{&controller, &SpectrogramController::generationFinished};
+
+    const SpectrogramParams cached{.fftSize = 1024, .columns = 200};
+    const SpectrogramParams other{.fftSize = 2048, .columns = 100};
+    controller.show(makeTrack(s_path, 12000), cached, {});
+    ASSERT_TRUE(done.wait(30000));
+    ASSERT_EQ(widget.data()->fftSize(), 1024);
+
+    // Start a second spectrogram and let the worker finish without
+    // delivering its queued signals, then go back to the cached one.
+    controller.show(makeTrack(s_path, 12000), other, {});
+    controller.generator()->waitForDone();
+    controller.show(makeTrack(s_path, 12000), cached, {});
+    ASSERT_NE(widget.data(), nullptr);
+    EXPECT_EQ(widget.data()->fftSize(), 1024);
+    EXPECT_FALSE(controller.isGenerating());
+
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    ASSERT_NE(widget.data(), nullptr);
+    EXPECT_EQ(widget.data()->fftSize(), 1024) << "the cancelled 2048-point request replaced the cached spectrogram";
+    EXPECT_FALSE(controller.isGenerating());
+
+    // The stale finished() also cached the wrong data under the cached key.
+    controller.show(makeTrack(s_path, 12000), other, {});
+    ASSERT_TRUE(done.wait(30000));
+    controller.show(makeTrack(s_path, 12000), cached, {});
+    ASSERT_NE(widget.data(), nullptr);
+    EXPECT_EQ(widget.data()->fftSize(), 1024) << "the cache maps the 1024-point key to 2048-point data";
+}
+
+TEST_F(GeneratorTest, ClearIgnoresSignalsOfTheCancelledRequest)
+{
+    SpectrogramWidget widget;
+    widget.resize(600, 300);
+    SpectrogramController controller{makeTestLoader(), &widget};
+
+    controller.show(makeTrack(s_path, 12000), SpectrogramParams{.fftSize = 1024, .columns = 200}, {});
+    controller.generator()->waitForDone();
+    controller.clear(u"Select a track"_s);
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(widget.data(), nullptr) << "a cleared controller showed the cancelled request's spectrogram";
+    EXPECT_FALSE(controller.currentAnalysis().has_value());
+}
+
+// The cache stores the analysis and overlays its cutoff, but
+// currentAnalysis() (the viewer's header verdict) forgets it.
+TEST_F(GeneratorTest, CacheHitKeepsTheCachedAnalysis)
+{
+    SpectrogramWidget widget;
+    widget.resize(600, 300);
+    SpectrogramController controller{makeTestLoader(), &widget};
+    QSignalSpy done{&controller, &SpectrogramController::generationFinished};
+
+    const SpectrogramParams first{.fftSize = 1024, .columns = 200};
+    controller.show(makeTrack(s_path, 12000), first, {});
+    ASSERT_TRUE(done.wait(30000));
+    ASSERT_TRUE(controller.currentAnalysis().has_value());
+    const auto verdict = controller.currentAnalysis()->verdict;
+
+    controller.show(makeTrack(s_path, 12000), SpectrogramParams{.fftSize = 2048, .columns = 100}, {});
+    ASSERT_TRUE(done.wait(30000));
+    controller.show(makeTrack(s_path, 12000), first, {});  // served from the cache
+    ASSERT_TRUE(controller.currentAnalysis().has_value());
+    EXPECT_EQ(controller.currentAnalysis()->verdict, verdict);
+}
+
 TEST_F(GeneratorTest, ControllerReportsErrors)
 {
     SpectrogramWidget widget;

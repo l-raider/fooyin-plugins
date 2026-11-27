@@ -200,6 +200,32 @@ TEST_F(WorkerTest, CueSectorBoundsWithoutSeeking)
     EXPECT_NEAR(result.analysis.analysedSeconds, 10.0, 0.05);
 }
 
+// CUE sectors are 1/75 s at every sample rate (fooyin's AudioVerifier uses
+// sampleRate / 75 frames per sector); 588 frames is only right at 44.1 kHz.
+TEST_F(WorkerTest, CueSectorBoundsAt48k)
+{
+    constexpr int Rate48 = 48000;
+    const auto path = writeS16(u"cue48.fbraw"_s, Gen::shapedNoise(Rate48, 20.0, Gen::fullBand(), 54), 2, Rate48);
+    Track track     = makeTrack(path, 0);
+    track.setExtraProperty(QString::fromLatin1(Constants::CueIndex01Sector), u"375"_s);  // 5 s
+    track.setExtraProperty(QString::fromLatin1(Constants::CueEndSector), u"1125"_s);     // 15 s
+    const auto result = analyse(track);
+    ASSERT_EQ(result.status, TrackResult::Status::Analysed) << result.error.toStdString();
+    EXPECT_NEAR(result.analysis.analysedSeconds, 10.0, 0.05);
+}
+
+TEST_F(WorkerTest, CueSectorBoundsAt48kWithoutSeeking)
+{
+    constexpr int Rate48 = 48000;
+    const auto path = writeS16(u"cue48.fbrawns"_s, Gen::shapedNoise(Rate48, 20.0, Gen::fullBand(), 55), 2, Rate48);
+    Track track     = makeTrack(path, 0);
+    track.setExtraProperty(QString::fromLatin1(Constants::CueIndex01Sector), u"375"_s);
+    track.setExtraProperty(QString::fromLatin1(Constants::CueEndSector), u"1125"_s);
+    const auto result = analyse(track);
+    ASSERT_EQ(result.status, TrackResult::Status::Analysed) << result.error.toStdString();
+    EXPECT_NEAR(result.analysis.analysedSeconds, 10.0, 0.05);
+}
+
 TEST_F(WorkerTest, CueEndBeyondFileIsAnError)
 {
     const auto path = writeS16(u"cue.fbraw"_s, Gen::shapedNoise(Rate, 5.0, Gen::fullBand(), 52));
