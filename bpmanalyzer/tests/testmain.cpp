@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 // Every test binary gets a QApplication (offscreen platform, set by CTest)
@@ -31,7 +32,9 @@ int main(int argc, char** argv)
 
     const QApplication app{argc, argv};
     QApplication::setOrganizationName(QStringLiteral("fooyin-plugins-tests"));
-    QApplication::setApplicationName(QStringLiteral("bpmanalyzer-tests"));
+    // One settings file per test binary: CTest runs them in parallel, and a
+    // binary that changes the algorithm must not race another's worker tests.
+    QApplication::setApplicationName(QStringLiteral("bpmanalyzer-tests-") + QFileInfo{QString::fromLocal8Bit(argv[0])}.fileName());
 
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
