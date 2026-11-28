@@ -99,6 +99,21 @@ TEST(QueenMary, BeatsFollowTheClicks)
     }
 }
 
+TEST(QueenMary, BeatsAreNotOffsetFromTheOnsets)
+{
+    // The detection function reacts about one step before an onset reaches
+    // the centre of its window, so beat times need the right offset: off by
+    // a step they read ±11.6 ms on average.
+    constexpr double Bpm = 120.0;
+    const auto result    = detect(clicks(44100, 30.0, Bpm), 44100);
+    ASSERT_FALSE(result.beats.empty());
+    double sum{0.0};
+    for(const double beat : result.beats) {
+        sum += std::remainder(beat, 60.0 / Bpm);
+    }
+    EXPECT_LT(std::abs(sum / static_cast<double>(result.beats.size())), 0.005);
+}
+
 TEST(QueenMary, TooShortForTheTempoTrackerHasNoTempo)
 {
     // Under two 6 s comb-filter frames the Viterbi decoder has nothing to work with.
