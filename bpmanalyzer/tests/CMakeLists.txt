@@ -23,3 +23,6 @@ bpmanalyzer_add_test(test_dialog dialogtest.cpp)
 bpmanalyzer_add_test(test_worker workertest.cpp testdecoder.h signalgen.h)
 bpmanalyzer_add_test(test_detectors detectortest.cpp signalgen.h)
 bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h)
+
+bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h)
+target_include_directories(test_benchdecode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools)
