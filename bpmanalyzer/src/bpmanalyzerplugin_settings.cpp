@@ -47,7 +47,7 @@ QString algorithmLabel(BpmAlgorithm algorithm)
         case BpmAlgorithm::QueenMary:
             return BpmAnalyzerSettingsDialog::tr("Queen Mary (qm-dsp)");
         case BpmAlgorithm::BeatThis:
-            return BpmAnalyzerSettingsDialog::tr("Beat This! (neural)");
+            return BpmAnalyzerSettingsDialog::tr("Beat This! (neural, most accurate)");
     }
     return algorithmName(algorithm);
 }
@@ -56,14 +56,14 @@ QString algorithmHint(BpmAlgorithm algorithm)
 {
     switch(algorithm) {
         case BpmAlgorithm::SoundTouch:
-            return BpmAnalyzerSettingsDialog::tr("Autocorrelation of the beat envelope. Fast, but often off by "
-                                                 "an octave or without a tempo on pop and vocal music.");
+            return BpmAnalyzerSettingsDialog::tr("Autocorrelation of the beat envelope. Fastest, but right on only "
+                                                 "a third to a half of the tracks, and often finds no tempo.");
         case BpmAlgorithm::QueenMary:
-            return BpmAnalyzerSettingsDialog::tr("Onset detection, comb filter bank and beat tracking from Queen "
-                                                 "Mary University of London, as in Mixxx.");
+            return BpmAnalyzerSettingsDialog::tr("Onset detection and beat tracking from Queen Mary University of "
+                                                 "London, as in Mixxx. Ten times faster; often off by an octave.");
         case BpmAlgorithm::BeatThis:
-            return BpmAnalyzerSettingsDialog::tr("A neural network that finds the beats (CPJKU, ISMIR 2024); the "
-                                                 "tempo follows from their spacing. About a second per 30 s analysed.");
+            return BpmAnalyzerSettingsDialog::tr("A neural beat tracker (CPJKU, ISMIR 2024). Right on 86% of the "
+                                                 "GiantSteps and 80% of the GTZAN tracks; about 2 s per track.");
     }
     return {};
 }

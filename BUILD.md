@@ -3,7 +3,7 @@
 ## Requirements
 
 - CMake 3.14+
-- C++23 compiler (GCC 13+, Clang 16+; the Fake Bitrate Detector embeds its model with `#embed`, which needs GCC 15+ or Clang 19+)
+- C++23 compiler (GCC 13+, Clang 16+; the Fake Bitrate Detector and the BPM Analyzer embed their models with `#embed`, which needs GCC 15+ or Clang 19+)
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
@@ -34,8 +34,9 @@ cd fooyin-plugins/audiochecksum
 The compiled plugin module is placed in `audiochecksum/build/`
 (`fyplugin_audiochecksum.so`).
 
-`bpmanalyzer` also needs its SoundTouch submodule; `build.sh` initialises it
-automatically when missing:
+`bpmanalyzer` also needs its SoundTouch and qm-dsp submodules
+(`bpmanalyzer/3rdparty/`); `build.sh` initialises them automatically when
+missing (or run `git submodule update --init --recursive`):
 
 ```bash
 cd fooyin-plugins/bpmanalyzer

@@ -4,8 +4,8 @@
 # Prerequisites:
 #   fooyin must be installed (or built) with -DINSTALL_HEADERS=ON so that
 #   find_package(Fooyin) can locate the headers and cmake config files.
-#   SoundTouch is built from the bundled 3rdparty/soundtouch submodule; no
-#   system SoundTouch installation is required.
+#   SoundTouch and qm-dsp are built from the bundled 3rdparty submodules; no
+#   system installation of either is required.
 #
 #   Install fooyin with headers:
 #     cmake -S /path/to/fooyin -G Ninja -B /tmp/fooyin-build \
@@ -85,11 +85,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# ---- Ensure SoundTouch submodule is initialised ----
-if [[ ! -f "${SCRIPT_DIR}/3rdparty/soundtouch/CMakeLists.txt" ]]; then
-    echo "Initialising SoundTouch submodule..."
+# ---- Ensure the SoundTouch and qm-dsp submodules are initialised ----
+if [[ ! -f "${SCRIPT_DIR}/3rdparty/soundtouch/CMakeLists.txt" ]] || \
+   [[ ! -f "${SCRIPT_DIR}/3rdparty/qm-dsp/dsp/tempotracking/TempoTrackV2.cpp" ]]; then
+    echo "Initialising SoundTouch and qm-dsp submodules..."
     git -C "${REPO_ROOT}" submodule update --init --recursive \
-        -- "bpmanalyzer/3rdparty/soundtouch"
+        -- "bpmanalyzer/3rdparty/soundtouch" "bpmanalyzer/3rdparty/qm-dsp"
 fi
 
 # ---- Locate fooyin cmake config ----
