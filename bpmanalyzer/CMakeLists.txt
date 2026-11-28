@@ -110,6 +110,9 @@ add_library(
     src/bpmanalyzerplugin_settings.cpp
 )
 set_target_properties(bpmanalyzer_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(bpmanalyzer_lib PRIVATE -Wall -Wextra)
+endif()
 target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(
     bpmanalyzer_lib

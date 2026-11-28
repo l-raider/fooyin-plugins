@@ -339,10 +339,13 @@ std::optional<double> QueenMaryDetector::finish(const CancelCheck& cancelled)
     std::vector<double> steps;
     tracker.calculateBeats(df, periods, steps, 0.9, 4.0);
 
-    // A beat lies between two steps; the first two were dropped above.
+    // Detection value k is centred on frame k·step; the first two were
+    // dropped above. The complex spectral difference reacts about one step
+    // before an onset reaches the window centre (measured on click tracks),
+    // and a beat lies between two steps.
     m_beats.reserve(steps.size());
     for(const double beat : steps) {
-        m_beats.push_back(((beat + 2.0) * m_stepSize + m_stepSize / 2) / static_cast<double>(m_sampleRate));
+        m_beats.push_back(((beat + 1.0) * m_stepSize + m_stepSize / 2) / static_cast<double>(m_sampleRate));
     }
     return bpmFromBeats(m_beats);
 }
