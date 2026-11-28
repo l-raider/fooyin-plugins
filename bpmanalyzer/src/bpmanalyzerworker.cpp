@@ -20,6 +20,7 @@
 
 #include "bpmanalyzercancellation.h"
 #include "bpmanalyzerdefs.h"
+#include "detectors/tempodetector.h"
 
 #include <core/constants.h>
 #include <core/engine/audiobuffer.h>
@@ -28,8 +29,6 @@
 #include <core/engine/audioloader.h>
 #include <core/engine/audioinput.h>
 #include <utils/scopeguard.h>
-
-#include <BPMDetect.h>
 
 #include <algorithm>
 #include <cmath>
@@ -44,53 +43,35 @@ namespace Fooyin::BpmAnalyzer {
 
 namespace {
 
-// ---------------------------------------------------------------------------
-// SoundTouch sample type
-// BPMDetect::inputSamples expects interleaved samples of SoundTouch's
-// SAMPLETYPE: float with the default float build, 16-bit signed when built
-// with SOUNDTOUCH_INTEGER_SAMPLES. We match that at compile time.
-// ---------------------------------------------------------------------------
-#ifdef SOUNDTOUCH_INTEGER_SAMPLES
-constexpr SampleFormat kSoundTouchSampleFormat = SampleFormat::S16;
-using SoundTouchSample = short;
-#else
-constexpr SampleFormat kSoundTouchSampleFormat = SampleFormat::F32;
-using SoundTouchSample = float;
-#endif
-
-// Converts one AudioBuffer to interleaved SoundTouch samples, preserving the
-// input channel count: BPMDetect performs the mono mix-down itself when fed
-// multi-channel samples. Returns empty optional on conversion failure, empty
-// vector on zero-frame input.
-std::optional<std::vector<SoundTouchSample>>
-convertToSoundTouchSamples(const AudioBuffer& buf)
+// Converts one AudioBuffer to interleaved float samples at its own rate and
+// channel count; each detector does its own mix-down and resampling.
+// Returns an empty optional on conversion failure, an empty vector on
+// zero-frame input.
+std::optional<std::vector<float>> convertToFloatSamples(const AudioBuffer& buf)
 {
-    const int inFrames = buf.frameCount();
-    if(inFrames <= 0)
-        return std::vector<SoundTouchSample>{};
+    if(buf.frameCount() <= 0) {
+        return std::vector<float>{};
+    }
 
     AudioFormat targetFormat = buf.format();
-    targetFormat.setSampleFormat(kSoundTouchSampleFormat);
+    targetFormat.setSampleFormat(SampleFormat::F32);
 
     const AudioBuffer converted = Audio::convert(buf, targetFormat);
-    if(!converted.isValid() || converted.byteCount() == 0)
+    if(!converted.isValid() || converted.byteCount() == 0) {
         return {};
+    }
 
-    const auto* data = reinterpret_cast<const SoundTouchSample*>(converted.data());
-    const auto count
-        = static_cast<size_t>(converted.byteCount()) / sizeof(SoundTouchSample);
-    return std::vector<SoundTouchSample>{data, data + count};
+    const auto* data  = reinterpret_cast<const float*>(converted.data());
+    const auto count  = static_cast<size_t>(converted.byteCount()) / sizeof(float);
+    return std::vector<float>{data, data + count};
 }
 
 // Tempo range reported as a result; outside it detection failed.
-constexpr float kMinBpm = 45.0f;
-constexpr float kMaxBpm = 190.0f;
+constexpr double kMinBpm = 45.0;
+constexpr double kMaxBpm = 190.0;
 
 //! CUE sectors are 1/75 s at every sample rate (588 frames only at 44.1 kHz).
 constexpr uint64_t SectorsPerSecond = 75;
-
-//! BPMDetect throws below this rate.
-constexpr int MinSampleRate = 8000;
 
 std::optional<uint64_t> cueSectorProperty(const Track& track, const char* name)
 {
@@ -273,21 +254,20 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         endTolerance    = (static_cast<uint64_t>(sampleRate) + 999) / 1000;
     }
 
-    if(sampleRate < MinSampleRate) {
+    const BpmAlgorithm algorithm = BpmAlgorithm::SoundTouch;
+    if(sampleRate < minimumSampleRate(algorithm)) {
         result.status      = BpmResult::Status::Error;
-        result.errorString = QObject::tr("Sample rate too low for BPM detection (below 8 kHz)");
+        result.errorString = QObject::tr("Sample rate too low for BPM detection (below %1 kHz)")
+                                 .arg(minimumSampleRate(algorithm) / 1000);
         return result;
     }
 
-    // SoundTouch reports bad input by throwing; an exception escaping this
+    // Detectors report bad input by throwing; an exception escaping this
     // function would reach QtConcurrent and terminate fooyin from the
-    // scanner's destructor.
-    float bpm{0.0F};
+    // scanner's destructor. Anything else thrown is caught too.
+    std::optional<double> bpm;
     try {
-        // ---- Initialise BPMDetect ----
-        // Feed the full interleaved channel data; BPMDetect mixes down to mono
-        // internally via its decimator, so no separate mono conversion is needed.
-        soundtouch::BPMDetect detector(inputChans, sampleRate);
+        const auto detector = makeDetector(algorithm, sampleRate, inputChans);
 
         // ---- Decode and feed samples ----
         const qint64 maxFrames       = static_cast<qint64>(sampleLength) * sampleRate;
@@ -339,20 +319,14 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
                 *framesRemaining -= static_cast<uint64_t>(buf.frameCount());
             }
 
-            auto samples = convertToSoundTouchSamples(buf);
+            const auto samples = convertToFloatSamples(buf);
             if(!samples) {
                 result.status      = BpmResult::Status::Error;
                 result.errorString = QObject::tr("Audio format conversion failed");
                 return result;
             }
 
-            if(!samples->empty()) {
-                // inputSamples' count is in *frames*; each frame holds `inputChans`
-                // interleaved values. Passing the sample count would make SoundTouch
-                // read `channels` values per frame and walk past the buffer.
-                const auto frameCount = static_cast<int>(samples->size() / inputChans);
-                detector.inputSamples(samples->data(), frameCount);
-            }
+            detector->addSamples(*samples);
 
             framesProcessed += buf.frameCount();
 
@@ -368,26 +342,33 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         }
 
         // ---- Extract BPM ----
-        // getBpm() is SoundTouch's autocorrelation tempo, 0 when it finds
-        // none. The beat list (getBeats()) is not used: it includes weak
-        // spurious beats about 120 ms apart, and tempos taken from the
-        // intervals between them came out at 135-185 BPM for most music.
-        bpm = detector.getBpm();
+        bpm = detector->finish([&token] { return token.isCancelled(); });
     }
     catch(const std::exception& error) {
         result.status      = BpmResult::Status::Error;
         result.errorString = QObject::tr("BPM detection failed: %1").arg(QString::fromLocal8Bit(error.what()));
         return result;
     }
+    catch(...) {
+        result.status      = BpmResult::Status::Error;
+        result.errorString = QObject::tr("BPM detection failed");
+        return result;
+    }
 
-    if(bpm < kMinBpm || bpm > kMaxBpm) {
+    if(token.isCancelled()) {
+        result.status      = BpmResult::Status::Error;
+        result.errorString = QObject::tr("Cancelled");
+        return result;
+    }
+
+    if(!bpm || !std::isfinite(*bpm) || *bpm < kMinBpm || *bpm > kMaxBpm) {
         // Detection failed — track may be too short or have no clear beat
         result.status      = BpmResult::Status::Error;
         result.errorString = QObject::tr("BPM detection failed (no clear beat found)");
         return result;
     }
 
-    result.analyzedBpm = formatBpmValue(bpm, precision);
+    result.analyzedBpm = formatBpmValue(static_cast<float>(*bpm), precision);
     result.status = result.storedBpm.isEmpty() ? BpmResult::Status::New
                                                : BpmResult::Status::Updated;
     return result;

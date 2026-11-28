@@ -34,10 +34,10 @@ class CancellationToken;
 
 /*!
  * Pure computation helper that decodes a track to PCM, feeds the samples to
- * SoundTouch BPMDetect and returns its tempo (getBpm()).
+ * a TempoDetector and returns its tempo.
  *
  * computeBpm() is safe to call from multiple threads concurrently because
- * each invocation creates its own decoder and BPMDetect instance; there is
+ * each invocation creates its own decoder and detector; there is
  * no shared mutable state other than the thread-safe AudioLoader. The
  * cancellation token is polled between reads and also aborts registered
  * decoders so an in-progress scan can be stopped promptly.

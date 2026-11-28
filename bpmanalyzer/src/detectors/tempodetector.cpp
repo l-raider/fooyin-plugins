@@ -18,20 +18,57 @@
 
 #include "tempodetector.h"
 
+#include "soundtouchdetector.h"
+
+#include <cmath>
+#include <stdexcept>
+#include <string>
+
 namespace Fooyin::BpmAnalyzer {
 
-// Stubs: the tests in detectortest.cpp fail until the detectors exist.
-
-int minimumSampleRate(BpmAlgorithm /*algorithm*/)
+int minimumSampleRate(BpmAlgorithm algorithm)
 {
-    return 8000;
+    switch(algorithm) {
+        case BpmAlgorithm::SoundTouch:
+            return SoundTouchDetector::MinSampleRate;
+    }
+    return SoundTouchDetector::MinSampleRate;
 }
 
-std::unique_ptr<TempoDetector> makeDetector(BpmAlgorithm /*algorithm*/, int /*sampleRate*/, int /*channels*/)
+std::unique_ptr<TempoDetector> makeDetector(BpmAlgorithm algorithm, int sampleRate, int channels)
 {
-    return {};
+    if(channels < 1) {
+        throw std::invalid_argument{"no audio channels"};
+    }
+    if(sampleRate < minimumSampleRate(algorithm)) {
+        throw std::invalid_argument{"sample rate below " + std::to_string(minimumSampleRate(algorithm)) + " Hz"};
+    }
+    switch(algorithm) {
+        case BpmAlgorithm::SoundTouch:
+            return std::make_unique<SoundTouchDetector>(sampleRate, channels);
+    }
+    throw std::invalid_argument{"unknown tempo detection algorithm"};
 }
 
-void appendMonoMix(std::span<const float> /*interleaved*/, int /*channels*/, std::vector<float>& /*mono*/) { }
+void appendMonoMix(std::span<const float> interleaved, int channels, std::vector<float>& mono)
+{
+    if(channels < 1) {
+        return;
+    }
+    const auto width         = static_cast<std::size_t>(channels);
+    const std::size_t frames = interleaved.size() / width;
+    const float scale        = 1.0F / static_cast<float>(channels);
+    mono.reserve(mono.size() + frames);
+    for(std::size_t f{0}; f < frames; ++f) {
+        float sum{0.0F};
+        for(std::size_t c{0}; c < width; ++c) {
+            const float sample = interleaved[f * width + c];
+            sum += std::isfinite(sample) ? sample : 0.0F;
+        }
+        // A sum of finite samples can still overflow to infinity.
+        const float average = sum * scale;
+        mono.push_back(std::isfinite(average) ? average : 0.0F);
+    }
+}
 
 } // namespace Fooyin::BpmAnalyzer
