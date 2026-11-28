@@ -8,7 +8,10 @@ include(GoogleTest)
 function(bpmanalyzer_add_test name)
     add_executable(${name} ${ARGN} testmain.cpp)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_definitions(${name} PRIVATE BPMANALYZER_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_definitions(
+        ${name} PRIVATE BPMANALYZER_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+                        BPMANALYZER_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     target_link_libraries(${name} PRIVATE bpmanalyzer_lib Qt6::Test GTest::gtest)
     gtest_discover_tests(
         ${name}
@@ -23,6 +26,7 @@ bpmanalyzer_add_test(test_dialog dialogtest.cpp)
 bpmanalyzer_add_test(test_worker workertest.cpp testdecoder.h signalgen.h)
 bpmanalyzer_add_test(test_detectors detectortest.cpp signalgen.h)
 bpmanalyzer_add_test(test_queenmary queenmarytest.cpp signalgen.h)
+bpmanalyzer_add_test(test_beatthis_frontend beatthisfrontendtest.cpp synth.h btfixture.h)
 bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h)
 
 bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h)

@@ -96,6 +96,10 @@ add_library(
     src/detectors/soundtouchdetector.cpp
     src/detectors/queenmarydetector.h
     src/detectors/queenmarydetector.cpp
+    src/detectors/beatthis/frontend.h
+    src/detectors/beatthis/frontend.cpp
+    src/detectors/beatthis/resampler.h
+    src/detectors/beatthis/resampler.cpp
     src/bpmanalyzerscanner.h
     src/bpmanalyzerscanner.cpp
     src/bpmanalyzerstyle.h
