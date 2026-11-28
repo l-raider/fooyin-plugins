@@ -42,6 +42,16 @@ cd fooyin-plugins/bpmanalyzer
 ./build.sh
 ```
 
+### CPU level
+
+The plugins are built for **x86-64-v3** (AVX2, FMA, BMI2: Intel Haswell /
+AMD Excavator, 2013–2015, and newer) with `-O3`. That makes the Fake Bitrate
+Detector about 8% faster. A v3 build stops with an "illegal instruction"
+error on older CPUs; build those with `./build.sh --portable` (or
+`-DFOOYIN_PLUGINS_MARCH=` with CMake). The setting lives in
+`cmake/PluginArch.cmake` and also passes `-ffp-contract=off`, so results stay
+bit-identical to a portable build.
+
 All three plugins build their tests by default (needs `gtest-devel` /
 `libgtest-dev` and Qt6 Test). Every `build.sh` takes `--test` (build and run
 the suite with ctest) and `--no-tests` (plugin only). Extra `fakebitrate`

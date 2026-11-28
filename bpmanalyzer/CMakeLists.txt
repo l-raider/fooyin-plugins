@@ -16,6 +16,8 @@ set(CMAKE_AUTOUIC ON)
 
 option(BPMANALYZER_BUILD_TESTS "Build the bpmanalyzer unit tests" ON)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
+
 find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Concurrent Widgets)
 

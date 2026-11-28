@@ -26,6 +26,8 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 option(FAKEBITRATE_BUILD_TESTS "Build the fakebitrate unit and integration tests" ON)
 option(FAKEBITRATE_COVERAGE "Instrument fakebitrate code for coverage (gcov)" OFF)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
+
 find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 

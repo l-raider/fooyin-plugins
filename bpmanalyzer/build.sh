@@ -18,6 +18,7 @@
 #   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
 #   ./build.sh --test                 # build and run the test suite (needs GoogleTest and Qt6 Test)
 #   ./build.sh --no-tests             # do not build the tests
+#   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
 #   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
 #   ./build.sh --debug                # Debug build instead of Release
@@ -33,6 +34,7 @@ DO_INSTALL=false
 DO_INSTALL_FLATPAK=false
 DO_TEST=false
 BUILD_TESTS=ON
+MARCH="x86-64-v3"
 # Build directory used when building fooyin from the submodule
 FOOYIN_SUBMODULE_BUILD="${REPO_ROOT}/../fooyin/build"
 
@@ -49,6 +51,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --no-tests)
             BUILD_TESTS=OFF
+            shift
+            ;;
+        --portable)
+            MARCH=""
             shift
             ;;
         --install)
@@ -69,7 +75,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --help|-h)
-            sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -132,6 +138,7 @@ cmake -S "${SCRIPT_DIR}" \
       -G Ninja \
       -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
       -DBPMANALYZER_BUILD_TESTS="${BUILD_TESTS}" \
+      -DFOOYIN_PLUGINS_MARCH="${MARCH}" \
       "${CMAKE_EXTRA_ARGS[@]}"
 
 # ---- Build ----

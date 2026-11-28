@@ -16,6 +16,8 @@ set(CMAKE_AUTOUIC ON)
 
 option(AUDIOCHECKSUM_BUILD_TESTS "Build the audiochecksum unit tests" ON)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
+
 find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Concurrent Widgets)
 

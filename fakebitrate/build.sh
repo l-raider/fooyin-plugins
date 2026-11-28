@@ -13,6 +13,7 @@
 #   ./build.sh --test                 # build and run the test suite
 #   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
 #   ./build.sh --no-tests             # do not build the tests
+#   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
 #   ./build.sh --install-flatpak      # install into the Flatpak app's plugin dir
 #                                     # (~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins)
@@ -31,6 +32,7 @@ DO_INSTALL_FLATPAK=false
 DO_TEST=false
 DO_COVERAGE=false
 BUILD_TESTS=ON
+MARCH="x86-64-v3"
 FOOYIN_SIBLING_BUILD="${REPO_ROOT}/../fooyin/build"
 
 while [[ $# -gt 0 ]]; do
@@ -43,8 +45,9 @@ while [[ $# -gt 0 ]]; do
         --coverage)        DO_COVERAGE=true; DO_TEST=true; BUILD_TYPE="Debug"
                            BUILD_DIR="${SCRIPT_DIR}/build-coverage"; shift ;;
         --no-tests)        BUILD_TESTS=OFF; shift ;;
+        --portable)        MARCH=""; shift ;;
         --clean)           CLEAN=true; shift ;;
-        --help|-h)         sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)         sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)                 echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -96,6 +99,7 @@ cmake -S "${SCRIPT_DIR}" -B "${BUILD_DIR}" -G Ninja \
       -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
       -DFAKEBITRATE_BUILD_TESTS="${BUILD_TESTS}" \
       -DFAKEBITRATE_COVERAGE="${COVERAGE_FLAG}" \
+      -DFOOYIN_PLUGINS_MARCH="${MARCH}" \
       "${CMAKE_EXTRA_ARGS[@]}"
 
 echo "Building..."
