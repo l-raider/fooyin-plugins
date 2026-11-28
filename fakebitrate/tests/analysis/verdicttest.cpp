@@ -679,6 +679,31 @@ TEST(Verdict, CleanCodecTestsLeaveAWallUncertain)
     EXPECT_EQ(decide(hires, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
+TEST(Verdict, CleanNearNyquistWallIsBandLimited)
+{
+    // A 20.5 kHz mastering brick wall: the frame grid and lossprint both read
+    // the file and found nothing, so it is band-limited, not suspicious.
+    auto in                  = withClassifier(withGrid(transcodeInputs(), 1.3, 1.3), 0.0001);
+    in.cutoff.wall->cutoffHz = 20500.0;
+    const auto result        = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::BandLimited);
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecTraces));
+    EXPECT_TRUE(result.hasReason(ReasonKind::NearNyquist));
+
+    // Either test missing or leaning towards a transcode keeps it Uncertain.
+    auto noModel       = in;
+    noModel.classifier.reset();
+    EXPECT_EQ(decide(noModel, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    auto noGrid = in;
+    noGrid.grid = {};
+    EXPECT_EQ(decide(noGrid, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    auto leaning                   = in;
+    leaning.classifier->probability = 0.6;
+    EXPECT_EQ(decide(leaning, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    // And codec evidence still convicts.
+    EXPECT_EQ(decide(withGrid(in, 2.2), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+}
+
 //! A full-band 320 kbps MP3 with a lossprint reading of @p kbps.
 VerdictInputs lossyWithEstimate(double kbps, double probability = 0.9999)
 {
@@ -714,19 +739,19 @@ TEST(Verdict, LossyEstimateFarBelowDeclaredIsFakeBitrate)
     const auto result = decide(lossyWithEstimate(150.0), DetectorParams{});
     EXPECT_EQ(result.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(result.estimatedKbps, 150);
-    // ratio 0.469 against 0.75: 70 + 25 · 0.281 / 0.375
-    EXPECT_EQ(result.confidence, 89);
+    // ratio 0.469 against 0.80: 70 + 25 · 0.331 / 0.40
+    EXPECT_EQ(result.confidence, 91);
     ASSERT_NE(bitrateReason(result), nullptr);
     EXPECT_DOUBLE_EQ(bitrateReason(result)->c, 1.0);
 
     EXPECT_EQ(decide(lossyWithEstimate(40.0), DetectorParams{}).confidence, 95);  // capped
-    EXPECT_EQ(decide(lossyWithEstimate(239.0), DetectorParams{}).confidence, 70); // just below
-    EXPECT_EQ(decide(lossyWithEstimate(241.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
+    EXPECT_EQ(decide(lossyWithEstimate(255.0), DetectorParams{}).confidence, 70); // just below
+    EXPECT_EQ(decide(lossyWithEstimate(257.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
 }
 
 TEST(Verdict, LossyEstimateAddsToACutoffConviction)
 {
-    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 250.0);
+    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 262.0);
     const auto ok = decide(in, DetectorParams{});
     EXPECT_EQ(ok.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(ok.estimatedKbps, 128);  // the cutoff's estimate stays
