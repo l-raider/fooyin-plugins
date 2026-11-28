@@ -409,6 +409,14 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
         }
         result.confidence = std::max(result.confidence, classifierConfidence(classifier, params));
     }
+    else if(nearNyquist && gridRead && classifier.reading && classifier.reading->probability < params.classifierClean) {
+        // Both codec tests read the file and found nothing: a mastering
+        // brick wall. No fake in the test sets (about 1,800, every one with
+        // a wall this high caught by a codec test) reads like this.
+        result.verdict    = LosslessVerdict::BandLimited;
+        result.confidence = BandLimitedConfidence;
+        result.reasons.push_back({.kind = ReasonKind::NoCodecTraces, .a = wall.cutoffHz});
+    }
     else if(families >= 1) {
         result.verdict    = LosslessVerdict::Uncertain;
         result.confidence = 35 + 10 * families;

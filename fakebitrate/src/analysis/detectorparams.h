@@ -95,6 +95,7 @@ struct DetectorParams
     // ---- lossprint classifier ----
     double classifierSupport{0.90};      ///< P(transcode) that counts as an evidence family
     double classifierStrong{0.99};       ///< Convicts a full-band file alone, a wall with one more family
+    double classifierClean{0.50};        ///< Below this the classifier clears a near-Nyquist wall
     /*!
      * Lossy input: lossprint kbps / declared kbps below this = fake bitrate.
      * On 222 genuine LAME/FFmpeg/FDK MP3 and AAC encodes of 16 songs
