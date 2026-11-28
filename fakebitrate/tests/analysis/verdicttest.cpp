@@ -669,6 +669,8 @@ TEST(Verdict, CleanCodecTestsLeaveAWallUncertain)
     const auto unmeasured = decide(transcodeInputs(), DetectorParams{});
     EXPECT_EQ(unmeasured.verdict, LosslessVerdict::LikelyTranscode);
     EXPECT_FALSE(unmeasured.hasReason(ReasonKind::NoCodecTraces));
+    // Nor when they ran without a reading: no grid model for the rate.
+    EXPECT_EQ(decide(withGrid(transcodeInputs(), {}), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
 //! A full-band 320 kbps MP3 with a lossprint reading of @p kbps.
