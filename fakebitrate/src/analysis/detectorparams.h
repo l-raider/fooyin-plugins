@@ -100,8 +100,9 @@ struct DetectorParams
      * Lossy input: lossprint kbps / declared kbps below this = fake bitrate.
      * On 222 genuine LAME/FFmpeg/FDK MP3 and AAC encodes of 16 songs
      * (128-320 kbps, CBR and VBR) the ratio was 0.91-1.26; on 1148 more of
-     * 287 songs 0.82-1.12, with one FDK outlier at 0.74. Re-encodes from a
-     * lower bitrate read 0.40-0.77 (one at 0.93, caught by its cutoff).
+     * 287 songs 0.82-1.12, with one FDK outlier at 0.74. 1010 re-encodes
+     * from 128-192 kbps read 0.37-0.77 (two more, 0.81 and 0.93, only by
+     * their cutoff).
      */
     double lossyBitrateRatio{0.80};
     /*!
