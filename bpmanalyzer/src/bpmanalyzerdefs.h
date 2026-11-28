@@ -51,6 +51,8 @@ constexpr int DefaultConcurrencyCount  = 1;
 constexpr int DefaultBpmPrecision      = 0;   // Integer
 //! The most accurate detector in the measurement (README, "How the tempo is found").
 constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::BeatThis;
+//! Beat This! peaks at about 70 MB per analysis; this keeps a scan near 560 MB.
+constexpr int MaxBeatThisThreads = 8;
 
 //! Tempos outside this range are reported as failed detections. 220 keeps
 //! quicksteps (195-215 BPM in Ballroom), which Beat This! finds.
@@ -139,7 +141,9 @@ struct BpmAnalyzerSettings
     //! Worker threads a scan uses.
     [[nodiscard]] int threadCount() const
     {
-        return concurrencyAuto ? std::max(1, QThread::idealThreadCount()) : std::max(1, concurrencyCount);
+        const int threads
+            = concurrencyAuto ? std::max(1, QThread::idealThreadCount()) : std::max(1, concurrencyCount);
+        return algorithm == BpmAlgorithm::BeatThis ? std::min(threads, MaxBeatThisThreads) : threads;
     }
 
     void save() const

@@ -188,6 +188,9 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
 
     auto* concurrencyGroup  = new QGroupBox(tr("Concurrency"), this);
     auto* concurrencyLayout = new QVBoxLayout(concurrencyGroup);
+    concurrencyGroup->setToolTip(
+        tr("Beat This! uses at most %1 threads, since each analysis needs about 70 MB of memory.")
+            .arg(MaxBeatThisThreads));
     concurrencyLayout->addWidget(m_autoConcurrency);
     concurrencyLayout->addLayout(sliderRow);
 
