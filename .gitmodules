@@ -1,3 +1,6 @@
 [submodule "bpmanalyzer/3rdparty/soundtouch"]
 	path = bpmanalyzer/3rdparty/soundtouch
 	url = https://codeberg.org/soundtouch/soundtouch.git
+[submodule "bpmanalyzer/3rdparty/qm-dsp"]
+	path = bpmanalyzer/3rdparty/qm-dsp
+	url = https://github.com/c4dm/qm-dsp.git
