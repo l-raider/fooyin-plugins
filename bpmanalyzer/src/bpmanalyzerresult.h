@@ -18,9 +18,13 @@
 
 #pragma once
 
+#include "detectors/tempodetector.h"
+
 #include <core/track.h>
 
 #include <QString>
+
+#include <optional>
 
 namespace Fooyin::BpmAnalyzer {
 
@@ -41,6 +45,7 @@ struct BpmResult
     QString errorString;  ///< Populated when status == Error
     bool    writable{true};  ///< False when the source cannot store metadata
     bool    savedTag{false}; ///< The stored BPM was written in this session
+    std::optional<BpmAlgorithm> algorithm; ///< The detector that analysed the track, unset when none ran
 };
 
 } // namespace Fooyin::BpmAnalyzer

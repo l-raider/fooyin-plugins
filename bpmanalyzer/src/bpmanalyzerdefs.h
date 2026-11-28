@@ -18,13 +18,17 @@
 
 #pragma once
 
+#include "detectors/tempodetector.h"
+
 #include <core/coresettings.h>
 
 #include <QString>
 #include <QThread>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <span>
 
 namespace Fooyin::BpmAnalyzer {
 
@@ -37,11 +41,26 @@ constexpr auto SettingSkipExisting         = "BpmAnalyzer/SkipExisting";
 constexpr auto SettingBpmPrecision         = "BpmAnalyzer/Precision";
 constexpr auto SettingConcurrencyAuto      = "BpmAnalyzer/ConcurrencyAuto";
 constexpr auto SettingConcurrencyCount     = "BpmAnalyzer/ConcurrencyCount";
+constexpr auto SettingAlgorithm            = "BpmAnalyzer/Algorithm";
 
 // Defaults
 constexpr int DefaultSampleLength      = 60;  // seconds
 constexpr int DefaultConcurrencyCount  = 1;
 constexpr int DefaultBpmPrecision      = 0;   // Integer
+constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::SoundTouch;
+
+//! The algorithms the settings offer, in the order shown.
+inline std::span<const BpmAlgorithm> availableAlgorithms()
+{
+    static constexpr std::array Algorithms{BpmAlgorithm::SoundTouch};
+    return Algorithms;
+}
+
+//! Name of @p algorithm for the results tooltip and the CSV export (not translated).
+inline QString algorithmName(BpmAlgorithm /*algorithm*/)
+{
+    return {};
+}
 
 //! Single source of truth for the plugin's persisted settings.
 struct BpmAnalyzerSettings
@@ -51,6 +70,7 @@ struct BpmAnalyzerSettings
     int bpmPrecision{DefaultBpmPrecision};
     bool concurrencyAuto{false};
     int concurrencyCount{DefaultConcurrencyCount};
+    BpmAlgorithm algorithm{DefaultAlgorithm};
 
     static BpmAnalyzerSettings load()
     {
