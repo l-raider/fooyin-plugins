@@ -19,3 +19,4 @@ endfunction()
 
 audiochecksum_add_test(test_resultsmodel resultsmodeltest.cpp)
 audiochecksum_add_test(test_dialog dialogtest.cpp)
+audiochecksum_add_test(test_settingsdialog settingsdialogtest.cpp)

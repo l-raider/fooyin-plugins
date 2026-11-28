@@ -37,6 +37,10 @@ using namespace Qt::StringLiterals;
 
 namespace Fooyin::AudioChecksum {
 
+namespace {
+constexpr int MinimumWidth = 420;
+} // namespace
+
 AudioChecksumSettingsDialog::AudioChecksumSettingsDialog(QWidget* parent)
     : QDialog{parent}
     , m_tagField{new QLineEdit(this)}
@@ -109,6 +113,10 @@ AudioChecksumSettingsDialog::AudioChecksumSettingsDialog(QWidget* parent)
     layout->addWidget(m_tagField,        row++, 1);
     layout->addWidget(concurrencyGroup,  row++, 0, 1, 2);
     layout->addWidget(buttons,           row++, 0, 1, 2, Qt::AlignBottom);
+
+    // The content alone makes a narrow window that cuts the title and the tag
+    // name; match the BPM Analyzer settings.
+    setMinimumWidth(MinimumWidth);
 }
 
 void AudioChecksumSettingsDialog::accept()
