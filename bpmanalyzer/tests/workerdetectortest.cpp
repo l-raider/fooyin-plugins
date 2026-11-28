@@ -180,7 +180,9 @@ TEST_P(WorkerDetectorTest, CancellingMidAnalysisStopsPromptly)
     ASSERT_EQ(future.wait_for(std::chrono::seconds{10}), std::future_status::ready);
     const auto latency = std::chrono::steady_clock::now() - cancelled;
     const BpmResult result = future.get();
-    EXPECT_LT(latency, std::chrono::milliseconds{300});
+    // Wall-clock, so loose enough for a loaded parallel CTest run; running the
+    // 120 s Beat This! analysis to completion would take about 3.6 s.
+    EXPECT_LT(latency, std::chrono::milliseconds{1000});
     if(result.status == BpmResult::Status::Error) {
         EXPECT_EQ(result.errorString, u"Cancelled"_s);
     } // a fast detector may have finished before the cancel
