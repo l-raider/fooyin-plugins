@@ -247,6 +247,15 @@ QString reasonText(const Reason& reason)
                      : tr("lossprint estimates the audio at about %1 kbps, consistent with the declared %2 kbps.")
                            .arg(std::lround(reason.a))
                            .arg(std::lround(reason.b));
+        case ReasonKind::NoCodecTraces:
+            return tr("No MP3 or AAC traces below the %1 lowpass: a band-limited master, or a transcode whose traces "
+                      "were lost.")
+                .arg(formatFrequency(reason.a));
+        case ReasonKind::BitrateContradictsCutoff:
+            return tr("lossprint reads the audio at about %1 kbps, close to the declared %2 kbps: the low cutoff may "
+                      "come from a band-limited master rather than a re-encode.")
+                .arg(std::lround(reason.a))
+                .arg(std::lround(reason.b));
         case ReasonKind::Classifier: {
             const QString probability = reason.a >= 0.9995 ? u">99.9%"_s
                                       : reason.a < 0.0005  ? u"<0.1%"_s

@@ -236,6 +236,8 @@ enum class ReasonKind : uint8_t
     QuantizerSteps,       ///< a = fraction, b = baseline, c = 1 when strong (0 = review), text = codec family
     Classifier,           ///< a = probability, b = kbps, c = 2 strong / 1 support / 0 clean, text = encoder
     ClassifierBitrate,    ///< lossy input: a = lossprint kbps, b = declared kbps, c = 1 when far below
+    NoCodecTraces,        ///< a = cutoff Hz: the codec tests ran and found nothing
+    BitrateContradictsCutoff, ///< lossy input: a = lossprint kbps, b = declared kbps
 };
 
 struct Reason

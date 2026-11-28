@@ -85,7 +85,7 @@ TEST(VerdictText, CombinedText)
 
 TEST(VerdictText, EveryReasonHasText)
 {
-    for(int k{0}; k <= static_cast<int>(ReasonKind::ClassifierBitrate); ++k) {
+    for(int k{0}; k <= static_cast<int>(ReasonKind::BitrateContradictsCutoff); ++k) {
         const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
         EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
     }
@@ -124,6 +124,9 @@ TEST(VerdictText, EveryReasonHasText)
     EXPECT_TRUE(lowBitrate.contains(u"about 148 kbps, far below the declared 320 kbps"_s));
     EXPECT_TRUE(reasonText({.kind = ReasonKind::ClassifierBitrate, .a = 310.0, .b = 320.0, .c = 0.0})
                     .contains(u"consistent with the declared 320 kbps"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::NoCodecTraces, .a = 15400.0}).contains(u"band-limited master"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::BitrateContradictsCutoff, .a = 301.2, .b = 320.0})
+                    .contains(u"about 301 kbps, close to the declared 320 kbps"_s));
 }
 
 TEST(VerdictText, Tooltip)

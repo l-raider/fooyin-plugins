@@ -650,6 +650,27 @@ TEST(Verdict, StrongClassifierOverridesAMasteringSlope)
     EXPECT_EQ(decide(withClassifier(in, 0.999), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
+TEST(Verdict, CleanCodecTestsLeaveAWallUncertain)
+{
+    // A steep, silent, consistent wall is also what a band-limited master
+    // looks like; when the codec tests ran and found nothing, it does not convict.
+    const auto clean  = withGrid(transcodeInputs(), 1.3, 1.3);
+    const auto result = decide(clean, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 65);
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecTraces));
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecGrid));
+
+    // Any codec-specific family convicts again.
+    EXPECT_EQ(decide(withGrid(transcodeInputs(), 2.2), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(decide(withClassifier(clean, 0.95), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+
+    // Where the codec tests cannot run (e.g. a 96 kHz container) the wall still convicts.
+    const auto unmeasured = decide(transcodeInputs(), DetectorParams{});
+    EXPECT_EQ(unmeasured.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_FALSE(unmeasured.hasReason(ReasonKind::NoCodecTraces));
+}
+
 //! A full-band 320 kbps MP3 with a lossprint reading of @p kbps.
 VerdictInputs lossyWithEstimate(double kbps, double probability = 0.9999)
 {
@@ -695,9 +716,9 @@ TEST(Verdict, LossyEstimateFarBelowDeclaredIsFakeBitrate)
     EXPECT_EQ(decide(lossyWithEstimate(241.0), DetectorParams{}).verdict, LosslessVerdict::ConsistentLossy);
 }
 
-TEST(Verdict, LossyEstimateNeverClearsACutoffConviction)
+TEST(Verdict, LossyEstimateAddsToACutoffConviction)
 {
-    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 320.0);
+    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 240.0);
     const auto ok = decide(in, DetectorParams{});
     EXPECT_EQ(ok.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(ok.estimatedKbps, 128);  // the cutoff's estimate stays
@@ -709,6 +730,40 @@ TEST(Verdict, LossyEstimateNeverClearsACutoffConviction)
     EXPECT_EQ(both.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(both.estimatedKbps, 128);
     EXPECT_GE(both.confidence, 95);
+}
+
+TEST(Verdict, EstimateAtTheDeclaredBitrateLeavesALowCutoffUncertain)
+{
+    // An honest 320 of a master band-limited at 16 kHz has the cutoff of a
+    // re-encode; lossprint still reads the full bitrate.
+    auto in           = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 300.0);
+    const auto result = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_EQ(result.confidence, 45);
+    EXPECT_FALSE(result.estimatedKbps.has_value());
+    EXPECT_TRUE(result.hasReason(ReasonKind::LossyCutoffTooLow));
+    EXPECT_TRUE(result.hasReason(ReasonKind::BitrateContradictsCutoff));
+
+    in.classifier->bitrateKbps = 288.0;  // ratio 0.90: the threshold
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
+    in.classifier->bitrateKbps = 286.0;
+    const auto below = decide(in, DetectorParams{});
+    EXPECT_EQ(below.verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_FALSE(below.hasReason(ReasonKind::BitrateContradictsCutoff));
+
+    // Without a reading the cutoff decides alone.
+    EXPECT_EQ(decide(lossyInputs(320, 16620.0), DetectorParams{}).verdict, LosslessVerdict::FakeBitrate);
+}
+
+TEST(Verdict, LossyIntactRatioFollowsSensitivity)
+{
+    auto in = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 275.0);  // ratio 0.86
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::FakeBitrate);
+    EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
+              LosslessVerdict::Uncertain);
+    in.classifier->bitrateKbps = 300.0;  // ratio 0.94
+    EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
+              LosslessVerdict::FakeBitrate);
 }
 
 TEST(Verdict, LossyEstimateNeedsADeclaredBitrate)
