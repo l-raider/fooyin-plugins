@@ -36,6 +36,8 @@ add_library(
     src/audiochecksumstyle.cpp
     src/audiochecksumresultsmodel.h
     src/audiochecksumresultsmodel.cpp
+    src/audiochecksumcsv.h
+    src/audiochecksumcsv.cpp
     src/audiochecksumresults.h
     src/audiochecksumresults.cpp
     src/audiochecksumplugin_settings.h

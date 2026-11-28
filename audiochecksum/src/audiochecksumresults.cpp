@@ -18,22 +18,22 @@
 
 #include "audiochecksumresults.h"
 
+#include "audiochecksumcsv.h"
 #include "audiochecksumdefs.h"
 #include "audiochecksumresultsmodel.h"
 #include "audiochecksumscanner.h"
 
 #include <core/library/musiclibrary.h>
-#include <utils/stringutils.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFuture>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -42,11 +42,10 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSaveFile>
-#include <QSortFilterProxyModel>
 #include <QStandardPaths>
 #include <QTableView>
-#include <QTextStream>
+#include <QUrl>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
@@ -60,37 +59,28 @@ namespace {
 // avoiding one whole-library metadata commit in fooyin per saved track.
 constexpr qsizetype WriteChunkSize = 16;
 
-// RFC 4180 quoting: wrap when the field contains a delimiter, quote or newline.
-QString csvEscape(QString value)
+QString formatSeconds(std::chrono::milliseconds elapsed)
 {
-    if(!value.contains(u',') && !value.contains(u'"') && !value.contains(u'\n') && !value.contains(u'\r'))
-        return value;
-
-    value.replace(u'"', u"\"\""_s);
-    value.prepend(u'"');
-    value.append(u'"');
-    return value;
+    return QString::number(static_cast<double>(elapsed.count()) / 1000.0, 'f', 1);
 }
 
 } // namespace
 
-AudioChecksumResults::AudioChecksumResults(MusicLibrary* library,
-                                           std::shared_ptr<AudioLoader> audioLoader,
-                                           TrackList tracks,
-                                           QWidget* parent)
+AudioChecksumResults::AudioChecksumResults(MusicLibrary* library, std::shared_ptr<AudioLoader> audioLoader,
+                                           TrackList tracks, QWidget* parent)
     : QDialog{parent}
     , m_library{library}
     , m_audioLoader{std::move(audioLoader)}
     , m_tracks{std::move(tracks)}
     , m_resultsView{new QTableView(this)}
     , m_resultsModel{new AudioChecksumResultsModel({}, this)}
-    , m_proxyModel{new QSortFilterProxyModel(this)}
-    , m_status{new QLabel(
-          tr("Ready — %1 track(s) selected.").arg(static_cast<int>(m_tracks.size())), this)}
+    , m_proxyModel{new AudioChecksumFilterModel(this)}
+    , m_status{new QLabel(this)}
     , m_progressBar{new QProgressBar(this)}
     , m_calcButton{new QPushButton(tr("&Calculate && Verify"), this)}
-    , m_exportButton{new QPushButton(tr("Export to &CSV"), this)}
-    , m_saveButton{new QPushButton(tr("&Save to Tags"), this)}
+    , m_filter{new QComboBox(this)}
+    , m_exportButton{new QPushButton(tr("Export to &CSV…"), this)}
+    , m_saveButton{new QPushButton(tr("&Save Checksums to Tags"), this)}
     , m_cancelButton{new QPushButton(tr("Cancel"), this)}
     , m_closeButton{new QPushButton(tr("Close"), this)}
 {
@@ -98,98 +88,122 @@ AudioChecksumResults::AudioChecksumResults(MusicLibrary* library,
     setModal(false);
 
     m_proxyModel->setSourceModel(m_resultsModel);
-
     m_resultsView->setModel(m_proxyModel);
     m_resultsView->setSortingEnabled(true);
     m_resultsView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_resultsView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_resultsView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_resultsView->setWordWrap(false);
     m_resultsView->verticalHeader()->hide();
-    m_resultsView->horizontalHeader()->setStretchLastSection(false);
-    m_resultsView->horizontalHeader()->setSortIndicatorShown(true);
-    m_resultsView->sortByColumn(static_cast<int>(AudioChecksumResultsModel::Column::File),
-                                Qt::AscendingOrder);
     m_resultsView->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    m_resultsView->horizontalHeader()->setStretchLastSection(true);
+    m_resultsView->sortByColumn(std::to_underlying(AudioChecksumResultsModel::Column::Status), Qt::DescendingOrder);
 
-    m_saveButton->setEnabled(false);
-    m_exportButton->setEnabled(false);
-    m_cancelButton->setEnabled(false);
+    m_filter->addItem(tr("Show: All"));
+    m_filter->addItem(tr("Show: Problems only"));
+
+    m_progressBar->setTextVisible(false);
+    m_progressBar->setMaximumWidth(220);
+    m_progressBar->setVisible(false);
     m_closeButton->setDefault(true);
 
-    m_progressBar->setRange(0, 1);
-    m_progressBar->setValue(0);
-    m_progressBar->setTextVisible(false);
-    m_progressBar->setVisible(false);
+    auto* statusRow = new QHBoxLayout;
+    statusRow->addWidget(m_progressBar);
+    statusRow->addWidget(m_status, 1);
 
-    QObject::connect(m_calcButton, &QPushButton::clicked, this,
-                     [this]() { startScan(); });
-    QObject::connect(m_exportButton, &QPushButton::clicked, this,
-                     &AudioChecksumResults::exportToCsv);
-    QObject::connect(m_saveButton, &QPushButton::clicked, this,
-                     &AudioChecksumResults::saveToTags);
-    QObject::connect(m_cancelButton, &QPushButton::clicked, this,
-                     &AudioChecksumResults::cancelActive);
-    QObject::connect(m_closeButton, &QPushButton::clicked, this,
-                     &QDialog::close);
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(m_calcButton);
+    buttons->addWidget(m_filter);
+    buttons->addStretch();
+    buttons->addWidget(m_exportButton);
+    buttons->addWidget(m_saveButton);
+    buttons->addWidget(m_cancelButton);
+    buttons->addWidget(m_closeButton);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(m_resultsView, 1);
+    layout->addLayout(statusRow);
+    layout->addLayout(buttons);
+
+    QObject::connect(m_calcButton, &QPushButton::clicked, this, &AudioChecksumResults::startScan);
+    QObject::connect(m_exportButton, &QPushButton::clicked, this, &AudioChecksumResults::exportCsvInteractive);
+    QObject::connect(m_saveButton, &QPushButton::clicked, this, &AudioChecksumResults::saveToTags);
+    QObject::connect(m_cancelButton, &QPushButton::clicked, this, &AudioChecksumResults::cancelActive);
+    QObject::connect(m_closeButton, &QPushButton::clicked, this, &QDialog::close);
+    QObject::connect(m_filter, &QComboBox::currentIndexChanged, this,
+                     [this](int index) { m_proxyModel->setProblemsOnly(index == 1); });
+    QObject::connect(m_resultsView->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+                     &AudioChecksumResults::updateButtons);
 
     setupContextMenu();
+    updateButtons();
+    m_status->setText(tr("%1 track(s) selected.").arg(m_tracks.size()));
+    resize(sizeHint());
+}
 
-    auto* buttonLayout = new QHBoxLayout;
-    buttonLayout->addWidget(m_calcButton);
-    buttonLayout->addWidget(m_exportButton);
-    buttonLayout->addStretch();
-    buttonLayout->addWidget(m_saveButton);
-    buttonLayout->addWidget(m_cancelButton);
-    buttonLayout->addWidget(m_closeButton);
+AudioChecksumResultsModel* AudioChecksumResults::model() const
+{
+    return m_resultsModel;
+}
 
-    auto* layout = new QGridLayout(this);
-    layout->addWidget(m_resultsView, 0, 0);
-    layout->addWidget(m_progressBar, 1, 0);
-    layout->addWidget(m_status, 2, 0);
-    layout->addLayout(buttonLayout, 3, 0);
-    layout->setRowStretch(0, 1);
+AudioChecksumFilterModel* AudioChecksumResults::filterModel() const
+{
+    return m_proxyModel;
+}
+
+QTableView* AudioChecksumResults::view() const
+{
+    return m_resultsView;
+}
+
+QString AudioChecksumResults::statusText() const
+{
+    return m_status->text();
+}
+
+bool AudioChecksumResults::isScanning() const
+{
+    return m_scanning;
+}
+
+bool AudioChecksumResults::isSaving() const
+{
+    return m_saving;
 }
 
 void AudioChecksumResults::startScan()
 {
-    if(m_scanning || m_saving)
+    if(m_scanning || m_saving || m_tracks.empty()) {
         return;
+    }
 
     m_scanning = true;
-    m_calcButton->setEnabled(false);
-    m_saveButton->setEnabled(false);
-    m_exportButton->setEnabled(false);
-    m_cancelButton->setEnabled(true);
-
-    const int total = static_cast<int>(m_tracks.size());
-    m_progressBar->setRange(0, total);
-    m_progressBar->setValue(0);
-    m_progressBar->setVisible(true);
-    m_status->setText(tr("Scanning…"));
-
+    m_done     = 0;
     m_resultsModel->setResults({});
     m_scanStart = std::chrono::steady_clock::now();
 
     m_scanner = new AudioChecksumScanner(m_audioLoader, this);
+    QObject::connect(m_scanner, &AudioChecksumScanner::trackScanned, this, &AudioChecksumResults::onTrackScanned);
+    QObject::connect(m_scanner, &AudioChecksumScanner::scanFinished, this, &AudioChecksumResults::onScanFinished);
 
-    QObject::connect(m_scanner, &AudioChecksumScanner::scanningTrack, this,
-                     [this, total](const QString& filepath) {
-                         const int done = m_progressBar->value() + 1;
-                         m_progressBar->setValue(done);
-                         m_status->setText(
-                             tr("Scanning %1 / %2: %3").arg(done).arg(total)
-                                 .arg(QFileInfo{filepath}.fileName()));
-                     });
-
-    QObject::connect(m_scanner, &AudioChecksumScanner::trackScanned, this,
-                     [this](const ChecksumResult& result) {
-                         m_resultsModel->appendResult(result);
-                     });
-
-    QObject::connect(m_scanner, &AudioChecksumScanner::scanFinished, this,
-                     &AudioChecksumResults::onScanFinished);
-
+    const int threads = AudioChecksumSettings::load().threadCount();
+    m_progressBar->setRange(0, static_cast<int>(m_tracks.size()));
+    m_progressBar->setValue(0);
+    m_progressBar->setVisible(true);
+    m_status->setText(tr("Checking %1 track(s) with %2 thread(s)…").arg(m_tracks.size()).arg(threads));
     m_scanner->scanTracks(m_tracks);
+    updateButtons();
+}
+
+void AudioChecksumResults::onTrackScanned(const ChecksumResult& result)
+{
+    m_resultsModel->appendResult(result);
+    ++m_done;
+    m_progressBar->setValue(m_done);
+    m_status->setText(tr("Checked %1 / %2 · %3").arg(m_done).arg(m_tracks.size()).arg(m_resultsModel->summary()));
+    if(m_done == 1) {
+        m_resultsView->resizeColumnsToContents();
+    }
 }
 
 void AudioChecksumResults::onScanFinished()
@@ -200,27 +214,28 @@ void AudioChecksumResults::onScanFinished()
         m_scanner = nullptr;
     }
 
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - m_scanStart);
-
-    m_resultsView->resizeColumnsToContents();
-
+    const auto elapsed
+        = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_scanStart);
     m_progressBar->setVisible(false);
-    m_status->setText(tr("Time taken") + ": "_L1 + Utils::msToString(elapsed, false));
-
-    m_calcButton->setEnabled(true);
-    m_cancelButton->setEnabled(false);
-    updateSaveButton();
+    m_resultsView->resizeColumnsToContents();
+    m_status->setText(tr("Done in %1 s · %2").arg(formatSeconds(elapsed), m_resultsModel->summary()));
+    if(!m_resultsView->selectionModel()->hasSelection() && m_proxyModel->rowCount() > 0) {
+        m_resultsView->selectRow(0);
+    }
+    updateButtons();
+    emit scanFinished();
 }
 
 void AudioChecksumResults::saveToTags()
 {
-    if(m_saving)
+    if(m_saving || m_scanning) {
         return;
+    }
 
     QList<ChecksumResult> toSave = m_resultsModel->resultsToSave();
-    if(toSave.isEmpty())
+    if(toSave.isEmpty()) {
         return;
+    }
 
     m_writeField   = AudioChecksumSettings::load().tagField;
     m_writeSkipped = m_resultsModel->nonWritableCount();
@@ -237,24 +252,21 @@ void AudioChecksumResults::saveToTags()
     m_writeQueue.reserve(toSave.size());
     for(auto& result : toSave) {
         result.track.replaceExtraTag(m_writeField, result.computedHash);
-        const QString trackKey = result.track.uniqueFilepath();
-        m_pathToHash.insert(trackKey, result.computedHash);
+        m_pathToHash.insert(result.track.uniqueFilepath(), result.computedHash);
         m_writeQueue.push_back(result.track);
     }
 
     m_writeTotal = static_cast<int>(m_pathToHash.size());
-    if(m_writeTotal <= 0)
+    if(m_writeTotal <= 0) {
         return;
+    }
 
     m_saving = true;
     m_progressBar->setRange(0, m_writeTotal);
     m_progressBar->setValue(0);
     m_progressBar->setVisible(true);
     m_status->setText(tr("Preparing to write %1 tag(s)…").arg(m_writeTotal));
-    m_calcButton->setEnabled(false);
-    m_saveButton->setEnabled(false);
-    m_exportButton->setEnabled(false);
-    m_cancelButton->setEnabled(true);
+    updateButtons();
 
     writeNextTag();
 }
@@ -313,131 +325,71 @@ void AudioChecksumResults::writeNextTag()
 
 void AudioChecksumResults::finishTagWrite()
 {
-    const QString skippedNote = m_writeSkipped > 0
-        ? " "_L1 + tr("Skipped %1 non-writable track(s).").arg(m_writeSkipped)
-        : QString{};
-
-    // Refresh m_tracks so the next Calculate run reads the stored hash.
+    // Refresh m_tracks so the next run reads the stored hash.
     for(Track& track : m_tracks) {
         const QString trackKey = track.uniqueFilepath();
-        const auto it = m_pathToHash.constFind(trackKey);
-        if(it != m_pathToHash.cend() && m_savedPaths.contains(trackKey))
+        const auto it          = m_pathToHash.constFind(trackKey);
+        if(it != m_pathToHash.cend() && m_savedPaths.contains(trackKey)) {
             track.replaceExtraTag(m_writeField, it.value());
+        }
     }
 
     m_resultsModel->markSaved(m_savedPaths);
 
+    QString text;
     if(m_writeCancelled) {
-        m_status->setText(tr("Tag write cancelled (%1 / %2 saved).")
-                              .arg(static_cast<int>(m_savedPaths.size()))
-                              .arg(m_writeTotal) + skippedNote);
+        text = tr("Tag write cancelled (%1 / %2 saved).").arg(m_savedPaths.size()).arg(m_writeTotal);
     }
     else if(m_writeFailed == 0) {
-        m_progressBar->setValue(m_writeTotal);
-        m_status->setText(tr("Tags saved.") + skippedNote);
+        text = tr("Saved %1 tag(s) to %2.").arg(m_savedPaths.size()).arg(m_writeField);
     }
     else {
-        m_status->setText(tr("Saved %1 / %2 tag(s); %3 failed.")
-                              .arg(m_writeSucceeded)
-                              .arg(m_writeTotal)
-                              .arg(m_writeFailed) + skippedNote);
+        text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(m_writeSucceeded).arg(m_writeTotal).arg(m_writeFailed);
     }
+    if(m_writeSkipped > 0) {
+        text += u' ' + tr("Skipped %1 read-only track(s).").arg(m_writeSkipped);
+    }
+    m_status->setText(text);
 
     m_progressBar->setVisible(false);
-    m_saving = false;
+    m_saving      = false;
     m_writeCancel = nullptr;
     m_writeQueue.clear();
-    m_cancelButton->setEnabled(false);
-    m_calcButton->setEnabled(true);
-    updateSaveButton();
+    updateButtons();
 }
 
-void AudioChecksumResults::exportToCsv()
+QString AudioChecksumResults::exportCsv(const QString& path) const
 {
-    const int rows = m_proxyModel->rowCount();
-    if(rows == 0)
+    QList<ChecksumResult> rows;
+    for(int row{0}; row < m_proxyModel->rowCount(); ++row) {
+        rows.append(m_resultsModel->resultAt(m_proxyModel->mapToSource(m_proxyModel->index(row, 0)).row()));
+    }
+    return writeCsvFile(path, rows);
+}
+
+void AudioChecksumResults::exportCsvInteractive()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString path = QFileDialog::getSaveFileName(this, tr("Export to CSV"), QDir{dir}.filePath(u"audiochecksum.csv"_s),
+                                                tr("CSV files (*.csv);;All files (*)"));
+    if(path.isEmpty()) {
         return;
-
-    const QString defaultPath =
-        QDir{QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)}
-            .filePath(u"audiochecksum.csv"_s);
-
-    QString filePath = QFileDialog::getSaveFileName(
-        this, tr("Export to CSV"), defaultPath, tr("CSV files (*.csv);;All files (*)"));
-    if(filePath.isEmpty())
-        return;
-
-    if(!filePath.endsWith(u".csv"_s, Qt::CaseInsensitive)) {
-        filePath += u".csv"_s;
-
-        // The dialog only confirmed overwrite for the name without the suffix;
-        // re-confirm for the path that is actually written.
-        if(QFileInfo::exists(filePath)
-           && QMessageBox::question(
-                  this, tr("Export to CSV"),
-                  tr("%1 already exists. Do you want to replace it?")
-                      .arg(QDir::toNativeSeparators(filePath)),
-                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-               != QMessageBox::Yes) {
+    }
+    if(!path.endsWith(u".csv"_s, Qt::CaseInsensitive)) {
+        // The file dialog only confirmed overwriting the name without the suffix.
+        path += u".csv"_s;
+        if(QFileInfo::exists(path)
+           && QMessageBox::question(this, tr("Export to CSV"), tr("%1 already exists. Overwrite it?").arg(path))
+                  != QMessageBox::Yes) {
             return;
         }
     }
-
-    QSaveFile file{filePath};
-    if(!file.open(QIODevice::WriteOnly)) {
-        QMessageBox::warning(this, tr("Export to CSV"),
-                             tr("Could not write %1:\n%2")
-                                 .arg(QDir::toNativeSeparators(filePath), file.errorString()));
-        return;
+    if(const QString error = exportCsv(path); !error.isEmpty()) {
+        QMessageBox::warning(this, tr("Export to CSV"), tr("Could not write %1: %2").arg(path, error));
     }
-
-    QTextStream out{&file};
-    out.setEncoding(QStringConverter::Utf8);
-    out.setGenerateByteOrderMark(true);
-
-    const int columns     = m_proxyModel->columnCount();
-    const int filenameCol = static_cast<int>(AudioChecksumResultsModel::Column::File);
-    QStringList fields;
-    fields.reserve(columns);
-
-    for(int col{0}; col < columns; ++col) {
-        const QString header = col == filenameCol
-            ? tr("File Path")
-            : m_proxyModel->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
-        fields.append(csvEscape(header));
+    else {
+        m_status->setText(tr("Exported %1 row(s) to %2.").arg(m_proxyModel->rowCount()).arg(QFileInfo{path}.fileName()));
     }
-    out << fields.join(u',') << u"\r\n"_s;
-
-    for(int row{0}; row < rows; ++row) {
-        // Export the full path for the file column; the view shows base names.
-        const QModelIndex srcIndex = m_proxyModel->mapToSource(m_proxyModel->index(row, 0));
-        const QString filePath     = srcIndex.isValid()
-            ? m_resultsModel->results().at(srcIndex.row()).track.filepath()
-            : QString{};
-
-        fields.clear();
-        for(int col{0}; col < columns; ++col) {
-            if(col == filenameCol) {
-                fields.append(csvEscape(filePath));
-                continue;
-            }
-            fields.append(csvEscape(
-                m_proxyModel->data(m_proxyModel->index(row, col), Qt::DisplayRole).toString()));
-        }
-        out << fields.join(u',') << u"\r\n"_s;
-    }
-    out.flush();
-
-    if(!file.commit()) {
-        QMessageBox::warning(this, tr("Export to CSV"),
-                             tr("Could not write %1:\n%2")
-                                 .arg(QDir::toNativeSeparators(filePath), file.errorString()));
-        return;
-    }
-
-    m_status->setText(tr("Exported %1 track(s) to %2")
-                          .arg(rows)
-                          .arg(QDir::toNativeSeparators(filePath)));
 }
 
 void AudioChecksumResults::cancelActive()
@@ -446,27 +398,38 @@ void AudioChecksumResults::cancelActive()
         QObject::disconnect(m_scanner, nullptr, this, nullptr);
         m_scanner->close();
         m_scanner->deleteLater();
-        m_scanner = nullptr;
+        m_scanner  = nullptr;
         m_scanning = false;
         m_progressBar->setVisible(false);
-        m_status->setText(tr("Scan cancelled."));
-        m_calcButton->setEnabled(true);
-        m_cancelButton->setEnabled(false);
-        updateSaveButton();
+        m_status->setText(tr("Scan cancelled · %1").arg(m_resultsModel->summary()));
+        emit scanFinished();
     }
     else if(m_saving) {
         m_writeCancelled = true;
-        if(m_writeCancel)
+        if(m_writeCancel) {
             m_writeCancel();
+        }
         m_status->setText(tr("Cancelling…"));
-        m_cancelButton->setEnabled(false);
     }
+    updateButtons();
 }
 
-void AudioChecksumResults::updateSaveButton()
+QList<int> AudioChecksumResults::selectedSourceRows() const
 {
-    m_saveButton->setEnabled(!m_saving && !m_resultsModel->resultsToSave().isEmpty());
-    m_exportButton->setEnabled(!m_scanning && !m_saving && m_resultsModel->rowCount() > 0);
+    QList<int> rows;
+    for(const QModelIndex& index : m_resultsView->selectionModel()->selectedRows()) {
+        rows.append(m_proxyModel->mapToSource(index).row());
+    }
+    return rows;
+}
+
+void AudioChecksumResults::updateButtons()
+{
+    const bool busy = m_scanning || m_saving;
+    m_calcButton->setEnabled(!busy);
+    m_cancelButton->setEnabled(m_scanning || (m_saving && !m_writeCancelled));
+    m_saveButton->setEnabled(!busy && !m_resultsModel->resultsToSave().isEmpty());
+    m_exportButton->setEnabled(!busy && m_resultsModel->rowCount() > 0);
 }
 
 void AudioChecksumResults::closeEvent(QCloseEvent* event)
@@ -477,15 +440,16 @@ void AudioChecksumResults::closeEvent(QCloseEvent* event)
         QObject::disconnect(m_scanner, nullptr, this, nullptr);
         m_scanner->close();
         m_scanner->deleteLater();
-        m_scanner = nullptr;
+        m_scanner  = nullptr;
         m_scanning = false;
     }
     if(m_saving) {
         // The dialog is closing (and will be deleted), so cancel the in-flight
         // tag write instead of losing track of it.
         m_writeCancelled = true;
-        if(m_writeCancel)
+        if(m_writeCancel) {
             m_writeCancel();
+        }
         m_writeCancel = nullptr;
         m_saving      = false;
         m_writeQueue.clear();
@@ -496,88 +460,55 @@ void AudioChecksumResults::closeEvent(QCloseEvent* event)
 void AudioChecksumResults::setupContextMenu()
 {
     m_resultsView->setContextMenuPolicy(Qt::CustomContextMenu);
-    QObject::connect(m_resultsView, &QTableView::customContextMenuRequested,
-                     this, [this](const QPoint& pos) {
-                         const QModelIndex proxyIndex = m_resultsView->indexAt(pos);
-                         if(!proxyIndex.isValid())
-                             return;
+    QObject::connect(m_resultsView, &QTableView::customContextMenuRequested, this, [this](const QPoint& pos) {
+        if(!m_resultsView->indexAt(pos).isValid()) {
+            return;
+        }
+        const QList<int> rows = selectedSourceRows();
+        if(rows.isEmpty()) {
+            return;
+        }
 
-                         const QModelIndex srcIndex =
-                             m_proxyModel->mapToSource(proxyIndex);
-                         const ChecksumResult result =
-                             m_resultsModel->results().at(srcIndex.row());
+        const auto collect = [this, rows](auto field) {
+            QStringList values;
+            for(const int row : rows) {
+                const QString value = field(m_resultsModel->resultAt(row));
+                if(!value.isEmpty() && !values.contains(value)) {
+                    values.append(value);
+                }
+            }
+            return values.join(u'\n');
+        };
+        const QString paths    = collect([](const ChecksumResult& r) { return r.track.filepath(); });
+        const QString computed = collect([](const ChecksumResult& r) { return r.computedHash; });
+        const QString stored   = collect([](const ChecksumResult& r) { return r.storedHash; });
 
-                         const QModelIndexList selectedRows =
-                             m_resultsView->selectionModel()->selectedRows();
+        QMenu menu{this};
+        auto* folder   = menu.addAction(tr("Open Containing Folder"));
+        menu.addSeparator();
+        auto* copyPath = menu.addAction(rows.size() > 1 ? tr("Copy File Paths") : tr("Copy File Path"));
+        auto* copyComputed = menu.addAction(tr("Copy Computed Checksum"));
+        auto* copyStored   = menu.addAction(tr("Copy Stored Checksum"));
+        copyComputed->setEnabled(!computed.isEmpty());
+        copyStored->setEnabled(!stored.isEmpty());
 
-                         // Right-click inside a multi-selection → copy all selected rows;
-                         // otherwise copy only the row under the cursor.
-                         QModelIndexList pathRows;
-                         if(!selectedRows.isEmpty()
-                            && m_resultsView->selectionModel()->isRowSelected(proxyIndex.row(), QModelIndex{})) {
-                             pathRows = selectedRows;
-                         }
-                         else {
-                             pathRows.append(proxyIndex.siblingAtColumn(0)); // selectedRows() is column 0
-                         }
+        QObject::connect(folder, &QAction::triggered, this, [this, rows]() {
+            const QString dir = QFileInfo{m_resultsModel->resultAt(rows.constFirst()).track.filepath()}.absolutePath();
+            QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+        });
+        QObject::connect(copyPath, &QAction::triggered, this, [paths]() { QApplication::clipboard()->setText(paths); });
+        QObject::connect(copyComputed, &QAction::triggered, this,
+                         [computed]() { QApplication::clipboard()->setText(computed); });
+        QObject::connect(copyStored, &QAction::triggered, this,
+                         [stored]() { QApplication::clipboard()->setText(stored); });
 
-                         QStringList paths;
-                         paths.reserve(pathRows.size());
-                         for(const QModelIndex& idx : pathRows) {
-                             const QModelIndex src = m_proxyModel->mapToSource(idx);
-                             if(!src.isValid())
-                                 continue;
-                             paths.append(QFileInfo{m_resultsModel->results().at(src.row()).track.filepath()}
-                                              .absoluteFilePath());
-                         }
-                         paths.removeDuplicates(); // CUE chapters share one container file
-
-                         QMenu menu{this};
-
-                         auto* copyPath = menu.addAction(tr("Copy File Path"));
-                         copyPath->setEnabled(!paths.isEmpty());
-                         menu.addSeparator();
-
-                         auto* openFolder =
-                             menu.addAction(tr("Open Containing Folder"));
-                         menu.addSeparator();
-                         auto* copyComputed =
-                             menu.addAction(tr("Copy Computed Checksum"));
-                         auto* copyStored =
-                             menu.addAction(tr("Copy Stored Checksum"));
-                         copyStored->setEnabled(!result.storedHash.isEmpty());
-
-                         QObject::connect(copyPath, &QAction::triggered, this, [paths]() {
-                             QApplication::clipboard()->setText(paths.join(u'\n'));
-                         });
-
-                         QObject::connect(openFolder, &QAction::triggered, this,
-                                          [&result]() {
-                                              const QString dir = QFileInfo{result.track.filepath()}.absolutePath();
-                                              QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
-                                          });
-
-                         QObject::connect(copyComputed, &QAction::triggered, this,
-                                          [&result]() {
-                                              QApplication::clipboard()->setText(
-                                                  result.computedHash);
-                                          });
-                         QObject::connect(copyStored, &QAction::triggered, this,
-                                          [&result]() {
-                                              QApplication::clipboard()->setText(
-                                                  result.storedHash);
-                                          });
-
-                         menu.exec(m_resultsView->viewport()->mapToGlobal(pos));
-                     });
+        menu.exec(m_resultsView->viewport()->mapToGlobal(pos));
+    });
 }
 
 QSize AudioChecksumResults::sizeHint() const
 {
-    QSize size = m_resultsView->sizeHint();
-    size.rheight() += 200;
-    size.rwidth() += 600;
-    return size;
+    return {1180, 640};
 }
 
 } // namespace Fooyin::AudioChecksum

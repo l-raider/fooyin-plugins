@@ -22,6 +22,9 @@
 #include <core/track.h>
 
 #include <QString>
+#include <QThread>
+
+#include <algorithm>
 
 namespace Fooyin::AudioChecksum {
 
@@ -51,6 +54,12 @@ struct AudioChecksumSettings
         result.concurrencyCount = settings.value(QLatin1String{SettingConcurrencyCount},
                                                  DefaultConcurrencyCount).toInt();
         return result;
+    }
+
+    //! Worker threads a scan uses.
+    [[nodiscard]] int threadCount() const
+    {
+        return concurrencyAuto ? std::max(1, QThread::idealThreadCount()) : std::max(1, concurrencyCount);
     }
 
     void save() const

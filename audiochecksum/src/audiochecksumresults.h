@@ -32,10 +32,10 @@
 #include <memory>
 
 class QCloseEvent;
+class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
-class QSortFilterProxyModel;
 class QTableView;
 
 namespace Fooyin {
@@ -45,6 +45,7 @@ class MusicLibrary;
 
 namespace Fooyin::AudioChecksum {
 
+class AudioChecksumFilterModel;
 class AudioChecksumResultsModel;
 class AudioChecksumScanner;
 
@@ -68,19 +69,35 @@ public:
 
     [[nodiscard]] QSize sizeHint() const override;
 
+    [[nodiscard]] AudioChecksumResultsModel* model() const;
+    [[nodiscard]] AudioChecksumFilterModel* filterModel() const;
+    [[nodiscard]] QTableView* view() const;
+    [[nodiscard]] QString statusText() const;
+    [[nodiscard]] bool isScanning() const;
+    [[nodiscard]] bool isSaving() const;
+
+    //! Starts calculating the checksums of the dialog's tracks.
+    void startScan();
+    //! Writes the visible rows (in view order) to @p path; returns an error message, empty on success.
+    [[nodiscard]] QString exportCsv(const QString& path) const;
+
+signals:
+    void scanFinished();
+
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void startScan();
+    void onTrackScanned(const ChecksumResult& result);
     void onScanFinished();
     void saveToTags();
     void writeNextTag();
     void finishTagWrite();
-    void exportToCsv();
+    void exportCsvInteractive();
     void cancelActive();
     void setupContextMenu();
-    void updateSaveButton();
+    void updateButtons();
+    [[nodiscard]] QList<int> selectedSourceRows() const;
 
     MusicLibrary* m_library;
     std::shared_ptr<AudioLoader> m_audioLoader;
@@ -89,10 +106,11 @@ private:
 
     QTableView* m_resultsView;
     AudioChecksumResultsModel* m_resultsModel;
-    QSortFilterProxyModel* m_proxyModel;
+    AudioChecksumFilterModel* m_proxyModel;
     QLabel* m_status;
     QProgressBar* m_progressBar;
     QPushButton* m_calcButton;
+    QComboBox* m_filter;
     QPushButton* m_exportButton;
     QPushButton* m_saveButton;
     QPushButton* m_cancelButton;
@@ -114,6 +132,7 @@ private:
     bool m_writeCancelled{false};
 
     std::chrono::steady_clock::time_point m_scanStart;
+    int m_done{0};
     bool m_scanning{false};
     bool m_saving{false};
 };

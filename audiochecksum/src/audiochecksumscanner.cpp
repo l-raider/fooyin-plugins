@@ -59,12 +59,7 @@ void AudioChecksumScanner::scanTracks(const TrackList& tracks)
 {
     m_token.reset();
 
-    const AudioChecksumSettings settings = AudioChecksumSettings::load();
-    const int threadCount = settings.concurrencyAuto
-        ? std::max(1, QThread::idealThreadCount())
-        : std::max(1, settings.concurrencyCount);
-
-    m_threadPool.setMaxThreadCount(threadCount);
+    m_threadPool.setMaxThreadCount(AudioChecksumSettings::load().threadCount());
 
     m_watcher.setFuture(QtConcurrent::mapped(
         &m_threadPool,
