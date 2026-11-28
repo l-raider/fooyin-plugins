@@ -113,10 +113,9 @@ bool writeMono(const QString& path, int sampleRate, const std::vector<float>& sa
     return writeRawFile<int16_t>(path, sampleRate, 1, SampleFormat::S16, pcm);
 }
 
-void storeSettings(int method, int precision, int sampleLength = 60, int threads = 1)
+void storeSettings(int precision, int sampleLength = 60, int threads = 1)
 {
     FySettings settings;
-    settings.setValue(QLatin1String{SettingAggregationMethod}, method);
     settings.setValue(QLatin1String{SettingBpmPrecision}, precision);
     settings.setValue(QLatin1String{SettingAnalysisSampleLength}, sampleLength);
     settings.setValue(QLatin1String{SettingSkipExisting}, false);
@@ -139,7 +138,7 @@ BpmResult analyse(const std::shared_ptr<AudioLoader>& loader, const Track& track
 TEST(BpmReview, CueBoundsUseDecodedSampleRate)
 {
     constexpr int Rate = 96000;
-    storeSettings(0, 0);
+    storeSettings(0);
 
     // 0-60 s: 150 BPM (previous CUE track). 60-90 s: 100 BPM (this CUE track).
     std::vector<float> samples;
@@ -166,7 +165,7 @@ TEST(BpmReview, CueBoundsUseDecodedSampleRate)
 TEST(BpmReview, ControlHundredBpmDetected)
 {
     constexpr int Rate = 96000;
-    storeSettings(0, 0);
+    storeSettings(0);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 30.0, 100.0);
@@ -186,7 +185,7 @@ TEST(BpmReview, ControlHundredBpmDetected)
 TEST(BpmReview, ChapterDurationRoundedUpIsAnalysed)
 {
     constexpr int Rate = 44100;
-    storeSettings(0, 0);
+    storeSettings(0);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 20.0, 120.0);
@@ -215,7 +214,7 @@ TEST(BpmReview, ChapterDurationRoundedUpIsAnalysed)
 TEST(BpmReview, LowSampleRateDoesNotThrow)
 {
     constexpr int Rate = 7000;
-    storeSettings(0, 0);
+    storeSettings(0);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 10.0, 120.0);
@@ -231,7 +230,7 @@ TEST(BpmReview, LowSampleRateDoesNotThrow)
 TEST(BpmReview, LowSampleRateScanDoesNotTerminate)
 {
     constexpr int Rate = 7000;
-    storeSettings(0, 0, 60, 1);
+    storeSettings(0, 60, 1);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 10.0, 120.0);
@@ -253,63 +252,66 @@ TEST(BpmReview, LowSampleRateScanDoesNotTerminate)
 }
 
 // ---------------------------------------------------------------------------
-// An out-of-range stored aggregation method is not clamped. The settings
-// dialog shows "Weighted Average" for it, but the worker's switch falls
-// through and reports the raw getBpm() value instead.
+// An out-of-range stored precision falls back to the default the settings
+// dialog shows (integer).
 // ---------------------------------------------------------------------------
-TEST(BpmReview, InvalidStoredAggregationMethodBehavesAsShownDefault)
+TEST(BpmReview, InvalidStoredPrecisionFallsBackToInteger)
 {
-    constexpr int Rate = 44100;
+    storeSettings(7);
+    EXPECT_EQ(BpmAnalyzerSettings::load().bpmPrecision, DefaultBpmPrecision);
+    storeSettings(2);
+    EXPECT_EQ(BpmAnalyzerSettings::load().bpmPrecision, 2);
+}
 
-    std::vector<float> samples;
-    appendClicks(samples, Rate, 40.0, 140.0, 0.012, 7);
-    const QString path = dataPath(u"jitter.fbraw"_s);
-    ASSERT_TRUE(writeMono(path, Rate, samples));
-    const Track track = makeTrack(path, 40000);
-
-    storeSettings(9, 2);
-    {
-        const BpmAnalyzerSettingsDialog dialog;
-        const auto combos = dialog.findChildren<QComboBox*>();
-        ASSERT_FALSE(combos.isEmpty());
-        // The first combo is the aggregation method; it shows Weighted Average.
-        EXPECT_EQ(combos.front()->currentData().toInt(), static_cast<int>(AggregationMethod::WeightedAverage));
+// The aggregation of SoundTouch's beat list is gone (its weak spurious beats
+// made every method report 135-185 BPM); the settings no longer offer it.
+TEST(BpmReview, SettingsOfferNoAggregationMethod)
+{
+    const BpmAnalyzerSettingsDialog dialog;
+    for(const auto* combo : dialog.findChildren<QComboBox*>()) {
+        for(int i{0}; i < combo->count(); ++i) {
+            EXPECT_FALSE(combo->itemText(i).contains(u"Weighted Average"_s)) << combo->itemText(i).toStdString();
+        }
     }
-    EXPECT_GE(BpmAnalyzerSettings::load().aggregationMethod, 0);
-    EXPECT_LE(BpmAnalyzerSettings::load().aggregationMethod, 3);
-    const BpmResult invalid = analyse(makeLoader(), track);
-
-    storeSettings(0, 2);
-    const BpmResult weighted = analyse(makeLoader(), track);
-
-    ASSERT_NE(weighted.status, BpmResult::Status::Error) << weighted.errorString.toStdString();
-    EXPECT_EQ(invalid.analyzedBpm, weighted.analyzedBpm);
 }
 
 // ---------------------------------------------------------------------------
-// buildCandidates() differences *every* consecutive pair from getBeats(),
-// which (as SoundTouch documents) includes very weak spurious detections
-// between real beats. On a plain metronome the inter-beat candidates then
-// measure the spurious spacing, and every aggregation method reports a BPM
-// far from the true tempo, although getBpm() itself is correct.
+// SoundTouch's beat list (getBeats()) includes very weak spurious detections
+// between real beats, so intervals between consecutive beats measure that
+// spacing: aggregating them reported about 141 BPM for a 50 BPM metronome.
+// getBpm() is right, and is what the plugin reports now.
 // ---------------------------------------------------------------------------
-TEST(BpmReview, MetronomeTempoSurvivesAggregation)
+TEST(BpmReview, MetronomeTempoIsDetected)
 {
     constexpr int Rate = 44100;
+    storeSettings(2);
 
-    for(const double bpm : {50.0, 90.0}) {
+    for(const double bpm : {50.0, 90.0, 128.0}) {
         std::vector<float> samples;
         appendClicks(samples, Rate, 40.0, bpm);
         const QString path = dataPath(u"metronome%1.fbraw"_s.arg(static_cast<int>(bpm)));
         ASSERT_TRUE(writeMono(path, Rate, samples));
 
-        for(int method = 0; method <= 3; ++method) {
-            storeSettings(method, 2);
-            const BpmResult result = analyse(makeLoader(), makeTrack(path, 40000));
-            ASSERT_NE(result.status, BpmResult::Status::Error) << result.errorString.toStdString();
-            EXPECT_NEAR(result.analyzedBpm.toDouble(), bpm, 2.0) << "true " << bpm << " BPM, method " << method;
-        }
+        const BpmResult result = analyse(makeLoader(), makeTrack(path, 40000));
+        ASSERT_NE(result.status, BpmResult::Status::Error) << result.errorString.toStdString();
+        EXPECT_NEAR(result.analyzedBpm.toDouble(), bpm, 2.0) << "true " << bpm << " BPM";
     }
+}
+
+// Without a tempo SoundTouch's getBpm() returns 0: report that instead of a
+// value made up from the spurious beats.
+TEST(BpmReview, NoTempoIsAnError)
+{
+    constexpr int Rate = 44100;
+    storeSettings(0);
+
+    std::vector<float> samples(static_cast<size_t>(Rate) * 20, 0.0F);
+    const QString path = dataPath(u"silence.fbraw"_s);
+    ASSERT_TRUE(writeMono(path, Rate, samples));
+
+    const BpmResult result = analyse(makeLoader(), makeTrack(path, 20000));
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_TRUE(result.analyzedBpm.isEmpty());
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +321,7 @@ TEST(BpmReview, MetronomeTempoSurvivesAggregation)
 TEST(BpmReview, SaveStaysDisabledWhileScanning)
 {
     constexpr int Rate = 44100;
-    storeSettings(0, 0, 60, 1);
+    storeSettings(0, 60, 1);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 20.0, 120.0);
@@ -367,7 +369,7 @@ TEST(BpmReview, SaveStaysDisabledWhileScanning)
 TEST(BpmReview, ChapterSegmentsAreNotWritable)
 {
     constexpr int Rate = 44100;
-    storeSettings(0, 0);
+    storeSettings(0);
 
     std::vector<float> samples;
     appendClicks(samples, Rate, 20.0, 120.0);
