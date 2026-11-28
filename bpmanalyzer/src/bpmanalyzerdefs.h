@@ -49,11 +49,13 @@ constexpr auto SettingAlgorithm            = "BpmAnalyzer/Algorithm";
 constexpr int DefaultSampleLength      = 60;  // seconds
 constexpr int DefaultConcurrencyCount  = 1;
 constexpr int DefaultBpmPrecision      = 0;   // Integer
-constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::SoundTouch;
+//! The most accurate detector in the measurement (README, "How the tempo is found").
+constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::BeatThis;
 
-//! Tempos outside this range are reported as failed detections.
-constexpr double MinReportedBpm = 45.0;
-constexpr double MaxReportedBpm = 190.0;
+//! Tempos outside this range are reported as failed detections. 220 keeps
+//! quicksteps (195-215 BPM in Ballroom), which Beat This! finds.
+constexpr double MinReportedBpm = 40.0;
+constexpr double MaxReportedBpm = 220.0;
 
 //! The algorithms the settings offer, in the order shown.
 inline std::span<const BpmAlgorithm> availableAlgorithms()

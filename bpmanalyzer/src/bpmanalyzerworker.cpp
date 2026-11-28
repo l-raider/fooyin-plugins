@@ -66,9 +66,6 @@ std::optional<std::vector<float>> convertToFloatSamples(const AudioBuffer& buf)
     return std::vector<float>{data, data + count};
 }
 
-// Tempo range reported as a result; outside it detection failed.
-constexpr double kMinBpm = 45.0;
-constexpr double kMaxBpm = 190.0;
 
 //! CUE sectors are 1/75 s at every sample rate (588 frames only at 44.1 kHz).
 constexpr uint64_t SectorsPerSecond = 75;
@@ -363,7 +360,7 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         return result;
     }
 
-    if(!bpm || !std::isfinite(*bpm) || *bpm < kMinBpm || *bpm > kMaxBpm) {
+    if(!bpm || !std::isfinite(*bpm) || *bpm < MinReportedBpm || *bpm > MaxReportedBpm) {
         // Detection failed — track may be too short or have no clear beat
         result.status      = BpmResult::Status::Error;
         result.errorString = QObject::tr("BPM detection failed (no clear beat found)");
