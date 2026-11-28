@@ -191,9 +191,6 @@ QVariant BpmAnalyzerResultsModel::data(const QModelIndex& index, int role) const
             if(role == SortRole) {
                 return bpmSortKey(result.analyzedBpm);
             }
-            if(role == Qt::TextAlignmentRole) {
-                return QVariant{Qt::AlignRight | Qt::AlignVCenter};
-            }
             break;
         case Column::StoredBpm:
             if(role == Qt::DisplayRole) {
@@ -201,9 +198,6 @@ QVariant BpmAnalyzerResultsModel::data(const QModelIndex& index, int role) const
             }
             if(role == SortRole) {
                 return bpmSortKey(result.storedBpm);
-            }
-            if(role == Qt::TextAlignmentRole) {
-                return QVariant{Qt::AlignRight | Qt::AlignVCenter};
             }
             if(role == Qt::ToolTipRole && result.savedTag) {
                 return tr("Saved in this session");

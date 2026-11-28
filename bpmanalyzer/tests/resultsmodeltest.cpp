@@ -128,15 +128,16 @@ TEST(ResultsModel, StatesAndSeverities)
     EXPECT_EQ(cell(model, 4, Column::AnalyzedBpm, Qt::ToolTipRole).toString(), u"No decoder available"_s);
 }
 
-TEST(ResultsModel, BpmColumnsAreNumericAndRightAligned)
+TEST(ResultsModel, BpmColumnsSortAsNumbers)
 {
     const BpmAnalyzerResultsModel model{{makeResult(u"/m/a.mp3"_s, BpmResult::Status::New, u"95.5"_s),
                                          makeResult(u"/m/b.mp3"_s, BpmResult::Status::Error, {})}};
     EXPECT_DOUBLE_EQ(cell(model, 0, Column::AnalyzedBpm, BpmAnalyzerResultsModel::SortRole).toDouble(), 95.5);
     EXPECT_DOUBLE_EQ(cell(model, 1, Column::AnalyzedBpm, BpmAnalyzerResultsModel::SortRole).toDouble(), -1.0);
     EXPECT_DOUBLE_EQ(cell(model, 0, Column::StoredBpm, BpmAnalyzerResultsModel::SortRole).toDouble(), -1.0);
-    EXPECT_EQ(cell(model, 0, Column::AnalyzedBpm, Qt::TextAlignmentRole).toInt(),
-              static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
+    // Left-aligned like fakebitrate's Tag column (the last column stretches).
+    EXPECT_FALSE(cell(model, 0, Column::AnalyzedBpm, Qt::TextAlignmentRole).isValid());
+    EXPECT_FALSE(cell(model, 0, Column::StoredBpm, Qt::TextAlignmentRole).isValid());
     EXPECT_EQ(cell(model, 0, Column::File).toString(), u"a.mp3"_s);
 }
 
