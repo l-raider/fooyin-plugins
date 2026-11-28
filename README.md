@@ -22,18 +22,40 @@ Configurable under **Settings → Plugins → "plugin name"**.
 ### BPM Analyzer
 
 - BPM scanner for selected tracks, accessible via **right-click → Utilities → BPM Analyzer…**.
-- Decodes audio directly and feeds samples into SoundTouch's BPMDetect engine.
+- Three tempo detectors, selectable under **Settings → Plugins → BPM Analyzer → Detection**: Beat This! (neural, the default), Queen Mary (qm-dsp) and SoundTouch.
 - Writes the result to the standard `BPM` tag.
-- Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export.
-- Configurable analysis length, BPM precision and concurrency.
+- Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export (with the detector that produced each value).
+- Configurable detector, analysis length, BPM precision and concurrency.
 
 #### How the tempo is found
 
-The plugin reports SoundTouch's own tempo estimate (`BPMDetect::getBpm()`, an autocorrelation of the beat envelope over the analysed part of the track). When SoundTouch finds no tempo the track is reported as an error instead of guessing.
+The first part of each track (60 s by default) is decoded and handed to the selected detector. Tempos outside 40–220 BPM, and tracks where the detector finds none, are reported as errors instead of a guess.
 
-Earlier versions aggregated SoundTouch's list of individual beats (weighted average, mean, median or mode of the intervals between consecutive beats). That list also contains weak spurious beats about 120 ms apart, so the intervals mostly measured that spacing: on 287 songs the default weighted average agreed with librosa's tempo on only 15% of them, against 42% for `getBpm()` alone. The setting has been removed. BPM tags written by those versions read 135–185 on most music and are worth re-analysing.
+- **Beat This!** (default): a C++ port of the small0 model of [Beat This!](https://github.com/CPJKU/beat_this) (Foscarin, Schlüter, Widmer, "Beat This! Accurate beat tracking without DBN postprocessing", ISMIR 2024; MIT licence for code and weights, `bpmanalyzer/models/beatthis/`). The mono mix is resampled to 22 050 Hz, turned into a 128-band log-mel spectrogram, and a 2.1M-parameter convolution/transformer network marks the beats in 30-second passes; the tempo is 60 over the mean beat interval (intervals more than 10% from the median, i.e. missed or extra beats, are ignored). The port follows the official package stage by stage: log-mel within 1·10⁻⁴ of torchaudio, network outputs within 1·10⁻⁵ of PyTorch, the same beats on the test signals, and on 284 of 287 songs the same tempo as the official small0 within 0.5 BPM. A last pass that would add less than 7.4 s is skipped, so the default 60 s takes two passes (59.5 s analysed). About 1.8 s of CPU per track (one track per core runs in parallel).
+- **Queen Mary**: the beat tracker of Queen Mary University of London's [qm-dsp](https://github.com/c4dm/qm-dsp) library as [Mixxx](https://mixxx.org) runs it (complex spectral difference onsets, comb filter bank and Viterbi decoding for the beat period, dynamic-programming beat tracking, Mixxx's constant-region tempo). About 0.2 s per track; it often settles on half or double the annotated tempo.
+- **SoundTouch**: SoundTouch's `BPMDetect::getBpm()`, an autocorrelation of the beat envelope. The fastest, but the least accurate.
 
-SoundTouch's estimate is still limited on pop and vocal music (it can be off by an octave, or find no tempo in the first minute); a longer analysis length helps some tracks.
+Measured with `bpmanalyzer/tools/bpmanalyzer_bench` (first 60 s; Acc1: within 4% of the annotated tempo; Acc2: also counting ×2, ×½, ×3 and ×⅓; none: no tempo in 40–220 BPM; CPU per track on a Ryzen 9 3900X, one core):
+
+| Dataset | Beat This! Acc1 / Acc2 / none | Queen Mary Acc1 / Acc2 / none | SoundTouch Acc1 / Acc2 / none |
+|---|---|---|---|
+| Ballroom (698 × 30 s) ¹ | 95.8 / 96.0 / 0.0% | 67.2 / 91.4 / 0.0% | 33.8 / 49.7 / 34.5% |
+| GiantSteps Tempo (664 × 2 min EDM, v2 annotations) | 85.8 / 93.4 / 1.7% | 38.9 / 57.7 / 0.3% | 52.7 / 57.8 / 11.7% |
+| GTZAN (998 × 30 s, ten genres) | 80.3 / 91.5 / 4.2% | 69.2 / 89.3 / 0.4% | 32.6 / 53.3 / 26.2% |
+| 287 songs: agrees with Beat This! final0 (the official 20M-parameter model) | 96.5% | 84.0% | 39.7% |
+| CPU per track (60 s analysed) | 1.8 s | 0.20 s | 0.03 s |
+
+¹ Ballroom is part of Beat This!'s training data, so its figure is optimistic; GTZAN is not (it is the model's test set), and GiantSteps Tempo was not used for training either. With the earlier 190 BPM ceiling Beat This! reported every Ballroom quickstep (195–215 BPM) as an error (84.8% Acc1).
+
+Like the official package, small0 reads bare click tracks at 60 and 90 BPM at double time; Queen Mary reads 174 BPM clicks at half time. Neither happens much on music, but the double/halve buttons are there for the rest.
+
+Earlier versions reported SoundTouch alone (and before that aggregated its list of individual beats, which also contains weak spurious beats about 120 ms apart; BPM tags written by those versions read 135–185 on most music and are worth re-analysing).
+
+#### Third-party code
+
+- [SoundTouch](https://codeberg.org/soundtouch/soundtouch) (LGPL-2.1), git submodule `bpmanalyzer/3rdparty/soundtouch`.
+- [qm-dsp](https://github.com/c4dm/qm-dsp) (GPL-2.0-or-later; includes kissfft, BSD-3-Clause), git submodule `bpmanalyzer/3rdparty/qm-dsp`; the analyser follows Mixxx's `AnalyzerQueenMaryBeats` and `BeatUtils` (GPL-2.0-or-later).
+- [Beat This!](https://github.com/CPJKU/beat_this) small0 (MIT, code and weights). `small0.onnx` holds the checkpoint's tensors, converted by `bpmanalyzer/tools/beatthis/export_weights.py`; SHA-256 `4d4021d2a6aa88a9124cc428893e78596eb08535daba7e5ba3c9bc89dda78f7b` (source checkpoint `6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b`).
 
 ### Fake Bitrate Detector
 

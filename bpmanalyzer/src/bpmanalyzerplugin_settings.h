@@ -38,6 +38,10 @@ public:
     void accept() override;
 
 private:
+    // Detection section
+    QComboBox* m_algorithm;
+    QLabel*    m_algorithmHint;
+
     // Analysis section
     QSpinBox*  m_sampleLength;
     QCheckBox* m_skipExisting;

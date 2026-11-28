@@ -55,9 +55,9 @@ TEST(Csv, OneLinePerResultWithFullPaths)
     const QString csv = resultsToCsv({makeResult(u"/m/a.mp3"_s, BpmResult::Status::New, u"128"_s, u"64"_s), error});
     const QStringList lines = csv.split(u"\r\n"_s);
     ASSERT_EQ(lines.size(), 4);
-    EXPECT_EQ(lines.at(0), u"Status,Path,BPM,Stored BPM,Error"_s);
-    EXPECT_EQ(lines.at(1), u"Changed,/m/a.mp3,128,64,"_s);
-    EXPECT_EQ(lines.at(2), u"Error,\"/m/b, c.mp3\",,,No decoder available"_s);
+    EXPECT_EQ(lines.at(0), u"Status,Path,BPM,Stored BPM,Algorithm,Error"_s);
+    EXPECT_EQ(lines.at(1), u"Changed,/m/a.mp3,128,64,,"_s);
+    EXPECT_EQ(lines.at(2), u"Error,\"/m/b, c.mp3\",,,,No decoder available"_s);
     EXPECT_EQ(csvEscape(u"say \"hi\""_s), u"\"say \"\"hi\"\"\""_s);
 }
 

@@ -18,13 +18,19 @@
 
 #pragma once
 
+#include "detectors/tempodetector.h"
+
 #include <core/coresettings.h>
 
 #include <QString>
+#include <QVariant>
 #include <QThread>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <span>
 
 namespace Fooyin::BpmAnalyzer {
 
@@ -37,11 +43,64 @@ constexpr auto SettingSkipExisting         = "BpmAnalyzer/SkipExisting";
 constexpr auto SettingBpmPrecision         = "BpmAnalyzer/Precision";
 constexpr auto SettingConcurrencyAuto      = "BpmAnalyzer/ConcurrencyAuto";
 constexpr auto SettingConcurrencyCount     = "BpmAnalyzer/ConcurrencyCount";
+constexpr auto SettingAlgorithm            = "BpmAnalyzer/Algorithm";
 
 // Defaults
 constexpr int DefaultSampleLength      = 60;  // seconds
 constexpr int DefaultConcurrencyCount  = 1;
 constexpr int DefaultBpmPrecision      = 0;   // Integer
+//! The most accurate detector in the measurement (README, "How the tempo is found").
+constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::BeatThis;
+//! Beat This! peaks at about 70 MB per analysis; this keeps a scan near 560 MB.
+constexpr int MaxBeatThisThreads = 8;
+
+//! Tempos outside this range are reported as failed detections. 220 keeps
+//! quicksteps (195-215 BPM in Ballroom), which Beat This! finds.
+constexpr double MinReportedBpm = 40.0;
+constexpr double MaxReportedBpm = 220.0;
+
+//! The algorithms the settings offer, in the order shown.
+inline std::span<const BpmAlgorithm> availableAlgorithms()
+{
+    static constexpr std::array Algorithms{BpmAlgorithm::BeatThis, BpmAlgorithm::QueenMary, BpmAlgorithm::SoundTouch};
+    return Algorithms;
+}
+
+//! Name of @p algorithm for the results tooltip and the CSV export (not translated).
+inline QString algorithmName(BpmAlgorithm algorithm)
+{
+    switch(algorithm) {
+        case BpmAlgorithm::SoundTouch:
+            return QStringLiteral("SoundTouch");
+        case BpmAlgorithm::QueenMary:
+            return QStringLiteral("Queen Mary");
+        case BpmAlgorithm::BeatThis:
+            return QStringLiteral("Beat This!");
+    }
+    return {};
+}
+
+//! @p value as an algorithm, or nullopt when it names none of availableAlgorithms().
+inline std::optional<BpmAlgorithm> algorithmFromValue(const QVariant& value)
+{
+    // Only plain integers: toInt() would read "1.5" or "true" as a choice.
+    const int type = value.typeId();
+    if(type != QMetaType::Int && type != QMetaType::UInt && type != QMetaType::LongLong
+       && type != QMetaType::ULongLong && type != QMetaType::QString) {
+        return {};
+    }
+    bool ok{false};
+    const int number = value.toInt(&ok);
+    if(!ok) {
+        return {};
+    }
+    for(const BpmAlgorithm algorithm : availableAlgorithms()) {
+        if(static_cast<int>(algorithm) == number) {
+            return algorithm;
+        }
+    }
+    return {};
+}
 
 //! Single source of truth for the plugin's persisted settings.
 struct BpmAnalyzerSettings
@@ -51,6 +110,7 @@ struct BpmAnalyzerSettings
     int bpmPrecision{DefaultBpmPrecision};
     bool concurrencyAuto{false};
     int concurrencyCount{DefaultConcurrencyCount};
+    BpmAlgorithm algorithm{DefaultAlgorithm};
 
     static BpmAnalyzerSettings load()
     {
@@ -71,13 +131,19 @@ struct BpmAnalyzerSettings
         result.concurrencyAuto = settings.value(QLatin1String{SettingConcurrencyAuto}, false).toBool();
         result.concurrencyCount = settings.value(QLatin1String{SettingConcurrencyCount},
                                                  DefaultConcurrencyCount).toInt();
+        // Unknown values (hand-edited, or an algorithm a later version added)
+        // fall back to the default.
+        result.algorithm = algorithmFromValue(settings.value(QLatin1String{SettingAlgorithm}))
+                               .value_or(DefaultAlgorithm);
         return result;
     }
 
     //! Worker threads a scan uses.
     [[nodiscard]] int threadCount() const
     {
-        return concurrencyAuto ? std::max(1, QThread::idealThreadCount()) : std::max(1, concurrencyCount);
+        const int threads
+            = concurrencyAuto ? std::max(1, QThread::idealThreadCount()) : std::max(1, concurrencyCount);
+        return algorithm == BpmAlgorithm::BeatThis ? std::min(threads, MaxBeatThisThreads) : threads;
     }
 
     void save() const
@@ -88,6 +154,7 @@ struct BpmAnalyzerSettings
         settings.setValue(QLatin1String{SettingBpmPrecision}, bpmPrecision);
         settings.setValue(QLatin1String{SettingConcurrencyAuto}, concurrencyAuto);
         settings.setValue(QLatin1String{SettingConcurrencyCount}, concurrencyCount);
+        settings.setValue(QLatin1String{SettingAlgorithm}, static_cast<int>(algorithm));
     }
 };
 

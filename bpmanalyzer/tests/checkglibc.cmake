@@ -1,0 +1,18 @@
+# Fails when the plugin needs a newer glibc than fooyin's Flatpak runtime
+# provides (2.32 at most): run with -DOBJDUMP=... -DPLUGIN=... -DMAX=2.32.
+execute_process(COMMAND ${OBJDUMP} -T ${PLUGIN} OUTPUT_VARIABLE symbols RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "objdump failed on ${PLUGIN}")
+endif()
+string(REGEX MATCHALL "GLIBC_[0-9.]+[^\n]*" versioned "${symbols}")
+set(failed FALSE)
+foreach(line IN LISTS versioned)
+    string(REGEX MATCH "GLIBC_([0-9.]+)" _ "${line}")
+    if(CMAKE_MATCH_1 VERSION_GREATER MAX)
+        message(SEND_ERROR "needs glibc ${CMAKE_MATCH_1}: ${line}")
+        set(failed TRUE)
+    endif()
+endforeach()
+if(NOT failed)
+    message(STATUS "highest glibc symbol version within ${MAX}")
+endif()

@@ -18,6 +18,7 @@
 
 // Worker, scanner and settings tests (first written in a code review).
 
+#include "signalgen.h"
 #include "testdecoder.h"
 
 #include "bpmanalyzercancellation.h"
@@ -40,7 +41,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <random>
 
 using namespace Qt::StringLiterals;
 
@@ -83,30 +83,6 @@ QString dataPath(const QString& name)
     return dir + u'/' + name;
 }
 
-//! Appends `seconds` of decaying noise-burst clicks at `bpm` (mono float).
-void appendClicks(std::vector<float>& out, int sampleRate, double seconds, double bpm, double jitterSec = 0.0,
-                  unsigned seed = 1)
-{
-    std::mt19937 rng{seed};
-    std::uniform_real_distribution<float> noise{-1.0F, 1.0F};
-    std::uniform_real_distribution<double> jitter{-jitterSec, jitterSec};
-
-    const auto start  = out.size();
-    const auto frames = static_cast<size_t>(seconds * sampleRate);
-    out.resize(start + frames, 0.0F);
-
-    const double period    = 60.0 / bpm;
-    const auto clickFrames = static_cast<size_t>(0.03 * sampleRate);
-    for(double t = 0.0; t < seconds; t += period) {
-        const double when = std::max(0.0, t + (jitterSec > 0.0 ? jitter(rng) : 0.0));
-        const auto at     = static_cast<size_t>(when * sampleRate);
-        for(size_t i = 0; i < clickFrames && at + i < frames; ++i) {
-            const float env = std::exp(-static_cast<float>(i) / (0.005F * static_cast<float>(sampleRate)));
-            out[start + at + i] += 0.8F * env * noise(rng);
-        }
-    }
-}
-
 bool writeMono(const QString& path, int sampleRate, const std::vector<float>& samples)
 {
     const auto pcm = toS16(samples);
@@ -121,6 +97,8 @@ void storeSettings(int precision, int sampleLength = 60, int threads = 1)
     settings.setValue(QLatin1String{SettingSkipExisting}, false);
     settings.setValue(QLatin1String{SettingConcurrencyAuto}, false);
     settings.setValue(QLatin1String{SettingConcurrencyCount}, threads);
+    // These tests were written for SoundTouch's behaviour (and are fast with it).
+    settings.setValue(QLatin1String{SettingAlgorithm}, static_cast<int>(BpmAlgorithm::SoundTouch));
     settings.sync();
 }
 

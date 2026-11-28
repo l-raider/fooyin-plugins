@@ -18,6 +18,7 @@
 
 #include "bpmanalyzercsv.h"
 
+#include "bpmanalyzerdefs.h"
 #include "bpmanalyzerresultsmodel.h"
 
 #include <QCoreApplication>
@@ -39,11 +40,13 @@ QString csvEscape(const QString& value)
 
 QString resultsToCsv(const QList<BpmResult>& results)
 {
-    const QStringList header{u"Status"_s, u"Path"_s, u"BPM"_s, u"Stored BPM"_s, u"Error"_s};
+    const QStringList header{u"Status"_s, u"Path"_s, u"BPM"_s, u"Stored BPM"_s, u"Algorithm"_s, u"Error"_s};
     QStringList lines{header.join(u',')};
     for(const auto& result : results) {
         const QStringList fields{stateText(stateOf(result)), result.track.filepath(), result.analyzedBpm,
-                                 result.storedBpm, result.errorString};
+                                 result.storedBpm,
+                                 result.algorithm ? algorithmName(*result.algorithm) : QString{},
+                                 result.errorString};
         QStringList escaped;
         for(const auto& field : fields) {
             escaped.append(csvEscape(field));

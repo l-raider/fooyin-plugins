@@ -49,3 +49,5 @@ LEAN-CTX.md
 AGENTS.md
 .kilo/
 **/build-coverage/
+# CTest output when ctest runs outside a build directory
+**/Testing/
