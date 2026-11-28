@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iostream>
 #include <thread>
 
 namespace Fooyin::BpmAnalyzer::TestSupport {
@@ -43,6 +44,11 @@ const Model& model()
         throw std::runtime_error{"embedded Beat This! weights failed to load"};
     }
     return *embedded;
+}
+
+void report(const char* what, float worst)
+{
+    std::cout << "[ INFO     ] " << what << ": largest difference " << worst << '\n';
 }
 
 //! Largest |a - b|, with its index.
@@ -139,6 +145,7 @@ TEST(BeatThisModel, OneAttentionLayerMatchesPyTorch)
     const auto output = model().mainAttention(0, input->values, 40);
     ASSERT_EQ(output.size(), expected->values.size());
     const auto [worst, at] = worstDifference(output, expected->values);
+    report("attention", worst);
     EXPECT_LT(worst, 1e-4F) << "at " << at;
 }
 
@@ -152,6 +159,7 @@ TEST(BeatThisModel, OnePartialTransformerMatchesPyTorch)
     const auto output = model().frontendPartial(0, input->values, 32, 8);
     ASSERT_EQ(output.size(), expected->values.size());
     const auto [worst, at] = worstDifference(output, expected->values);
+    report("partial transformer", worst);
     EXPECT_LT(worst, 1e-4F) << "at " << at;
 }
 
@@ -164,6 +172,7 @@ TEST(BeatThisModel, LogitsMatchPyTorch)
     const auto logits = model().run(spect->values, 300);
     ASSERT_EQ(logits.size(), expected->values.size());
     const auto [worst, at] = worstDifference(logits, expected->values);
+    report("logits", worst);
     EXPECT_LT(worst, 1e-3F) << (at < 300 ? "beat" : "downbeat") << " frame " << at % 300;
 }
 
@@ -223,6 +232,7 @@ TEST(BeatThisChunks, ChunkedLogitsMatchPyTorch)
         const auto logits = model().logits(mel, frames);
         ASSERT_TRUE(logits.has_value());
         const auto [worst, at] = worstDifference(*logits, expected->values);
+        report(c.name, worst);
         EXPECT_LT(worst, 2e-3F) << c.name << " frame " << at % frames;
     }
 }
