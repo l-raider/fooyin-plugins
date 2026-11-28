@@ -30,7 +30,7 @@ bpmanalyzer_add_test(test_beatthis_frontend beatthisfrontendtest.cpp synth.h btf
 bpmanalyzer_add_test(test_beatthis_model beatthismodeltest.cpp synth.h btfixture.h)
 bpmanalyzer_add_test(test_beatthis_detector beatthisdetectortest.cpp synth.h btfixture.h signalgen.h)
 bpmanalyzer_add_test(test_worker_detectors workerdetectortest.cpp testdecoder.h signalgen.h synth.h)
-bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h)
+bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h synth.h)
 
 bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h)
 target_include_directories(test_benchdecode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools)

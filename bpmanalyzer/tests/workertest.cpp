@@ -97,6 +97,8 @@ void storeSettings(int precision, int sampleLength = 60, int threads = 1)
     settings.setValue(QLatin1String{SettingSkipExisting}, false);
     settings.setValue(QLatin1String{SettingConcurrencyAuto}, false);
     settings.setValue(QLatin1String{SettingConcurrencyCount}, threads);
+    // These tests were written for SoundTouch's behaviour (and are fast with it).
+    settings.setValue(QLatin1String{SettingAlgorithm}, static_cast<int>(BpmAlgorithm::SoundTouch));
     settings.sync();
 }
 

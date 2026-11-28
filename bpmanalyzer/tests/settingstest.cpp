@@ -19,6 +19,7 @@
 // The tempo detection algorithm setting: storage, dialog, results and CSV.
 
 #include "signalgen.h"
+#include "synth.h"
 #include "testdecoder.h"
 
 #include "bpmanalyzercancellation.h"
@@ -73,9 +74,10 @@ TEST(AlgorithmSetting, UnknownStoredValuesFallBackToTheDefault)
     EXPECT_EQ(BpmAnalyzerSettings::load().algorithm, DefaultAlgorithm);
 }
 
-TEST(AlgorithmSetting, DefaultIsSoundTouch)
+TEST(AlgorithmSetting, DefaultIsBeatThis)
 {
-    EXPECT_EQ(DefaultAlgorithm, BpmAlgorithm::SoundTouch);
+    // The most accurate in the measurement (README, "How the tempo is found").
+    EXPECT_EQ(DefaultAlgorithm, BpmAlgorithm::BeatThis);
     EXPECT_EQ(BpmAnalyzerSettings{}.algorithm, DefaultAlgorithm);
 }
 
@@ -145,6 +147,27 @@ TEST(AlgorithmSetting, ResultsRecordTheAlgorithm)
         ASSERT_TRUE(result.algorithm.has_value());
         EXPECT_EQ(*result.algorithm, algorithm);
     }
+    storeAlgorithm(static_cast<int>(DefaultAlgorithm));
+}
+
+TEST(AlgorithmSetting, ReportedRangeCoversQuickstepAndSlowBallads)
+{
+    // Ballroom's quicksteps are annotated at 195-215 BPM.
+    EXPECT_EQ(MinReportedBpm, 40.0);
+    EXPECT_EQ(MaxReportedBpm, 220.0);
+
+    constexpr int Rate = 44100;
+    const QString dir  = QString::fromLatin1(BPMANALYZER_TEST_BINARY_DIR) + u"/data"_s;
+    QDir{}.mkpath(dir);
+    const QString path = dir + u"/quickstep.fbraw"_s;
+    const auto pcm     = toS16(synthLoopFloat(Rate, 30LL * Rate, 20500));
+    ASSERT_TRUE(writeRawFile<int16_t>(path, Rate, 1, SampleFormat::S16, pcm));
+    storeAlgorithm(static_cast<int>(BpmAlgorithm::BeatThis));
+    BpmAnalyzerWorker worker{makeTestLoader()};
+    CancellationToken token;
+    const BpmResult result = worker.computeBpm(makeTrack(path, 30000), token);
+    ASSERT_NE(result.status, BpmResult::Status::Error) << result.errorString.toStdString();
+    EXPECT_NEAR(result.analyzedBpm.toDouble(), 205.0, 2.0);
     storeAlgorithm(static_cast<int>(DefaultAlgorithm));
 }
 

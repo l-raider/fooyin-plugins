@@ -51,6 +51,10 @@ constexpr int DefaultConcurrencyCount  = 1;
 constexpr int DefaultBpmPrecision      = 0;   // Integer
 constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::SoundTouch;
 
+//! Tempos outside this range are reported as failed detections.
+constexpr double MinReportedBpm = 45.0;
+constexpr double MaxReportedBpm = 190.0;
+
 //! The algorithms the settings offer, in the order shown.
 inline std::span<const BpmAlgorithm> availableAlgorithms()
 {
