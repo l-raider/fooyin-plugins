@@ -41,7 +41,6 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
     : QDialog{parent}
     , m_sampleLength{new QSpinBox(this)}
     , m_skipExisting{new QCheckBox(tr("Skip tracks that already have a BPM tag"), this)}
-    , m_aggregationMethod{new QComboBox(this)}
     , m_bpmPrecision{new QComboBox(this)}
     , m_autoConcurrency{new QCheckBox(tr("Auto (use all CPU cores)"), this)}
     , m_concurrencySlider{new QSlider(Qt::Horizontal, this)}
@@ -70,30 +69,6 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
     auto* analysisVLayout = new QVBoxLayout(analysisGroup);
     analysisVLayout->addLayout(analysisLayout);
     analysisVLayout->addWidget(m_skipExisting);
-
-    // ---- Aggregation group ----
-    m_aggregationMethod->addItem(tr("Weighted Average (recommended)"),
-                                 static_cast<int>(AggregationMethod::WeightedAverage));
-    m_aggregationMethod->addItem(tr("Mean (arithmetic average)"),
-                                 static_cast<int>(AggregationMethod::Mean));
-    m_aggregationMethod->addItem(tr("Median"),
-                                 static_cast<int>(AggregationMethod::Median));
-    m_aggregationMethod->addItem(tr("Mode (most frequent integer BPM)"),
-                                 static_cast<int>(AggregationMethod::Mode));
-
-    {
-        const int idx = m_aggregationMethod->findData(settings.aggregationMethod);
-        m_aggregationMethod->setCurrentIndex(idx >= 0 ? idx : 0);
-    }
-
-    auto* aggLabel  = new QLabel(tr("Aggregation method:"), this);
-    auto* aggLayout = new QHBoxLayout;
-    aggLayout->addWidget(aggLabel);
-    aggLayout->addWidget(m_aggregationMethod, 1);
-
-    auto* aggGroup  = new QGroupBox(tr("BPM Aggregation"), this);
-    auto* aggVLayout = new QVBoxLayout(aggGroup);
-    aggVLayout->addLayout(aggLayout);
 
     // ---- Output group ----
     m_bpmPrecision->addItem(tr("Integer (e.g. 120)"),  0);
@@ -165,7 +140,6 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
     // ---- Main layout ----
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->addWidget(analysisGroup);
-    mainLayout->addWidget(aggGroup);
     mainLayout->addWidget(outputGroup);
     mainLayout->addWidget(concurrencyGroup);
     mainLayout->addStretch();
@@ -177,7 +151,6 @@ void BpmAnalyzerSettingsDialog::accept()
     BpmAnalyzerSettings settings;
     settings.sampleLength      = m_sampleLength->value();
     settings.skipExisting      = m_skipExisting->isChecked();
-    settings.aggregationMethod = m_aggregationMethod->currentData().toInt();
     settings.bpmPrecision      = m_bpmPrecision->currentData().toInt();
     settings.concurrencyAuto   = m_autoConcurrency->isChecked();
     settings.concurrencyCount  = m_concurrencySlider->value();

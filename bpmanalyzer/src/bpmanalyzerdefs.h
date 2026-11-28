@@ -32,7 +32,6 @@ namespace Fooyin::BpmAnalyzer {
 constexpr auto BpmTagField = "BPM";
 
 // Settings keys
-constexpr auto SettingAggregationMethod    = "BpmAnalyzer/AggregationMethod";
 constexpr auto SettingAnalysisSampleLength = "BpmAnalyzer/SampleLength";
 constexpr auto SettingSkipExisting         = "BpmAnalyzer/SkipExisting";
 constexpr auto SettingBpmPrecision         = "BpmAnalyzer/Precision";
@@ -42,30 +41,13 @@ constexpr auto SettingConcurrencyCount     = "BpmAnalyzer/ConcurrencyCount";
 // Defaults
 constexpr int DefaultSampleLength      = 60;  // seconds
 constexpr int DefaultConcurrencyCount  = 1;
-constexpr int DefaultAggregationMethod = 0;   // WeightedAverage
 constexpr int DefaultBpmPrecision      = 0;   // Integer
-
-/*!
- * Specifies how multiple BPM candidates derived from the beat detector are
- * combined into a single reported BPM value.
- *
- * Candidates are computed as 60.0 / (inter-beat interval in seconds) from the
- * individual beat positions returned by SoundTouch BPMDetect::getBeats().
- */
-enum class AggregationMethod : int
-{
-    WeightedAverage = 0,  ///< Σ(bpm_i × w_i) / Σ(w_i), weights = mean strength of adjacent beats
-    Mean,                 ///< Simple arithmetic mean of all candidates
-    Median,               ///< Sorted mid-point of all candidates
-    Mode,                 ///< Integer-BPM histogram bin with highest total weight
-};
 
 //! Single source of truth for the plugin's persisted settings.
 struct BpmAnalyzerSettings
 {
     int sampleLength{DefaultSampleLength};
     bool skipExisting{false};
-    int aggregationMethod{DefaultAggregationMethod};
     int bpmPrecision{DefaultBpmPrecision};
     bool concurrencyAuto{false};
     int concurrencyCount{DefaultConcurrencyCount};
@@ -79,14 +61,8 @@ struct BpmAnalyzerSettings
                            DefaultSampleLength).toInt(),
             1, 600);
         result.skipExisting = settings.value(QLatin1String{SettingSkipExisting}, false).toBool();
-        // Out-of-range stored values (hand-edited or from another version)
-        // fall back to the defaults, which is also what the dialog shows.
-        result.aggregationMethod = settings.value(QLatin1String{SettingAggregationMethod},
-                                                  DefaultAggregationMethod).toInt();
-        if(result.aggregationMethod < static_cast<int>(AggregationMethod::WeightedAverage)
-           || result.aggregationMethod > static_cast<int>(AggregationMethod::Mode)) {
-            result.aggregationMethod = DefaultAggregationMethod;
-        }
+        // An out-of-range stored value (hand-edited or from another version)
+        // falls back to the default, which is also what the dialog shows.
         result.bpmPrecision = settings.value(QLatin1String{SettingBpmPrecision},
                                              DefaultBpmPrecision).toInt();
         if(result.bpmPrecision < 0 || result.bpmPrecision > 2) {
@@ -109,7 +85,6 @@ struct BpmAnalyzerSettings
         FySettings settings;
         settings.setValue(QLatin1String{SettingAnalysisSampleLength}, sampleLength);
         settings.setValue(QLatin1String{SettingSkipExisting}, skipExisting);
-        settings.setValue(QLatin1String{SettingAggregationMethod}, aggregationMethod);
         settings.setValue(QLatin1String{SettingBpmPrecision}, bpmPrecision);
         settings.setValue(QLatin1String{SettingConcurrencyAuto}, concurrencyAuto);
         settings.setValue(QLatin1String{SettingConcurrencyCount}, concurrencyCount);

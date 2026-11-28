@@ -42,8 +42,6 @@ private:
     QSpinBox*  m_sampleLength;
     QCheckBox* m_skipExisting;
 
-    // Aggregation section
-    QComboBox* m_aggregationMethod;
 
     // Output section
     QComboBox* m_bpmPrecision;

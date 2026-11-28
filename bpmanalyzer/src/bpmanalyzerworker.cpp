@@ -35,9 +35,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
-#include <map>
 #include <memory>
-#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -84,10 +82,7 @@ convertToSoundTouchSamples(const AudioBuffer& buf)
     return std::vector<SoundTouchSample>{data, data + count};
 }
 
-// ---------------------------------------------------------------------------
-// BPM aggregation from SoundTouch beat positions
-// ---------------------------------------------------------------------------
-
+// Tempo range reported as a result; outside it detection failed.
 constexpr float kMinBpm = 45.0f;
 constexpr float kMaxBpm = 190.0f;
 
@@ -154,112 +149,6 @@ AudioBuffer removeLeadingFrames(const AudioBuffer& buffer, uint64_t frames)
     return {buffer.constData().subspan(offset), buffer.format(), buffer.startTime()};
 }
 
-struct BpmCandidate
-{
-    float bpm;
-    float weight;
-};
-
-// Derives BPM candidates from inter-beat intervals.
-// Beat positions (in seconds) come from BPMDetect::getBeats().
-// Weight = mean strength of the two adjacent beats bracketing each interval.
-std::vector<BpmCandidate> buildCandidates(soundtouch::BPMDetect& detector)
-{
-    // First query: how many beats were collected?
-    const int maxBeats = detector.getBeats(nullptr, nullptr, 0);
-    if(maxBeats < 2)
-        return {};
-
-    std::vector<float> pos(static_cast<size_t>(maxBeats));
-    std::vector<float> strength(static_cast<size_t>(maxBeats));
-    const int numBeats = detector.getBeats(pos.data(), strength.data(), maxBeats);
-    if(numBeats < 2)
-        return {};
-
-    // Sort by ascending position
-    std::vector<int> idx(static_cast<size_t>(numBeats));
-    std::iota(idx.begin(), idx.end(), 0);
-    std::sort(idx.begin(), idx.end(),
-              [&](int a, int b) { return pos[static_cast<size_t>(a)] < pos[static_cast<size_t>(b)]; });
-
-    std::vector<BpmCandidate> candidates;
-    candidates.reserve(static_cast<size_t>(numBeats - 1));
-
-    for(int i = 0; i + 1 < numBeats; ++i) {
-        const int ia = idx[static_cast<size_t>(i)];
-        const int ib = idx[static_cast<size_t>(i + 1)];
-        const float dt = pos[static_cast<size_t>(ib)] - pos[static_cast<size_t>(ia)];
-        if(dt <= 0.0f)
-            continue;
-
-        const float bpm = 60.0f / dt;
-        if(bpm < kMinBpm || bpm > kMaxBpm)
-            continue;
-
-        const float w = 0.5f * (strength[static_cast<size_t>(ia)] + strength[static_cast<size_t>(ib)]);
-        if(w <= 0.0f)
-            continue;
-
-        candidates.push_back({bpm, w});
-    }
-
-    return candidates;
-}
-
-float applyAggregation(const std::vector<BpmCandidate>& candidates,
-                       float fallbackBpm,
-                       AggregationMethod method)
-{
-    if(candidates.empty())
-        return fallbackBpm;
-
-    switch(method) {
-        case AggregationMethod::WeightedAverage: {
-            double sumWB = 0.0, sumW = 0.0;
-            for(const auto& c : candidates) {
-                sumWB += static_cast<double>(c.bpm) * static_cast<double>(c.weight);
-                sumW  += static_cast<double>(c.weight);
-            }
-            // sumW is always > 0: buildCandidates filters w <= 0,
-            // and applyAggregation is only called with non-empty candidates.
-            return static_cast<float>(sumWB / sumW);
-        }
-
-        case AggregationMethod::Mean: {
-            double sum = 0.0;
-            for(const auto& c : candidates)
-                sum += static_cast<double>(c.bpm);
-            return static_cast<float>(sum / static_cast<double>(candidates.size()));
-        }
-
-        case AggregationMethod::Median: {
-            std::vector<float> bpms;
-            bpms.reserve(candidates.size());
-            for(const auto& c : candidates)
-                bpms.push_back(c.bpm);
-            std::sort(bpms.begin(), bpms.end());
-            const size_t mid = bpms.size() / 2;
-            if(bpms.size() % 2 == 0)
-                return 0.5f * (bpms[mid - 1] + bpms[mid]);
-            return bpms[mid];
-        }
-
-        case AggregationMethod::Mode: {
-            // Bin by rounded integer BPM; pick the bin with the highest total weight
-            std::map<int, float> bins;
-            for(const auto& c : candidates)
-                bins[static_cast<int>(std::round(c.bpm))] += c.weight;
-
-            const auto best = std::max_element(
-                bins.cbegin(), bins.cend(),
-                [](const auto& a, const auto& b) { return a.second < b.second; });
-            return static_cast<float>(best->first);
-        }
-    }
-
-    return fallbackBpm;
-}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -275,7 +164,6 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
 {
     // ---- Read settings ----
     const BpmAnalyzerSettings settings = BpmAnalyzerSettings::load();
-    const auto method       = static_cast<AggregationMethod>(settings.aggregationMethod);
     const int sampleLength  = settings.sampleLength;
     const bool skipExisting = settings.skipExisting;
     const int precision     = settings.bpmPrecision;
@@ -480,12 +368,11 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         }
 
         // ---- Extract BPM ----
-        // getBpm() is the direct autocorrelation result; used as fallback.
-        const float directBpm = detector.getBpm();
-
-        // Build inter-beat BPM candidates for configurable aggregation.
-        const auto candidates = buildCandidates(detector);
-        bpm = applyAggregation(candidates, directBpm, method);
+        // getBpm() is SoundTouch's autocorrelation tempo, 0 when it finds
+        // none. The beat list (getBeats()) is not used: it includes weak
+        // spurious beats about 120 ms apart, and tempos taken from the
+        // intervals between them came out at 135-185 BPM for most music.
+        bpm = detector.getBpm();
     }
     catch(const std::exception& error) {
         result.status      = BpmResult::Status::Error;

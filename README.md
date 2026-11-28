@@ -25,29 +25,15 @@ Configurable under **Settings → Plugins → "plugin name"**.
 - Decodes audio directly and feeds samples into SoundTouch's BPMDetect engine.
 - Writes the result to the standard `BPM` tag.
 - Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export.
-- Configurable analysis length, BPM precision, concurrency, and aggregation method.
+- Configurable analysis length, BPM precision and concurrency.
 
-#### Aggregation methods
+#### How the tempo is found
 
-SoundTouch detects individual beat positions throughout the track and returns them as a list of timestamps with confidence strengths. The plugin converts each consecutive pair of beats into a BPM candidate:
+The plugin reports SoundTouch's own tempo estimate (`BPMDetect::getBpm()`, an autocorrelation of the beat envelope over the analysed part of the track). When SoundTouch finds no tempo the track is reported as an error instead of guessing.
 
-$$\text{BPM} = \frac{60}{\Delta t \text{ (seconds between beats)}}$$
+Earlier versions aggregated SoundTouch's list of individual beats (weighted average, mean, median or mode of the intervals between consecutive beats). That list also contains weak spurious beats about 120 ms apart, so the intervals mostly measured that spacing: on 287 songs the default weighted average agreed with librosa's tempo on only 15% of them, against 42% for `getBpm()` alone. The setting has been removed. BPM tags written by those versions read 135–185 on most music and are worth re-analysing.
 
-Because no two beats are perfectly spaced, there will be dozens or hundreds of slightly differing candidates. The aggregation method decides how those candidates are collapsed into a single reported value.
-
-**Weighted Average** *(recommended)*  
-Each candidate BPM is weighted by the mean *beat strength* of the two surrounding beats, as reported by SoundTouch. Stronger, more confident beats contribute more to the final result. This produces the most accurate value on most music because it naturally suppresses weak or ambiguous detections.
-
-$$\text{BPM} = \frac{\sum_i w_i \cdot b_i}{\sum_i w_i}$$
-
-**Mean** *(arithmetic average)*  
-All candidate BPMs are summed and divided by their count, treating every beat interval equally regardless of detector confidence. Works well on very consistent, metronomic music (electronic, techno) but can be pulled off by outliers on live recordings or tracks with tempo drift.
-
-**Median**  
-Candidates are sorted and the middle value is taken. A handful of wildly wrong beat detections won't skew the result, making this a good choice for music with occasional irregular beats — jazz, live performances, or tracks where BPMDetect struggles with a section.
-
-**Mode** *(most frequent integer BPM)*  
-Candidates are rounded to the nearest integer BPM and binned by total weight. The bin with the highest accumulated weight wins, always producing a whole-number result. Best for libraries where you want clean round values and the music has a steady, fixed tempo.
+SoundTouch's estimate is still limited on pop and vocal music (it can be off by an octave, or find no tempo in the first minute); a longer analysis length helps some tracks.
 
 ### Fake Bitrate Detector
 

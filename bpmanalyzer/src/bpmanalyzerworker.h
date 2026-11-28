@@ -34,7 +34,7 @@ class CancellationToken;
 
 /*!
  * Pure computation helper that decodes a track to PCM, feeds the samples to
- * SoundTouch BPMDetect and returns an aggregated BPM value.
+ * SoundTouch BPMDetect and returns its tempo (getBpm()).
  *
  * computeBpm() is safe to call from multiple threads concurrently because
  * each invocation creates its own decoder and BPMDetect instance; there is
