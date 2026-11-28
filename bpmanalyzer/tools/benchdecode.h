@@ -44,8 +44,10 @@ public:
         m_pending += bytes;
         const qsizetype usable = m_pending.size() - m_pending.size() % m_frameBytes;
         std::vector<float> samples(static_cast<std::size_t>(usable) / sizeof(float));
-        std::memcpy(samples.data(), m_pending.constData(), static_cast<std::size_t>(usable));
-        m_pending.remove(0, usable);
+        if(usable > 0) { // memcpy with an empty vector's null data is undefined
+            std::memcpy(samples.data(), m_pending.constData(), static_cast<std::size_t>(usable));
+            m_pending.remove(0, usable);
+        }
         return samples;
     }
 
