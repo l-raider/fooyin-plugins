@@ -97,11 +97,12 @@ struct DetectorParams
     double classifierStrong{0.99};       ///< Convicts a full-band file alone, a wall with one more family
     /*!
      * Lossy input: lossprint kbps / declared kbps below this = fake bitrate.
-     * On 222 genuine LAME/FFmpeg/FDK MP3 and AAC encodes (128-320 kbps, CBR
-     * and VBR) the ratio was 0.91-1.26; on 154 re-encodes from a lower
-     * bitrate 0.40-0.72 (one at 0.93, also caught by its cutoff).
+     * On 222 genuine LAME/FFmpeg/FDK MP3 and AAC encodes of 16 songs
+     * (128-320 kbps, CBR and VBR) the ratio was 0.91-1.26; on 1148 more of
+     * 287 songs 0.82-1.12, with one FDK outlier at 0.74. Re-encodes from a
+     * lower bitrate read 0.40-0.77 (one at 0.93, caught by its cutoff).
      */
-    double lossyBitrateRatio{0.75};
+    double lossyBitrateRatio{0.80};
     /*!
      * Lossy input: at or above this ratio lossprint disputes a low cutoff, and
      * a cutoff-only FakeBitrate becomes Uncertain. Honest 320s of masters
