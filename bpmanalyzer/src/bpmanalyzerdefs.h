@@ -54,7 +54,7 @@ constexpr BpmAlgorithm DefaultAlgorithm = BpmAlgorithm::SoundTouch;
 //! The algorithms the settings offer, in the order shown.
 inline std::span<const BpmAlgorithm> availableAlgorithms()
 {
-    static constexpr std::array Algorithms{BpmAlgorithm::QueenMary, BpmAlgorithm::SoundTouch};
+    static constexpr std::array Algorithms{BpmAlgorithm::BeatThis, BpmAlgorithm::QueenMary, BpmAlgorithm::SoundTouch};
     return Algorithms;
 }
 
@@ -67,7 +67,7 @@ inline QString algorithmName(BpmAlgorithm algorithm)
         case BpmAlgorithm::QueenMary:
             return QStringLiteral("Queen Mary");
         case BpmAlgorithm::BeatThis:
-            return {};
+            return QStringLiteral("Beat This!");
     }
     return {};
 }
