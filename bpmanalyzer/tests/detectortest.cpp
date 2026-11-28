@@ -85,6 +85,7 @@ std::string algorithmName(BpmAlgorithm algorithm)
     switch(algorithm) {
         case BpmAlgorithm::SoundTouch: return "SoundTouch";
         case BpmAlgorithm::QueenMary:  return "QueenMary";
+        case BpmAlgorithm::BeatThis:   return "BeatThis";
     }
     return "Unknown";
 }
@@ -206,7 +207,7 @@ TEST_P(DetectorTest, ConcurrentDetectorsAgreeWithASerialRun)
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(All, DetectorTest, ::testing::Values(BpmAlgorithm::SoundTouch, BpmAlgorithm::QueenMary),
+INSTANTIATE_TEST_SUITE_P(All, DetectorTest, ::testing::Values(BpmAlgorithm::SoundTouch, BpmAlgorithm::QueenMary, BpmAlgorithm::BeatThis),
                          paramName);
 
 TEST(MonoMix, AveragesWholeFramesAndZeroesNonFinite)

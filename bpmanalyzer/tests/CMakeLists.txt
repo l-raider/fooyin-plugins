@@ -28,6 +28,7 @@ bpmanalyzer_add_test(test_detectors detectortest.cpp signalgen.h)
 bpmanalyzer_add_test(test_queenmary queenmarytest.cpp signalgen.h)
 bpmanalyzer_add_test(test_beatthis_frontend beatthisfrontendtest.cpp synth.h btfixture.h)
 bpmanalyzer_add_test(test_beatthis_model beatthismodeltest.cpp synth.h btfixture.h)
+bpmanalyzer_add_test(test_beatthis_detector beatthisdetectortest.cpp synth.h btfixture.h signalgen.h)
 bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h)
 
 bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h)

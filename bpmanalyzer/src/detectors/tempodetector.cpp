@@ -18,6 +18,7 @@
 
 #include "tempodetector.h"
 
+#include "beatthisdetector.h"
 #include "queenmarydetector.h"
 #include "soundtouchdetector.h"
 
@@ -34,6 +35,8 @@ int minimumSampleRate(BpmAlgorithm algorithm)
             return SoundTouchDetector::MinSampleRate;
         case BpmAlgorithm::QueenMary:
             return QueenMaryDetector::MinSampleRate;
+        case BpmAlgorithm::BeatThis:
+            return BeatThisDetector::MinSampleRate;
     }
     return SoundTouchDetector::MinSampleRate;
 }
@@ -51,6 +54,8 @@ std::unique_ptr<TempoDetector> makeDetector(BpmAlgorithm algorithm, int sampleRa
             return std::make_unique<SoundTouchDetector>(sampleRate, channels);
         case BpmAlgorithm::QueenMary:
             return std::make_unique<QueenMaryDetector>(sampleRate, channels);
+        case BpmAlgorithm::BeatThis:
+            return std::make_unique<BeatThisDetector>(sampleRate, channels);
     }
     throw std::invalid_argument{"unknown tempo detection algorithm"};
 }

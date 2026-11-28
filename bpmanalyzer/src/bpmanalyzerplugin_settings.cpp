@@ -46,6 +46,8 @@ QString algorithmLabel(BpmAlgorithm algorithm)
             return BpmAnalyzerSettingsDialog::tr("SoundTouch (fastest)");
         case BpmAlgorithm::QueenMary:
             return BpmAnalyzerSettingsDialog::tr("Queen Mary (qm-dsp)");
+        case BpmAlgorithm::BeatThis:
+            return {};
     }
     return algorithmName(algorithm);
 }
@@ -59,6 +61,8 @@ QString algorithmHint(BpmAlgorithm algorithm)
         case BpmAlgorithm::QueenMary:
             return BpmAnalyzerSettingsDialog::tr("Onset detection, comb filter bank and beat tracking from Queen "
                                                  "Mary University of London, as in Mixxx.");
+        case BpmAlgorithm::BeatThis:
+            return {};
     }
     return {};
 }

@@ -31,6 +31,7 @@ enum class BpmAlgorithm : int
 {
     SoundTouch = 0,
     QueenMary  = 1,
+    BeatThis   = 2,
 };
 
 /*!

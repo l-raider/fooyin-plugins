@@ -66,6 +66,8 @@ inline QString algorithmName(BpmAlgorithm algorithm)
             return QStringLiteral("SoundTouch");
         case BpmAlgorithm::QueenMary:
             return QStringLiteral("Queen Mary");
+        case BpmAlgorithm::BeatThis:
+            return {};
     }
     return {};
 }

@@ -68,6 +68,7 @@ TEST(BenchDecode, ParsesAlgorithmNames)
 {
     EXPECT_EQ(algorithmsFromName(QStringLiteral("soundtouch")), (std::vector{BpmAlgorithm::SoundTouch}));
     EXPECT_EQ(algorithmsFromName(QStringLiteral("queenmary")), (std::vector{BpmAlgorithm::QueenMary}));
+    EXPECT_EQ(algorithmsFromName(QStringLiteral("beatthis")), (std::vector{BpmAlgorithm::BeatThis}));
     EXPECT_EQ(algorithmsFromName(QStringLiteral("all")).size(), availableAlgorithms().size());
     EXPECT_TRUE(algorithmsFromName(QStringLiteral("nonsense")).empty());
 }

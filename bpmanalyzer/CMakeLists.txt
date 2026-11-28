@@ -105,6 +105,10 @@ add_library(
     src/detectors/beatthis/onnxweights.h
     src/detectors/beatthis/onnxweights.cpp
     src/detectors/beatthis/vecmath.h
+    src/detectors/beatthis/postprocessor.h
+    src/detectors/beatthis/postprocessor.cpp
+    src/detectors/beatthisdetector.h
+    src/detectors/beatthisdetector.cpp
     src/bpmanalyzerscanner.h
     src/bpmanalyzerscanner.cpp
     src/bpmanalyzerstyle.h
