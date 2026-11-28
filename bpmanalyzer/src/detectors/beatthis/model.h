@@ -67,15 +67,17 @@ public:
     /*!
      * One pass over a (frames, 128) log-mel spectrogram, row-major. Returns
      * 2·frames logits: the beat logits (beat + downbeat outputs, as SumHead),
-     * then the downbeat logits.
+     * then the downbeat logits. Empty when @p cancelled returned true (it is
+     * polled between the network's stages, about every 0.1 s).
      */
-    [[nodiscard]] std::vector<float> run(std::span<const float> spectrogram, std::size_t frames) const;
+    [[nodiscard]] std::vector<float> run(std::span<const float> spectrogram, std::size_t frames,
+                                         const std::function<bool()>& cancelled = {}) const;
 
     /*!
      * beat_this's split_predict_aggregate(): passes over chunks of 1500
      * frames, zero padded at the piece's edges, keeping each chunk's middle
      * and the earlier chunk where they overlap. Same layout as run(), or
-     * nullopt when @p cancelled returned true between two passes.
+     * nullopt when @p cancelled returned true.
      */
     [[nodiscard]] std::optional<std::vector<float>> logits(std::span<const float> spectrogram, std::size_t frames,
                                                            const std::function<bool()>& cancelled = {}) const;

@@ -401,13 +401,16 @@ std::vector<float> swapOuter(const float* x, std::size_t a, std::size_t b, std::
  * feed-forward across bins for every frame, then across frames for every bin.
  */
 void partial(const Model::Block& block, std::vector<float>& x, std::size_t bins, std::size_t frames,
-             const Rotary& rotary)
+             const Rotary& rotary, const std::function<bool()>& stop = {})
 {
     const std::size_t channels = block.attnF.dim;
     std::vector<float> byFrame = swapOuter(x.data(), bins, frames, channels); // [frames][bins][channels]
     attention(block.attnF, byFrame.data(), frames, bins, rotary);
     feedForward(block.ffF, byFrame.data(), frames * bins);
     x = swapOuter(byFrame.data(), frames, bins, channels);
+    if(stop && stop()) {
+        return; // run() checks again and gives up
+    }
     attention(block.attnT, x.data(), bins, frames, rotary);
     feedForward(block.ffT, x.data(), bins * frames);
 }
@@ -682,8 +685,10 @@ const Model* Model::embedded()
     return model ? &*model : nullptr;
 }
 
-std::vector<float> Model::run(std::span<const float> spectrogram, std::size_t frames) const
+std::vector<float> Model::run(std::span<const float> spectrogram, std::size_t frames,
+                              const std::function<bool()>& cancelled) const
 {
+    const auto stop = [&cancelled] { return cancelled && cancelled(); };
     if(frames == 0 || spectrogram.size() < frames * MelBands) {
         return {};
     }
@@ -703,7 +708,13 @@ std::vector<float> Model::run(std::span<const float> spectrogram, std::size_t fr
     std::size_t bins{StemBins};
     std::size_t channels{StemChannels};
     for(const Block& block : m_blocks) {
-        partial(block, x, bins, frames, rotary);
+        if(stop()) {
+            return {};
+        }
+        partial(block, x, bins, frames, rotary, stop);
+        if(stop()) {
+            return {};
+        }
         x = convolve(block.conv, x.data(), bins, frames, channels, 2);
         bins /= 2;
         channels *= 2;
@@ -725,6 +736,9 @@ std::vector<float> Model::run(std::span<const float> spectrogram, std::size_t fr
 
     // ---- Transformer ----
     for(std::size_t l{0}; l < Layers; ++l) {
+        if(stop()) {
+            return {};
+        }
         attention(m_attention[l], h.data(), 1, frames, rotary);
         feedForward(m_feedForward[l], h.data(), frames);
     }
@@ -773,7 +787,10 @@ std::optional<std::vector<float>> Model::logits(std::span<const float> spectrogr
         std::copy(spectrogram.begin() + lo * static_cast<std::ptrdiff_t>(MelBands),
                   spectrogram.begin() + hi * static_cast<std::ptrdiff_t>(MelBands),
                   padded.begin() + left * static_cast<std::ptrdiff_t>(MelBands));
-        const auto out = run(padded, size);
+        const auto out = run(padded, size, cancelled);
+        if(out.empty()) {
+            return {}; // cancelled
+        }
         if(size <= 2 * BorderFrames) {
             continue;
         }
