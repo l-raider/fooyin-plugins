@@ -148,6 +148,7 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
     const int sampleLength  = settings.sampleLength;
     const bool skipExisting = settings.skipExisting;
     const int precision     = settings.bpmPrecision;
+    const BpmAlgorithm algorithm = settings.algorithm;
 
     // ---- Build result stub ----
     BpmResult result;
@@ -254,13 +255,14 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         endTolerance    = (static_cast<uint64_t>(sampleRate) + 999) / 1000;
     }
 
-    const BpmAlgorithm algorithm = BpmAlgorithm::SoundTouch;
     if(sampleRate < minimumSampleRate(algorithm)) {
         result.status      = BpmResult::Status::Error;
         result.errorString = QObject::tr("Sample rate too low for BPM detection (below %1 kHz)")
                                  .arg(minimumSampleRate(algorithm) / 1000);
         return result;
     }
+
+    result.algorithm = algorithm;
 
     // Detectors report bad input by throwing; an exception escaping this
     // function would reach QtConcurrent and terminate fooyin from the

@@ -37,8 +37,33 @@ using namespace Qt::StringLiterals;
 
 namespace Fooyin::BpmAnalyzer {
 
+namespace {
+
+QString algorithmLabel(BpmAlgorithm algorithm)
+{
+    switch(algorithm) {
+        case BpmAlgorithm::SoundTouch:
+            return BpmAnalyzerSettingsDialog::tr("SoundTouch (fastest)");
+    }
+    return algorithmName(algorithm);
+}
+
+QString algorithmHint(BpmAlgorithm algorithm)
+{
+    switch(algorithm) {
+        case BpmAlgorithm::SoundTouch:
+            return BpmAnalyzerSettingsDialog::tr("Autocorrelation of the beat envelope. Fast, but often off by "
+                                                 "an octave or without a tempo on pop and vocal music.");
+    }
+    return {};
+}
+
+} // namespace
+
 BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
     : QDialog{parent}
+    , m_algorithm{new QComboBox(this)}
+    , m_algorithmHint{new QLabel(this)}
     , m_sampleLength{new QSpinBox(this)}
     , m_skipExisting{new QCheckBox(tr("Skip tracks that already have a BPM tag"), this)}
     , m_bpmPrecision{new QComboBox(this)}
@@ -50,6 +75,33 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
     setModal(true);
 
     const BpmAnalyzerSettings settings = BpmAnalyzerSettings::load();
+
+    // ---- Detection group ----
+    m_algorithm->setObjectName(u"algorithm"_s);
+    m_algorithmHint->setObjectName(u"algorithmHint"_s);
+    m_algorithmHint->setWordWrap(true);
+    for(const BpmAlgorithm algorithm : availableAlgorithms()) {
+        m_algorithm->addItem(algorithmLabel(algorithm), static_cast<int>(algorithm));
+    }
+    const auto updateHint = [this]() {
+        const auto algorithm = algorithmFromValue(m_algorithm->currentData());
+        m_algorithmHint->setText(algorithm ? algorithmHint(*algorithm) : QString{});
+    };
+    QObject::connect(m_algorithm, &QComboBox::currentIndexChanged, this, updateHint);
+    {
+        const int idx = m_algorithm->findData(static_cast<int>(settings.algorithm));
+        m_algorithm->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    updateHint();
+
+    auto* algorithmLayout = new QHBoxLayout;
+    algorithmLayout->addWidget(new QLabel(tr("Algorithm:"), this));
+    algorithmLayout->addWidget(m_algorithm, 1);
+
+    auto* detectionGroup  = new QGroupBox(tr("Detection"), this);
+    auto* detectionLayout = new QVBoxLayout(detectionGroup);
+    detectionLayout->addLayout(algorithmLayout);
+    detectionLayout->addWidget(m_algorithmHint);
 
     // ---- Analysis group ----
     m_sampleLength->setRange(1, 600);
@@ -139,6 +191,7 @@ BpmAnalyzerSettingsDialog::BpmAnalyzerSettingsDialog(QWidget* parent)
 
     // ---- Main layout ----
     auto* mainLayout = new QVBoxLayout(this);
+    mainLayout->addWidget(detectionGroup);
     mainLayout->addWidget(analysisGroup);
     mainLayout->addWidget(outputGroup);
     mainLayout->addWidget(concurrencyGroup);
@@ -154,6 +207,7 @@ void BpmAnalyzerSettingsDialog::accept()
     settings.bpmPrecision      = m_bpmPrecision->currentData().toInt();
     settings.concurrencyAuto   = m_autoConcurrency->isChecked();
     settings.concurrencyCount  = m_concurrencySlider->value();
+    settings.algorithm         = algorithmFromValue(m_algorithm->currentData()).value_or(DefaultAlgorithm);
     settings.save();
 
     done(Accepted);

@@ -50,7 +50,7 @@ bool isSavable(const BpmResult& result)
         && !result.analyzedBpm.isEmpty() && result.analyzedBpm != result.storedBpm;
 }
 
-QString stateTooltip(const BpmResult& result)
+QString stateDescription(const BpmResult& result)
 {
     switch(stateOf(result)) {
         case BpmState::New:
@@ -66,6 +66,15 @@ QString stateTooltip(const BpmResult& result)
             return result.errorString;
     }
     std::unreachable();
+}
+
+QString stateTooltip(const BpmResult& result)
+{
+    QString text = stateDescription(result);
+    if(result.algorithm && result.status != BpmResult::Status::Error) {
+        text += u'\n' + BpmAnalyzerResultsModel::tr("Detected by %1.").arg(algorithmName(*result.algorithm));
+    }
+    return text;
 }
 
 //! Numeric sort key; rows without a value sort below every value.
