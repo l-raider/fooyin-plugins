@@ -40,6 +40,7 @@ struct BpmResult
     Status  status{Status::New};
     QString errorString;  ///< Populated when status == Error
     bool    writable{true};  ///< False when the source cannot store metadata
+    bool    savedTag{false}; ///< The stored BPM was written in this session
 };
 
 } // namespace Fooyin::BpmAnalyzer

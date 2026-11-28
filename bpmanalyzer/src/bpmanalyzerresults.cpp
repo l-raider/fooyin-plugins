@@ -90,7 +90,7 @@ BpmAnalyzerResults::BpmAnalyzerResults(MusicLibrary* library,
     m_resultsView->verticalHeader()->hide();
     m_resultsView->horizontalHeader()->setStretchLastSection(false);
     m_resultsView->horizontalHeader()->setSortIndicatorShown(true);
-    m_resultsView->sortByColumn(static_cast<int>(BpmAnalyzerResultsModel::Column::Filename),
+    m_resultsView->sortByColumn(static_cast<int>(BpmAnalyzerResultsModel::Column::File),
                                 Qt::AscendingOrder);
     m_resultsView->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
 

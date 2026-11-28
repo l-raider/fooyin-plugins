@@ -20,8 +20,13 @@
 
 #include "bpmanalyzerdefs.h"
 
-#include <QFileInfo>
-#include <QString>
+#include <QFont>
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+using namespace Qt::StringLiterals;
 
 namespace Fooyin::BpmAnalyzer {
 
@@ -30,110 +35,203 @@ namespace {
 // Scale a BPM string value by factor; returns the input unchanged on parse failure.
 QString scaleBpmString(const QString& bpmStr, float factor, int precision = 0)
 {
-    bool ok = false;
+    bool ok         = false;
     const float val = bpmStr.toFloat(&ok);
-    if(!ok || val <= 0.0f)
+    if(!ok || val <= 0.0F) {
         return bpmStr;
-
+    }
     return formatBpmValue(val * factor, precision);
 }
 
 //! True when the result warrants writing a tag.
 bool isSavable(const BpmResult& result)
 {
-    return (result.status == BpmResult::Status::New
-            || result.status == BpmResult::Status::Updated)
-        && !result.analyzedBpm.isEmpty()
-        && result.analyzedBpm != result.storedBpm;
+    return (result.status == BpmResult::Status::New || result.status == BpmResult::Status::Updated)
+        && !result.analyzedBpm.isEmpty() && result.analyzedBpm != result.storedBpm;
+}
+
+QString stateTooltip(const BpmResult& result)
+{
+    switch(stateOf(result)) {
+        case BpmState::New:
+            return BpmAnalyzerResultsModel::tr("No BPM tag is stored for this track yet.");
+        case BpmState::Unchanged:
+            return BpmAnalyzerResultsModel::tr("The analysed BPM matches the stored tag.");
+        case BpmState::Changed:
+            return BpmAnalyzerResultsModel::tr("The analysed BPM (%1) differs from the stored tag (%2).")
+                .arg(result.analyzedBpm, result.storedBpm);
+        case BpmState::Skipped:
+            return BpmAnalyzerResultsModel::tr("Not analysed: the track already has a BPM tag.");
+        case BpmState::Error:
+            return result.errorString;
+    }
+    std::unreachable();
+}
+
+//! Numeric sort key; rows without a value sort below every value.
+double bpmSortKey(const QString& bpm)
+{
+    bool ok            = false;
+    const double value = bpm.toDouble(&ok);
+    return ok ? value : -1.0;
 }
 
 } // namespace
 
-BpmAnalyzerResultsModel::BpmAnalyzerResultsModel(QList<BpmResult> results,
-                                                 QObject* parent)
+BpmState stateOf(const BpmResult& result)
+{
+    switch(result.status) {
+        case BpmResult::Status::Error:   return BpmState::Error;
+        case BpmResult::Status::Skipped: return BpmState::Skipped;
+        case BpmResult::Status::New:
+        case BpmResult::Status::Updated:
+            break;
+    }
+    if(result.storedBpm.isEmpty()) {
+        return BpmState::New;
+    }
+    return result.analyzedBpm == result.storedBpm ? BpmState::Unchanged : BpmState::Changed;
+}
+
+QString stateText(BpmState state)
+{
+    switch(state) {
+        case BpmState::New:       return BpmAnalyzerResultsModel::tr("New");
+        case BpmState::Unchanged: return BpmAnalyzerResultsModel::tr("Unchanged");
+        case BpmState::Changed:   return BpmAnalyzerResultsModel::tr("Changed");
+        case BpmState::Skipped:   return BpmAnalyzerResultsModel::tr("Skipped");
+        case BpmState::Error:     return BpmAnalyzerResultsModel::tr("Error");
+    }
+    std::unreachable();
+}
+
+Severity severityOf(const BpmResult& result)
+{
+    switch(stateOf(result)) {
+        case BpmState::New:
+        case BpmState::Unchanged: return Severity::Good;
+        case BpmState::Changed:
+        case BpmState::Error:     return Severity::Warning;
+        case BpmState::Skipped:   return Severity::Neutral;
+    }
+    std::unreachable();
+}
+
+BpmAnalyzerResultsModel::BpmAnalyzerResultsModel(QList<BpmResult> results, QObject* parent)
     : QAbstractTableModel{parent}
     , m_results{std::move(results)}
 { }
 
-QVariant BpmAnalyzerResultsModel::headerData(int section,
-                                             Qt::Orientation orientation,
-                                             int role) const
+QVariant BpmAnalyzerResultsModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
-    if(orientation != Qt::Horizontal || role != Qt::DisplayRole)
+    if(orientation != Qt::Horizontal || role != Qt::DisplayRole) {
         return {};
-
-    switch(static_cast<Column>(section)) {
-        case Column::Filename:    return tr("Filename");
-        case Column::AnalyzedBpm: return tr("Analyzed BPM");
-        case Column::StoredBpm:   return tr("Stored BPM");
-        default:                  return {};
     }
+    switch(static_cast<Column>(section)) {
+        case Column::Status:      return tr("Status");
+        case Column::File:        return tr("File");
+        case Column::AnalyzedBpm: return tr("BPM");
+        case Column::StoredBpm:   return tr("Stored BPM");
+        case Column::Count:       break;
+    }
+    return {};
 }
 
 QVariant BpmAnalyzerResultsModel::data(const QModelIndex& index, int role) const
 {
-    if(!index.isValid())
+    if(!index.isValid() || index.row() >= rowCount()) {
         return {};
-    if(role != Qt::DisplayRole && role != Qt::ToolTipRole)
-        return {};
+    }
 
-    const auto& result = m_results.at(index.row());
+    const BpmResult& result = m_results.at(index.row());
+    const Severity severity = severityOf(result);
+
+    if(role == SeverityRole) {
+        return static_cast<int>(severity);
+    }
 
     switch(static_cast<Column>(index.column())) {
-        case Column::Filename:
-            if(role == Qt::ToolTipRole)
-                return result.track.filepath();
-            return QFileInfo{result.track.filepath()}.fileName();
+        case Column::Status:
+            if(role == Qt::DisplayRole) {
+                return stateText(stateOf(result));
+            }
+            if(role == Qt::DecorationRole) {
+                return severityIcon(severity);
+            }
+            if(role == Qt::ToolTipRole) {
+                return stateTooltip(result);
+            }
+            if(role == Qt::ForegroundRole && severity != Severity::Good && severity != Severity::Neutral) {
+                return severityColour(severity);
+            }
+            if(role == Qt::FontRole) {
+                QFont font;
+                font.setBold(true);
+                return font;
+            }
+            if(role == SortRole) {
+                return severityRank(severity);
+            }
+            break;
+        case Column::File:
+            if(role == Qt::DisplayRole) {
+                return displayFileName(result.track);
+            }
+            if(role == Qt::ToolTipRole) {
+                return result.track.prettyFilepath();
+            }
+            if(role == SortRole) {
+                return displayFileName(result.track).toLower();
+            }
+            break;
         case Column::AnalyzedBpm:
-            return result.analyzedBpm;
+            if(role == Qt::DisplayRole) {
+                return result.analyzedBpm;
+            }
+            if(role == SortRole) {
+                return bpmSortKey(result.analyzedBpm);
+            }
+            if(role == Qt::TextAlignmentRole) {
+                return QVariant{Qt::AlignRight | Qt::AlignVCenter};
+            }
+            break;
         case Column::StoredBpm:
-            return result.storedBpm;
-        default:
-            return {};
+            if(role == Qt::DisplayRole) {
+                return result.storedBpm;
+            }
+            if(role == SortRole) {
+                return bpmSortKey(result.storedBpm);
+            }
+            if(role == Qt::TextAlignmentRole) {
+                return QVariant{Qt::AlignRight | Qt::AlignVCenter};
+            }
+            if(role == Qt::ToolTipRole && result.savedTag) {
+                return tr("Saved in this session");
+            }
+            if(role == Qt::FontRole && result.savedTag) {
+                QFont font;
+                font.setItalic(true);
+                return font;
+            }
+            break;
+        case Column::Count:
+            break;
     }
+
+    if(role == Qt::ToolTipRole && static_cast<Column>(index.column()) != Column::File) {
+        return stateTooltip(result);
+    }
+    return {};
 }
 
 int BpmAnalyzerResultsModel::rowCount(const QModelIndex& parent) const
 {
-    if(parent.isValid())
-        return 0;
-    return static_cast<int>(m_results.size());
+    return parent.isValid() ? 0 : static_cast<int>(m_results.size());
 }
 
 int BpmAnalyzerResultsModel::columnCount(const QModelIndex& parent) const
 {
-    if(parent.isValid())
-        return 0;
-    return static_cast<int>(Column::Count);
-}
-
-void BpmAnalyzerResultsModel::sort(int column, Qt::SortOrder order)
-{
-    beginResetModel();
-
-    std::sort(m_results.begin(), m_results.end(),
-              [column, order](const BpmResult& a, const BpmResult& b) {
-                  const auto col = static_cast<Column>(column);
-                  if(col == Column::AnalyzedBpm || col == Column::StoredBpm) {
-                      const QString& sa = (col == Column::AnalyzedBpm) ? a.analyzedBpm : a.storedBpm;
-                      const QString& sb = (col == Column::AnalyzedBpm) ? b.analyzedBpm : b.storedBpm;
-                      const float fa = sa.toFloat();
-                      const float fb = sb.toFloat();
-                      return order == Qt::AscendingOrder ? (fa < fb) : (fa > fb);
-                  }
-                  QString va, vb;
-                  switch(col) {
-                      case Column::Filename:
-                          va = QFileInfo{a.track.filepath()}.fileName();
-                          vb = QFileInfo{b.track.filepath()}.fileName();
-                          break;
-                      default:
-                          break;
-                  }
-                  return order == Qt::AscendingOrder ? (va < vb) : (va > vb);
-              });
-
-    endResetModel();
+    return parent.isValid() ? 0 : std::to_underlying(Column::Count);
 }
 
 void BpmAnalyzerResultsModel::setResults(QList<BpmResult> results)
@@ -145,34 +243,27 @@ void BpmAnalyzerResultsModel::setResults(QList<BpmResult> results)
 
 void BpmAnalyzerResultsModel::appendResult(const BpmResult& result)
 {
-    const int row = static_cast<int>(m_results.size());
-    beginInsertRows(QModelIndex{}, row, row);
+    const auto row = static_cast<int>(m_results.size());
+    beginInsertRows({}, row, row);
     m_results.append(result);
     endInsertRows();
 }
 
 void BpmAnalyzerResultsModel::scaleBpm(const QList<int>& sourceRows, float factor)
 {
-    for(int row : sourceRows) {
-        if(row < 0 || row >= static_cast<int>(m_results.size()))
+    for(const int row : sourceRows) {
+        if(row < 0 || row >= rowCount()) {
             continue;
-
-        auto& result = m_results[row];
-        if(result.analyzedBpm.isEmpty())
-            continue;
-
-        // Detect precision from the current string
-        int precision = 0;
-        if(result.analyzedBpm.contains(u'.')) {
-            const int dotPos = result.analyzedBpm.lastIndexOf(u'.');
-            precision = static_cast<int>(result.analyzedBpm.size()) - dotPos - 1;
         }
-
-        result.analyzedBpm = scaleBpmString(result.analyzedBpm, factor, precision);
-
-        const QModelIndex first = index(row, 0);
-        const QModelIndex last  = index(row, columnCount() - 1);
-        emit dataChanged(first, last);
+        auto& result = m_results[row];
+        if(result.analyzedBpm.isEmpty()) {
+            continue;
+        }
+        // Keep the precision of the current value.
+        const qsizetype dot = result.analyzedBpm.lastIndexOf(u'.');
+        const int precision = dot < 0 ? 0 : static_cast<int>(result.analyzedBpm.size() - dot - 1);
+        result.analyzedBpm  = scaleBpmString(result.analyzedBpm, factor, precision);
+        emit dataChanged(index(row, 0), index(row, columnCount() - 1));
     }
 }
 
@@ -180,40 +271,30 @@ QList<BpmResult> BpmAnalyzerResultsModel::resultsToSave() const
 {
     QList<BpmResult> toSave;
     for(const auto& result : m_results) {
-        if(!isSavable(result) || !result.writable)
-            continue;
-        toSave.append(result);
+        if(isSavable(result) && result.writable) {
+            toSave.append(result);
+        }
     }
     return toSave;
 }
 
 int BpmAnalyzerResultsModel::nonWritableCount() const
 {
-    int count{0};
-    for(const auto& result : m_results) {
-        if(isSavable(result) && !result.writable)
-            ++count;
-    }
-    return count;
+    return static_cast<int>(
+        std::ranges::count_if(m_results, [](const BpmResult& result) { return isSavable(result) && !result.writable; }));
 }
 
 void BpmAnalyzerResultsModel::markSaved(const QSet<QString>& filepaths)
 {
-    if(filepaths.isEmpty())
-        return;
-
-    for(qsizetype i{0}; i < m_results.size(); ++i) {
-        auto& result = m_results[i];
-        if(!filepaths.contains(result.track.uniqueFilepath()))
+    for(qsizetype row{0}; row < m_results.size(); ++row) {
+        auto& result = m_results[row];
+        if(!filepaths.contains(result.track.uniqueFilepath()) || !isSavable(result)) {
             continue;
-        if(!isSavable(result))
-            continue;
-
+        }
         result.storedBpm = result.analyzedBpm;
         result.status    = BpmResult::Status::Updated;
-        const QModelIndex first = index(static_cast<int>(i), 0);
-        const QModelIndex last  = index(static_cast<int>(i), columnCount() - 1);
-        emit dataChanged(first, last);
+        result.savedTag  = true;
+        emit dataChanged(index(static_cast<int>(row), 0), index(static_cast<int>(row), columnCount() - 1));
     }
 }
 
@@ -222,4 +303,67 @@ const QList<BpmResult>& BpmAnalyzerResultsModel::results() const
     return m_results;
 }
 
+const BpmResult& BpmAnalyzerResultsModel::resultAt(int row) const
+{
+    return m_results.at(row);
+}
+
+QString BpmAnalyzerResultsModel::summary() const
+{
+    std::array<int, 5> counts{};
+    for(const auto& result : m_results) {
+        ++counts[std::to_underlying(stateOf(result))];
+    }
+    const auto count = [&counts](BpmState state) { return counts[std::to_underlying(state)]; };
+
+    QStringList parts{tr("%1 track(s)").arg(m_results.size())};
+    if(const int ok = count(BpmState::New) + count(BpmState::Unchanged); ok > 0) {
+        parts.append(tr("%1 OK").arg(ok));
+    }
+    if(count(BpmState::Changed) > 0) {
+        parts.append(tr("%1 changed").arg(count(BpmState::Changed)));
+    }
+    if(count(BpmState::Skipped) > 0) {
+        parts.append(tr("%1 skipped").arg(count(BpmState::Skipped)));
+    }
+    if(count(BpmState::Error) > 0) {
+        parts.append(tr("%1 failed").arg(count(BpmState::Error)));
+    }
+    return parts.join(u" · "_s);
+}
+
+BpmAnalyzerFilterModel::BpmAnalyzerFilterModel(QObject* parent)
+    : QSortFilterProxyModel{parent}
+{
+    setSortRole(BpmAnalyzerResultsModel::SortRole);
+    setSortCaseSensitivity(Qt::CaseInsensitive);
+}
+
+void BpmAnalyzerFilterModel::setChangedOnly(bool enabled)
+{
+    if(enabled == m_changedOnly) {
+        return;
+    }
+    beginFilterChange();
+    m_changedOnly = enabled;
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+}
+
+bool BpmAnalyzerFilterModel::changedOnly() const
+{
+    return m_changedOnly;
+}
+
+bool BpmAnalyzerFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
+{
+    if(!m_changedOnly) {
+        return true;
+    }
+    const auto severity = static_cast<Severity>(
+        sourceModel()->index(sourceRow, 0, sourceParent).data(BpmAnalyzerResultsModel::SeverityRole).toInt());
+    return severity == Severity::Warning || severity == Severity::Serious || severity == Severity::Critical;
+}
+
 } // namespace Fooyin::BpmAnalyzer
+
+#include "moc_bpmanalyzerresultsmodel.cpp"

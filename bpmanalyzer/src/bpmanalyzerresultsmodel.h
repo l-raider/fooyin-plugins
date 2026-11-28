@@ -19,67 +19,103 @@
 #pragma once
 
 #include "bpmanalyzerresult.h"
+#include "bpmanalyzerstyle.h"
 
 #include <QAbstractTableModel>
 #include <QList>
 #include <QSet>
+#include <QSortFilterProxyModel>
+
+#include <cstdint>
 
 namespace Fooyin::BpmAnalyzer {
+
+//! What a result means for the user, shown in the status column.
+enum class BpmState : uint8_t
+{
+    New,       ///< Analysed; no BPM tag stored yet
+    Unchanged, ///< Analysed; equal to the stored tag
+    Changed,   ///< Analysed; differs from the stored tag
+    Skipped,   ///< A BPM tag exists and skip-existing is on
+    Error,     ///< Decoding or analysis failed
+};
+
+[[nodiscard]] BpmState stateOf(const BpmResult& result);
+[[nodiscard]] QString stateText(BpmState state);
+//! New and Unchanged are good, Changed and Error warnings, Skipped not judged.
+[[nodiscard]] Severity severityOf(const BpmResult& result);
 
 class BpmAnalyzerResultsModel : public QAbstractTableModel
 {
     Q_OBJECT
 
 public:
-    enum class Column
+    enum class Column : uint8_t
     {
-        Filename    = 0,
+        Status = 0,
+        File,
         AnalyzedBpm,
         StoredBpm,
-        Count  // sentinel — keep last
+        Count,
     };
 
-    explicit BpmAnalyzerResultsModel(QList<BpmResult> results,
-                                     QObject* parent = nullptr);
+    //! Stable sort key for every column (numeric for BPM values).
+    static constexpr int SortRole = Qt::UserRole + 1;
+    //! Severity (int) for filtering.
+    static constexpr int SeverityRole = Qt::UserRole + 2;
 
-    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation,
-                                      int role) const override;
+    explicit BpmAnalyzerResultsModel(QList<BpmResult> results = {}, QObject* parent = nullptr);
+
+    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
-    [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex{}) const override;
-    [[nodiscard]] int columnCount(const QModelIndex& parent = QModelIndex{}) const override;
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override;
 
-    void sort(int column, Qt::SortOrder order) override;
-
-    /*! Replaces the entire result set and resets the view. */
+    //! Replaces the entire result set and resets the view.
     void setResults(QList<BpmResult> results);
-
-    /*! Appends a single result incrementally during scanning. */
+    //! Appends a single result incrementally during scanning.
     void appendResult(const BpmResult& result);
 
     /*!
-     * Scales the analyzed BPM for the given source-model rows by factor.
-     * Used to implement Double BPM (factor=2.0) and Halve BPM (factor=0.5).
-     * Only modifies the in-memory model; does NOT write any tags.
+     * Multiplies the analysed BPM of the given source rows by @p factor
+     * (2.0 = double, 0.5 = halve), keeping each value's decimal precision.
+     * Rows without an analysed BPM are left unchanged.
      */
     void scaleBpm(const QList<int>& sourceRows, float factor);
 
-    /*!
-     * Returns results that should be written to tags:
-     *   - Status::New/Updated rows whose analyzed BPM differs from the stored BPM
-     * Skipped, Error and non-writable rows are excluded.
-     */
+    //! Results with an analysed BPM that differs from the stored tag, on writable sources.
     [[nodiscard]] QList<BpmResult> resultsToSave() const;
-
-    /*! Number of otherwise-savable results skipped because their source is not writable. */
+    //! Number of otherwise-savable results skipped because their source is not writable.
     [[nodiscard]] int nonWritableCount() const;
-
-    /*! Transition the saved rows to Updated (storedBpm ← analyzedBpm) after save. */
+    //! Records the analysed BPM as stored after the tags have been written.
     void markSaved(const QSet<QString>& filepaths);
 
     [[nodiscard]] const QList<BpmResult>& results() const;
+    [[nodiscard]] const BpmResult& resultAt(int row) const;
+
+    //! Counts per state for the status line, e.g. "12 track(s) · 10 OK · 2 changed".
+    [[nodiscard]] QString summary() const;
 
 private:
     QList<BpmResult> m_results;
+};
+
+//! Sorts on SortRole and can hide everything but changed and failed rows.
+class BpmAnalyzerFilterModel : public QSortFilterProxyModel
+{
+    Q_OBJECT
+
+public:
+    explicit BpmAnalyzerFilterModel(QObject* parent = nullptr);
+
+    void setChangedOnly(bool enabled);
+    [[nodiscard]] bool changedOnly() const;
+
+protected:
+    [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+
+private:
+    bool m_changedOnly{false};
 };
 
 } // namespace Fooyin::BpmAnalyzer
