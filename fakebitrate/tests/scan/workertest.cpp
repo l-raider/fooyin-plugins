@@ -70,7 +70,9 @@ TEST_F(WorkerTest, DetectsBrickwallTranscode)
     const auto result = analyse(makeTrack(path, 30000));
 
     ASSERT_EQ(result.status, TrackResult::Status::Analysed) << result.error.toStdString();
-    EXPECT_EQ(result.analysis.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.analysis.verdict, LosslessVerdict::Uncertain);  // a wall, but no codec traces
+    ASSERT_TRUE(result.analysis.cutoffHz.has_value());
+    EXPECT_NEAR(*result.analysis.cutoffHz, 16620.0, 150.0);
     EXPECT_EQ(result.analysis.effectiveBits, 16);
     EXPECT_EQ(result.stream.sampleRate, Rate);
     EXPECT_EQ(result.stream.channels, 2);
@@ -96,7 +98,7 @@ TEST_F(WorkerTest, FloatAndS32Formats)
     ASSERT_TRUE(writeRawFile<float>(floatPath, Rate, 2, SampleFormat::F32, stereo));
     auto result = analyse(makeTrack(floatPath, 20000, u"FLAC"_s, 24));
     ASSERT_EQ(result.status, TrackResult::Status::Analysed);
-    EXPECT_EQ(result.analysis.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(result.analysis.verdict, LosslessVerdict::Uncertain);
     EXPECT_EQ(result.analysis.effectiveBits, 0);  // float: depth not measurable
 
     const QString s32Path = m_dir.filePath(u"s32.fbraw"_s);

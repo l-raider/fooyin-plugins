@@ -373,13 +373,20 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
     if(nearNyquist) {
         result.reasons.push_back({.kind = ReasonKind::NearNyquist, .a = wall.cutoffHz});
     }
-    // Near Nyquist a steep, silent, consistent wall is also what a mastering
-    // brick wall (e.g. 20 kHz) looks like; only the codec grid or the
-    // classifier tells them apart.
+    // A steep, silent, consistent wall is also what a band-limited master
+    // looks like (a mastering brick wall near Nyquist, a 32 kHz or broadcast
+    // source lower down); only the codec grid or the classifier tells them
+    // apart. Where the codec tests ran and found nothing the wall alone does
+    // not convict; where they cannot run (a hi-res container, a short track)
+    // it still does, except near Nyquist.
     const int required    = nearNyquist ? 3 : params.convictFamilies;
     const bool telling    = grid.review || classifier.support;
+    const bool needsTraces = nearNyquist || in.grid.measured;
     const bool convicting = grid.strong || (classifier.strong && others >= 1)
-                         || (families >= required && (!nearNyquist || telling));
+                         || (families >= required && (!needsTraces || telling));
+    if(!convicting && !nearNyquist && in.grid.measured && !telling && families >= required) {
+        result.reasons.push_back({.kind = ReasonKind::NoCodecTraces, .a = wall.cutoffHz});
+    }
 
     if(convicting) {
         result.verdict    = LosslessVerdict::LikelyTranscode;

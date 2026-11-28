@@ -239,7 +239,8 @@ TEST_F(GeneratorTest, GeneratesColumnsAndAnalysis)
     const auto error    = finished.first().at(1).toString();
     const auto analysis = finished.first().at(2).value<AnalysisResult>();
     EXPECT_TRUE(error.isEmpty());
-    EXPECT_EQ(analysis.verdict, LosslessVerdict::LikelyTranscode);
+    EXPECT_EQ(analysis.verdict, LosslessVerdict::Uncertain);  // brick-walled noise: a wall without codec traces
+    EXPECT_TRUE(analysis.cutoffHz.has_value());
 }
 
 TEST_F(GeneratorTest, ErrorsAreReported)

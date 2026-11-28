@@ -83,7 +83,7 @@ TEST_F(ScannerTest, ResultsIndependentOfThreadCount)
     const auto single = scan(1);
     ASSERT_EQ(single.size(), s_tracks.size());
     for(std::size_t i{0}; i < s_tracks.size(); ++i) {
-        const auto expected = i % 2 == 0 ? LosslessVerdict::LikelyTranscode : LosslessVerdict::Genuine;
+        const auto expected = i % 2 == 0 ? LosslessVerdict::Uncertain : LosslessVerdict::Genuine;
         EXPECT_EQ(single.at(s_tracks[i].filepath()), expected) << i;
     }
     EXPECT_EQ(scan(4), single);

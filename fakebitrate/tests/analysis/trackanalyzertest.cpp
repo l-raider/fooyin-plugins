@@ -48,10 +48,18 @@ AnalysisResult analyse(const std::vector<float>& mono, const StreamInfo& stream 
     return analyzer.finish();
 }
 
-TEST(TrackAnalyzer, BrickwallTranscodeEndToEnd)
+TEST(TrackAnalyzer, BrickwallEndToEnd)
 {
-    const auto result = analyse(Gen::shapedNoise(Rate, 40.0, Gen::brickwall(16620.0), 31));
-    EXPECT_EQ(result.verdict, LosslessVerdict::LikelyTranscode);
+    // Brick-walled noise has a transcode's wall but no codec traces: the
+    // codec tests run and clear it, so it is only Uncertain...
+    const auto noise  = Gen::shapedNoise(Rate, 40.0, Gen::brickwall(16620.0), 31);
+    const auto result = analyse(noise);
+    EXPECT_EQ(result.verdict, LosslessVerdict::Uncertain);
+    EXPECT_TRUE(result.hasReason(ReasonKind::NoCodecTraces));
+    // ...while with the codec tests off the wall convicts as before.
+    TrackAnalyzer noGrid{cdStream(), AnalysisOptions{.checkCodecGrid = false}};
+    noGrid.addFloat(Gen::toStereo(noise));
+    EXPECT_EQ(noGrid.finish().verdict, LosslessVerdict::LikelyTranscode);
     ASSERT_TRUE(result.cutoffHz.has_value());
     EXPECT_NEAR(*result.cutoffHz, 16620.0, 150.0);
     EXPECT_NE(result.sourceEstimate.find("MP3 128k"), std::string::npos);
