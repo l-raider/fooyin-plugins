@@ -18,6 +18,12 @@ option(BPMANALYZER_BUILD_TESTS "Build the bpmanalyzer unit tests" ON)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
 
+# No errno from maths functions: nothing reads it, and without this flag GCC
+# keeps libm calls such as sqrtf just to set it. glibc 2.43 versioned sqrtf
+# and friends, which would stop the plugin loading in older runtimes such as
+# fooyin's Flatpak (glibc 2.32; see fakebitrate/CMakeLists.txt).
+add_compile_options(-fno-math-errno)
+
 find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Concurrent Widgets)
 

@@ -176,7 +176,8 @@ std::vector<float> logMelSpectrogram(std::span<const float> samples)
         }
         fft.forward(frame.data(), re.data(), im.data());
         for(std::size_t k{0}; k < static_cast<std::size_t>(Bins); ++k) {
-            magnitude[k] = std::hypot(re[k], im[k]) * scale;
+            // Not std::hypot, which glibc 2.35 versioned (the Flatpak has 2.32).
+            magnitude[k] = std::sqrt(re[k] * re[k] + im[k] * im[k]) * scale;
         }
         float* row = out.data() + f * MelBands;
         for(std::size_t m{0}; m < static_cast<std::size_t>(MelBands); ++m) {
