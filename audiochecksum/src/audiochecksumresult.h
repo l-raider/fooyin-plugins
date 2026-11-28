@@ -41,6 +41,7 @@ struct ChecksumResult
     Status status{Status::New};
     QString errorString;     // populated only when status == Error
     bool writable{true};     // false when the source cannot store metadata
+    bool savedTag{false};    // the stored checksum was written in this session
 };
 
 } // namespace Fooyin::AudioChecksum

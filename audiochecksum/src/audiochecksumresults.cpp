@@ -107,7 +107,7 @@ AudioChecksumResults::AudioChecksumResults(MusicLibrary* library,
     m_resultsView->verticalHeader()->hide();
     m_resultsView->horizontalHeader()->setStretchLastSection(false);
     m_resultsView->horizontalHeader()->setSortIndicatorShown(true);
-    m_resultsView->sortByColumn(static_cast<int>(AudioChecksumResultsModel::Column::Filename),
+    m_resultsView->sortByColumn(static_cast<int>(AudioChecksumResultsModel::Column::File),
                                 Qt::AscendingOrder);
     m_resultsView->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
 
@@ -396,7 +396,7 @@ void AudioChecksumResults::exportToCsv()
     out.setGenerateByteOrderMark(true);
 
     const int columns     = m_proxyModel->columnCount();
-    const int filenameCol = static_cast<int>(AudioChecksumResultsModel::Column::Filename);
+    const int filenameCol = static_cast<int>(AudioChecksumResultsModel::Column::File);
     QStringList fields;
     fields.reserve(columns);
 

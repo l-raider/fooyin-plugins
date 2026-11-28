@@ -19,47 +19,55 @@
 #pragma once
 
 #include "audiochecksumresult.h"
+#include "audiochecksumstyle.h"
 
 #include <QAbstractTableModel>
 #include <QList>
 #include <QSet>
+#include <QSortFilterProxyModel>
+
+#include <cstdint>
 
 namespace Fooyin::AudioChecksum {
+
+//! Severity of a result: Match is good, Mismatch critical, Error a warning, New not judged.
+[[nodiscard]] Severity severityOf(const ChecksumResult& result);
+[[nodiscard]] QString statusText(ChecksumResult::Status status);
 
 class AudioChecksumResultsModel : public QAbstractTableModel
 {
     Q_OBJECT
 
 public:
-    enum class Column
+    enum class Column : uint8_t
     {
-        Filename = 0,
+        Status = 0,
+        File,
         Algorithm,
         ComputedHash,
         StoredHash,
-        Status,
-        Count  // sentinel — keep last
+        Count,
     };
 
-    explicit AudioChecksumResultsModel(QList<ChecksumResult> results,
-                                       QObject* parent = nullptr);
+    //! Stable sort key for every column.
+    static constexpr int SortRole = Qt::UserRole + 1;
+    //! Severity (int) for filtering.
+    static constexpr int SeverityRole = Qt::UserRole + 2;
 
-    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation,
-                                      int role) const override;
+    explicit AudioChecksumResultsModel(QList<ChecksumResult> results = {}, QObject* parent = nullptr);
+
+    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
-    [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex{}) const override;
-    [[nodiscard]] int columnCount(const QModelIndex& parent = QModelIndex{}) const override;
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override;
 
-    void sort(int column, Qt::SortOrder order) override;
-
-    /*! Replaces the entire result set and resets the view. */
+    //! Replaces the entire result set and resets the view.
     void setResults(QList<ChecksumResult> results);
-
-    /*! Appends a single result incrementally during scanning. */
+    //! Appends a single result incrementally during scanning.
     void appendResult(const ChecksumResult& result);
 
     /*!
-     * Returns those results whose status warrants writing a tag:
+     * Results whose status warrants writing a tag:
      *   - New      → write computed hash for the first time
      *   - Mismatch → update the stored hash to the newly computed value
      *
@@ -67,17 +75,37 @@ public:
      * whose source cannot store metadata are excluded.
      */
     [[nodiscard]] QList<ChecksumResult> resultsToSave() const;
-
-    /*! Number of otherwise-savable results skipped because their source is not writable. */
+    //! Number of otherwise-savable results skipped because their source is not writable.
     [[nodiscard]] int nonWritableCount() const;
-
-    /*! Mark the saved New/Mismatch results as Match after tags have been written. */
+    //! Marks the saved New/Mismatch results as Match after tags have been written.
     void markSaved(const QSet<QString>& filepaths);
 
     [[nodiscard]] const QList<ChecksumResult>& results() const;
+    [[nodiscard]] const ChecksumResult& resultAt(int row) const;
+
+    //! Counts per status for the status line, e.g. "12 track(s) · 10 OK · 2 mismatched".
+    [[nodiscard]] QString summary() const;
 
 private:
     QList<ChecksumResult> m_results;
+};
+
+//! Sorts on SortRole and can hide everything but mismatches and errors.
+class AudioChecksumFilterModel : public QSortFilterProxyModel
+{
+    Q_OBJECT
+
+public:
+    explicit AudioChecksumFilterModel(QObject* parent = nullptr);
+
+    void setProblemsOnly(bool enabled);
+    [[nodiscard]] bool problemsOnly() const;
+
+protected:
+    [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+
+private:
+    bool m_problemsOnly{false};
 };
 
 } // namespace Fooyin::AudioChecksum
