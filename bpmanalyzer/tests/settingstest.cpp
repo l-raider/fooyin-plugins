@@ -196,5 +196,25 @@ TEST(AlgorithmSetting, CsvAndTooltipNameTheAlgorithm)
     EXPECT_FALSE(model.index(1, 0).data(Qt::ToolTipRole).toString().contains(u"SoundTouch"_s));
 }
 
+// Beat This! peaks at about 70 MB per analysis, so a scan with it is capped at
+// MaxBeatThisThreads; the lighter detectors use the configured count.
+TEST(AlgorithmSetting, BeatThisCapsTheThreadCount)
+{
+    BpmAnalyzerSettings settings;
+    settings.concurrencyAuto  = false;
+    settings.concurrencyCount = MaxBeatThisThreads + 16;
+
+    settings.algorithm = BpmAlgorithm::BeatThis;
+    EXPECT_EQ(settings.threadCount(), MaxBeatThisThreads);
+    settings.concurrencyCount = 2;
+    EXPECT_EQ(settings.threadCount(), 2);
+
+    settings.concurrencyCount = MaxBeatThisThreads + 16;
+    for(const auto algorithm : {BpmAlgorithm::SoundTouch, BpmAlgorithm::QueenMary}) {
+        settings.algorithm = algorithm;
+        EXPECT_EQ(settings.threadCount(), MaxBeatThisThreads + 16);
+    }
+}
+
 } // namespace
 } // namespace Fooyin::BpmAnalyzer::TestSupport
