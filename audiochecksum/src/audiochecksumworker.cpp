@@ -45,8 +45,8 @@ namespace Fooyin::AudioChecksum {
 
 namespace {
 
-//! CD audio sector size in frames (1/75 s at 44100 Hz), matching AccurateRip.
-constexpr uint64_t FramesPerSector = 588;
+//! CUE sectors are 1/75 s at every sample rate (588 frames only at 44.1 kHz).
+constexpr uint64_t SectorsPerSecond = 75;
 
 bool matchesNativeWidth(SampleFormat format, int bitDepth)
 {
@@ -120,18 +120,24 @@ std::optional<uint64_t> cueSectorProperty(const Track& track, const char* name)
     return ok ? std::optional<uint64_t>{sector} : std::optional<uint64_t>{};
 }
 
-uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+//! Frames in @p time units of 1/@p unitsPerSecond s, as fooyin's AudioVerifier converts them.
+uint64_t framesForTime(uint64_t time, int sampleRate, uint64_t unitsPerSecond)
 {
     if(sampleRate <= 0) {
         return 0;
     }
 
     const auto rate = static_cast<uint64_t>(sampleRate);
-    if(durationMs > std::numeric_limits<uint64_t>::max() / rate) {
+    if(time > std::numeric_limits<uint64_t>::max() / rate) {
         return std::numeric_limits<uint64_t>::max();
     }
 
-    return durationMs * rate / 1000;
+    return time * rate / unitsPerSecond;
+}
+
+uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+{
+    return framesForTime(durationMs, sampleRate, 1000);
 }
 
 AudioBuffer trimBuffer(const AudioBuffer& buffer, uint64_t frames)
@@ -178,13 +184,18 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
 
     const AudioChecksumSettings settings = AudioChecksumSettings::load();
 
-    // Use fooyin's canonical editability check so CUE-bounded tracks (whose
-    // metadata belongs to the shared container file) are never written.
-    result.writable = track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
+    // CUE tracks and chapters share one container file: writing would put
+    // every segment's checksum (and its title and number) into the same tags.
+    // isMetadataEditable() only rejects CUE tracks.
+    result.writable = !track.isBoundedSegment() && track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
 
-    // Retrieve any stored tag from the track
+    // Retrieve any stored tag from the track. A segment inherits the
+    // container's tags (fooyin copies them into every CUE track and chapter),
+    // so a stored value there is the whole file's checksum, not the
+    // segment's. This plugin never writes segments, so ignore it; that also
+    // ignores a per-track CUE_TRACKnn_ value from an embedded cue sheet.
     const QStringList storedValues = track.extraTag(settings.tagField);
-    if(!storedValues.isEmpty())
+    if(!storedValues.isEmpty() && !track.isBoundedSegment())
         result.storedHash = storedValues.first().toLower();
 
     // Decode and hash. ForConversion selects the offline source policy,
@@ -255,15 +266,21 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
         decoder->seek(track.offset());
     }
 
-    uint64_t framesToSkip = cueStartSector.value_or(0) * FramesPerSector;
+    uint64_t framesToSkip = framesForTime(cueStartSector.value_or(0), fmt.sampleRate(), SectorsPerSecond);
     std::optional<uint64_t> framesRemaining;
+    // Chapter bounds are rounded to the nearest millisecond, so the last
+    // chapter can end up to one ms after the audio does (fooyin's
+    // AudioVerifier allows the same). CUE sectors are exact.
+    uint64_t endTolerance{0};
 
     if(cueStartSector && cueEndSector) {
-        framesRemaining = (*cueEndSector - *cueStartSector) * FramesPerSector;
+        framesRemaining = framesForTime(*cueEndSector, fmt.sampleRate(), SectorsPerSecond) - framesToSkip;
     }
     else if(track.isBoundedSegment() && track.duration() > 0 && !cueStartSector) {
         framesRemaining = framesForDuration(track.duration(), fmt.sampleRate());
+        endTolerance    = (static_cast<uint64_t>(fmt.sampleRate()) + 999) / 1000;
     }
+    uint64_t hashedFrames{0};
 
     // Target format for the non-canonical path: same decoder format but S16.
     // Copying the format preserves channel count/layout/rate so that
@@ -289,7 +306,8 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
         }
 
         if(read.status == AudioDecoder::ReadStatus::EndOfStream) {
-            if(framesToSkip > 0 || (framesRemaining && *framesRemaining > 0)) {
+            const bool withinTolerance = framesRemaining && hashedFrames > 0 && *framesRemaining <= endTolerance;
+            if(framesToSkip > 0 || (framesRemaining && *framesRemaining > 0 && !withinTolerance)) {
                 result.status      = ChecksumResult::Status::Error;
                 result.errorString = QObject::tr("Decoder ended before the track segment was complete");
                 return result;
@@ -324,6 +342,7 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
             result.errorString = QObject::tr("Could not convert decoded audio to 16-bit PCM");
             return result;
         }
+        hashedFrames += static_cast<uint64_t>(buffer.frameCount());
 
         if(framesRemaining && *framesRemaining == 0) {
             break;
