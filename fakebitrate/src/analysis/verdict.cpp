@@ -386,11 +386,14 @@ void decideLosslessWall(const VerdictInputs& in, const DetectorParams& params, c
     // looks like (a mastering brick wall near Nyquist, a 32 kHz or broadcast
     // source lower down); only the codec grid or the classifier tells them
     // apart. Where the codec tests read the file and found nothing the wall
-    // alone does not convict; where they give no reading (a hi-res
-    // container, a short track) it still does, except near Nyquist.
+    // alone does not convict; where they give no reading (a short track) or
+    // cannot see a grid (above 48 kHz the lossy source was resampled, which
+    // erases it) it still does, except near Nyquist.
     const int required    = nearNyquist ? 3 : params.convictFamilies;
     const bool telling    = grid.review || classifier.support;
-    const bool gridRead    = grid.ratio.has_value() || grid.steps.has_value();
+    constexpr int HighestLossyRate = 48000;
+    const bool gridRead            = in.stream.sampleRate <= HighestLossyRate
+                         && (grid.ratio.has_value() || grid.steps.has_value());
     const bool needsTraces = nearNyquist || gridRead;
     const bool convicting = grid.strong || (classifier.strong && others >= 1)
                          || (families >= required && (!needsTraces || telling));

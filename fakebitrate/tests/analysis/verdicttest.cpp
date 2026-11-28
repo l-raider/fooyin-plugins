@@ -671,6 +671,12 @@ TEST(Verdict, CleanCodecTestsLeaveAWallUncertain)
     EXPECT_FALSE(unmeasured.hasReason(ReasonKind::NoCodecTraces));
     // Nor when they ran without a reading: no grid model for the rate.
     EXPECT_EQ(decide(withGrid(transcodeInputs(), {}), DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
+    // Nor above 48 kHz: a lossy source was resampled to get there, which
+    // erases its frame grid, so a clean reading proves nothing.
+    auto hires                 = withGrid(transcodeInputs(), 1.3, 1.3);
+    hires.stream.sampleRate    = 96000;
+    hires.stream.containerBits = 24;
+    EXPECT_EQ(decide(hires, DetectorParams{}).verdict, LosslessVerdict::LikelyTranscode);
 }
 
 //! A full-band 320 kbps MP3 with a lossprint reading of @p kbps.
