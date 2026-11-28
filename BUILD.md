@@ -42,8 +42,10 @@ cd fooyin-plugins/bpmanalyzer
 ./build.sh
 ```
 
-`fakebitrate` builds its tests by default (needs `gtest-devel` / `libgtest-dev`
-and Qt6 Test). Extra `build.sh` options:
+All three plugins build their tests by default (needs `gtest-devel` /
+`libgtest-dev` and Qt6 Test). Every `build.sh` takes `--test` (build and run
+the suite with ctest) and `--no-tests` (plugin only). Extra `fakebitrate`
+options:
 
 ```bash
 cd fooyin-plugins/fakebitrate

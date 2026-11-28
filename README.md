@@ -14,6 +14,7 @@ Configurable under **Settings → Plugins → "plugin name"**.
 
 - MD5 checksum scanner for selected tracks, accessible via **right-click → Utilities → Audio Checksum…**.  
 - FLAC files are checked against the embedded STREAMINFO MD5.  
+- Results window in the same style as the Fake Bitrate Detector: status icons (match, mismatch, new, error), mismatches and errors sorted first, a "problems only" filter and CSV export.
 - Configureable tag name for checksum data
 - Configureable concurrency for file processing
 - Currently only tested on FLAC and MP3 files.  
@@ -23,6 +24,7 @@ Configurable under **Settings → Plugins → "plugin name"**.
 - BPM scanner for selected tracks, accessible via **right-click → Utilities → BPM Analyzer…**.
 - Decodes audio directly and feeds samples into SoundTouch's BPMDetect engine.
 - Writes the result to the standard `BPM` tag.
+- Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export.
 - Configurable analysis length, BPM precision, concurrency, and aggregation method.
 
 #### Aggregation methods

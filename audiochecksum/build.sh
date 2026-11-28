@@ -14,6 +14,8 @@
 # Usage:
 #   ./build.sh                        # auto-detects fooyin install prefix
 #   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
+#   ./build.sh --test                 # build and run the test suite (needs GoogleTest and Qt6 Test)
+#   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --install              # also install plugin after building
 #   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
 #   ./build.sh --debug                # Debug build instead of Release
@@ -27,6 +29,8 @@ BUILD_TYPE="Release"
 FOOYIN_PREFIX=""
 DO_INSTALL=false
 DO_INSTALL_FLATPAK=false
+DO_TEST=false
+BUILD_TESTS=ON
 # Build directory used when building fooyin from the submodule
 FOOYIN_SUBMODULE_BUILD="${REPO_ROOT}/../fooyin/build"
 
@@ -36,6 +40,14 @@ while [[ $# -gt 0 ]]; do
         --prefix)
             FOOYIN_PREFIX="$2"
             shift 2
+            ;;
+        --test)
+            DO_TEST=true
+            shift
+            ;;
+        --no-tests)
+            BUILD_TESTS=OFF
+            shift
             ;;
         --install)
             DO_INSTALL=true
@@ -55,7 +67,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --help|-h)
-            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -110,11 +122,21 @@ cmake -S "${SCRIPT_DIR}" \
       -B "${BUILD_DIR}" \
       -G Ninja \
       -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+      -DAUDIOCHECKSUM_BUILD_TESTS="${BUILD_TESTS}" \
       "${CMAKE_EXTRA_ARGS[@]}"
 
 # ---- Build ----
 echo "Building..."
 cmake --build "${BUILD_DIR}" -- -j"$(nproc)"
+
+if [[ "${DO_TEST}" == true ]]; then
+    if [[ "${BUILD_TESTS}" != ON ]]; then
+        echo "--test needs the tests; drop --no-tests." >&2
+        exit 1
+    fi
+    echo "Running tests..."
+    ctest --test-dir "${BUILD_DIR}" --output-on-failure -j"$(nproc)"
+fi
 
 echo ""
 echo "Build complete. Plugin library is in:"
