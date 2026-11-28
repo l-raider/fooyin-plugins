@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
@@ -90,8 +91,11 @@ convertToSoundTouchSamples(const AudioBuffer& buf)
 constexpr float kMinBpm = 45.0f;
 constexpr float kMaxBpm = 190.0f;
 
-//! CD audio sector size in frames (1/75 s at 44100 Hz), matching AccurateRip.
-constexpr uint64_t FramesPerSector = 588;
+//! CUE sectors are 1/75 s at every sample rate (588 frames only at 44.1 kHz).
+constexpr uint64_t SectorsPerSecond = 75;
+
+//! BPMDetect throws below this rate.
+constexpr int MinSampleRate = 8000;
 
 std::optional<uint64_t> cueSectorProperty(const Track& track, const char* name)
 {
@@ -106,18 +110,24 @@ std::optional<uint64_t> cueSectorProperty(const Track& track, const char* name)
     return ok ? std::optional<uint64_t>{sector} : std::optional<uint64_t>{};
 }
 
-uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+//! Frames in @p time units of 1/@p unitsPerSecond s, as fooyin's AudioVerifier converts them.
+uint64_t framesForTime(uint64_t time, int sampleRate, uint64_t unitsPerSecond)
 {
     if(sampleRate <= 0) {
         return 0;
     }
 
     const auto rate = static_cast<uint64_t>(sampleRate);
-    if(durationMs > std::numeric_limits<uint64_t>::max() / rate) {
+    if(time > std::numeric_limits<uint64_t>::max() / rate) {
         return std::numeric_limits<uint64_t>::max();
     }
 
-    return durationMs * rate / 1000;
+    return time * rate / unitsPerSecond;
+}
+
+uint64_t framesForDuration(uint64_t durationMs, int sampleRate)
+{
+    return framesForTime(durationMs, sampleRate, 1000);
 }
 
 AudioBuffer trimBuffer(const AudioBuffer& buffer, uint64_t frames)
@@ -280,12 +290,15 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         return result;
     }
 
-    // Use fooyin's canonical editability check so CUE-bounded tracks (whose
-    // metadata belongs to the shared container file) are never written.
-    result.writable = track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
+    // CUE tracks and chapters share one container file: writing would put
+    // every segment's BPM (and its title and number) into the same tags.
+    // isMetadataEditable() only rejects CUE tracks.
+    result.writable = !track.isBoundedSegment() && track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
 
+    // A segment inherits the container's tags (fooyin copies them into every
+    // CUE track and chapter), so a BPM there belongs to the whole file.
     const QStringList existingBpm = track.extraTag(QLatin1String{BpmTagField});
-    if(!existingBpm.isEmpty())
+    if(!existingBpm.isEmpty() && !track.isBoundedSegment())
         result.storedBpm = existingBpm.first();
 
     if(skipExisting && !result.storedBpm.isEmpty()) {
@@ -349,116 +362,136 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
         decoder->seek(track.offset());
     }
 
-    uint64_t framesToSkip = cueStartSector.value_or(0) * FramesPerSector;
+    uint64_t framesToSkip = framesForTime(cueStartSector.value_or(0), sampleRate, SectorsPerSecond);
     std::optional<uint64_t> framesRemaining;
+    // Chapter bounds are rounded to the nearest millisecond, so a chapter can
+    // end up to one ms after the audio does (fooyin's AudioVerifier allows
+    // the same). CUE sectors are exact.
+    uint64_t endTolerance{0};
 
     if(cueStartSector && cueEndSector) {
-        framesRemaining = (*cueEndSector - *cueStartSector) * FramesPerSector;
+        framesRemaining = framesForTime(*cueEndSector, sampleRate, SectorsPerSecond) - framesToSkip;
 
         // BPM analysis tolerates approximate alignment, so avoid decoding and
         // discarding the whole file prefix for every CUE track by seeking to
-        // the segment start when the decoder supports it. The sector -> ms
-        // conversion assumes CD audio (588 frames/sector at the decoded rate).
+        // the segment start when the decoder supports it.
         if(decoder->isSeekable()) {
-            const uint64_t startMs
-                = *cueStartSector * FramesPerSector * 1000 / static_cast<uint64_t>(sampleRate);
-            decoder->seek(startMs);
+            decoder->seek(*cueStartSector * 1000 / SectorsPerSecond);
             framesToSkip = 0;
         }
     }
     else if(track.isBoundedSegment() && track.duration() > 0 && !cueStartSector) {
         framesRemaining = framesForDuration(track.duration(), sampleRate);
+        endTolerance    = (static_cast<uint64_t>(sampleRate) + 999) / 1000;
     }
 
-    // ---- Initialise BPMDetect ----
-    // Feed the full interleaved channel data; BPMDetect mixes down to mono
-    // internally via its decimator, so no separate mono conversion is needed.
-    soundtouch::BPMDetect detector(inputChans, sampleRate);
-
-    // ---- Decode and feed samples ----
-    const qint64 maxFrames       = static_cast<qint64>(sampleLength) * sampleRate;
-    qint64       framesProcessed = 0;
-
-    constexpr size_t ChunkBytes = 65536;
-    while(!token.isCancelled() && framesProcessed < maxFrames) {
-        auto read = decoder->readAudio(ChunkBytes);
-
-        if(read.status == AudioDecoder::ReadStatus::NeedMoreInput) {
-            continue;
-        }
-
-        if(read.status == AudioDecoder::ReadStatus::Error) {
-            result.status      = BpmResult::Status::Error;
-            result.errorString = read.error.isEmpty() ? QObject::tr("Decoder error") : read.error;
-            return result;
-        }
-
-        if(read.status == AudioDecoder::ReadStatus::EndOfStream) {
-            if(framesToSkip > 0 || (framesRemaining && *framesRemaining > 0)) {
-                result.status      = BpmResult::Status::Error;
-                result.errorString = QObject::tr("Decoder ended before the track segment was complete");
-                return result;
-            }
-            break;
-        }
-
-        AudioBuffer buf = std::move(read.buffer);
-        if(!buf.isValid()) {
-            result.status      = BpmResult::Status::Error;
-            result.errorString = QObject::tr("Decoder returned invalid audio");
-            return result;
-        }
-
-        if(framesToSkip > 0) {
-            const uint64_t skipped
-                = std::min<uint64_t>(framesToSkip, static_cast<uint64_t>(buf.frameCount()));
-            buf = removeLeadingFrames(buf, skipped);
-            framesToSkip -= skipped;
-            if(!buf.isValid()) {
-                continue;
-            }
-        }
-
-        if(framesRemaining) {
-            buf = trimBuffer(buf, *framesRemaining);
-            *framesRemaining -= static_cast<uint64_t>(buf.frameCount());
-        }
-
-        auto samples = convertToSoundTouchSamples(buf);
-        if(!samples) {
-            result.status      = BpmResult::Status::Error;
-            result.errorString = QObject::tr("Audio format conversion failed");
-            return result;
-        }
-
-        if(!samples->empty()) {
-            // inputSamples' count is in *frames*; each frame holds `inputChans`
-            // interleaved values. Passing the sample count would make SoundTouch
-            // read `channels` values per frame and walk past the buffer.
-            const auto frameCount = static_cast<int>(samples->size() / inputChans);
-            detector.inputSamples(samples->data(), frameCount);
-        }
-
-        framesProcessed += buf.frameCount();
-
-        if(framesRemaining && *framesRemaining == 0) {
-            break;
-        }
-    }
-
-    if(token.isCancelled()) {
+    if(sampleRate < MinSampleRate) {
         result.status      = BpmResult::Status::Error;
-        result.errorString = QObject::tr("Cancelled");
+        result.errorString = QObject::tr("Sample rate too low for BPM detection (below 8 kHz)");
         return result;
     }
 
-    // ---- Extract BPM ----
-    // getBpm() is the direct autocorrelation result; used as fallback.
-    const float directBpm = detector.getBpm();
+    // SoundTouch reports bad input by throwing; an exception escaping this
+    // function would reach QtConcurrent and terminate fooyin from the
+    // scanner's destructor.
+    float bpm{0.0F};
+    try {
+        // ---- Initialise BPMDetect ----
+        // Feed the full interleaved channel data; BPMDetect mixes down to mono
+        // internally via its decimator, so no separate mono conversion is needed.
+        soundtouch::BPMDetect detector(inputChans, sampleRate);
 
-    // Build inter-beat BPM candidates for configurable aggregation.
-    const auto candidates = buildCandidates(detector);
-    const float bpm = applyAggregation(candidates, directBpm, method);
+        // ---- Decode and feed samples ----
+        const qint64 maxFrames       = static_cast<qint64>(sampleLength) * sampleRate;
+        qint64       framesProcessed = 0;
+
+        constexpr size_t ChunkBytes = 65536;
+        while(!token.isCancelled() && framesProcessed < maxFrames) {
+            auto read = decoder->readAudio(ChunkBytes);
+
+            if(read.status == AudioDecoder::ReadStatus::NeedMoreInput) {
+                continue;
+            }
+
+            if(read.status == AudioDecoder::ReadStatus::Error) {
+                result.status      = BpmResult::Status::Error;
+                result.errorString = read.error.isEmpty() ? QObject::tr("Decoder error") : read.error;
+                return result;
+            }
+
+            if(read.status == AudioDecoder::ReadStatus::EndOfStream) {
+                const bool withinTolerance = framesRemaining && framesProcessed > 0 && *framesRemaining <= endTolerance;
+                if(framesToSkip > 0 || (framesRemaining && *framesRemaining > 0 && !withinTolerance)) {
+                    result.status      = BpmResult::Status::Error;
+                    result.errorString = QObject::tr("Decoder ended before the track segment was complete");
+                    return result;
+                }
+                break;
+            }
+
+            AudioBuffer buf = std::move(read.buffer);
+            if(!buf.isValid()) {
+                result.status      = BpmResult::Status::Error;
+                result.errorString = QObject::tr("Decoder returned invalid audio");
+                return result;
+            }
+
+            if(framesToSkip > 0) {
+                const uint64_t skipped
+                    = std::min<uint64_t>(framesToSkip, static_cast<uint64_t>(buf.frameCount()));
+                buf = removeLeadingFrames(buf, skipped);
+                framesToSkip -= skipped;
+                if(!buf.isValid()) {
+                    continue;
+                }
+            }
+
+            if(framesRemaining) {
+                buf = trimBuffer(buf, *framesRemaining);
+                *framesRemaining -= static_cast<uint64_t>(buf.frameCount());
+            }
+
+            auto samples = convertToSoundTouchSamples(buf);
+            if(!samples) {
+                result.status      = BpmResult::Status::Error;
+                result.errorString = QObject::tr("Audio format conversion failed");
+                return result;
+            }
+
+            if(!samples->empty()) {
+                // inputSamples' count is in *frames*; each frame holds `inputChans`
+                // interleaved values. Passing the sample count would make SoundTouch
+                // read `channels` values per frame and walk past the buffer.
+                const auto frameCount = static_cast<int>(samples->size() / inputChans);
+                detector.inputSamples(samples->data(), frameCount);
+            }
+
+            framesProcessed += buf.frameCount();
+
+            if(framesRemaining && *framesRemaining == 0) {
+                break;
+            }
+        }
+
+        if(token.isCancelled()) {
+            result.status      = BpmResult::Status::Error;
+            result.errorString = QObject::tr("Cancelled");
+            return result;
+        }
+
+        // ---- Extract BPM ----
+        // getBpm() is the direct autocorrelation result; used as fallback.
+        const float directBpm = detector.getBpm();
+
+        // Build inter-beat BPM candidates for configurable aggregation.
+        const auto candidates = buildCandidates(detector);
+        bpm = applyAggregation(candidates, directBpm, method);
+    }
+    catch(const std::exception& error) {
+        result.status      = BpmResult::Status::Error;
+        result.errorString = QObject::tr("BPM detection failed: %1").arg(QString::fromLocal8Bit(error.what()));
+        return result;
+    }
 
     if(bpm < kMinBpm || bpm > kMaxBpm) {
         // Detection failed — track may be too short or have no clear beat

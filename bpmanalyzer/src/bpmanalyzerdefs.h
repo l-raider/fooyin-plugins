@@ -79,10 +79,19 @@ struct BpmAnalyzerSettings
                            DefaultSampleLength).toInt(),
             1, 600);
         result.skipExisting = settings.value(QLatin1String{SettingSkipExisting}, false).toBool();
+        // Out-of-range stored values (hand-edited or from another version)
+        // fall back to the defaults, which is also what the dialog shows.
         result.aggregationMethod = settings.value(QLatin1String{SettingAggregationMethod},
                                                   DefaultAggregationMethod).toInt();
+        if(result.aggregationMethod < static_cast<int>(AggregationMethod::WeightedAverage)
+           || result.aggregationMethod > static_cast<int>(AggregationMethod::Mode)) {
+            result.aggregationMethod = DefaultAggregationMethod;
+        }
         result.bpmPrecision = settings.value(QLatin1String{SettingBpmPrecision},
                                              DefaultBpmPrecision).toInt();
+        if(result.bpmPrecision < 0 || result.bpmPrecision > 2) {
+            result.bpmPrecision = DefaultBpmPrecision;
+        }
         result.concurrencyAuto = settings.value(QLatin1String{SettingConcurrencyAuto}, false).toBool();
         result.concurrencyCount = settings.value(QLatin1String{SettingConcurrencyCount},
                                                  DefaultConcurrencyCount).toInt();
