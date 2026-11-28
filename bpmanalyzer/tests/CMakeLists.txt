@@ -33,3 +33,13 @@ bpmanalyzer_add_test(test_settings settingstest.cpp testdecoder.h signalgen.h)
 
 bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h)
 target_include_directories(test_benchdecode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools)
+
+# The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older).
+find_program(OBJDUMP_EXECUTABLE objdump)
+if(OBJDUMP_EXECUTABLE)
+    add_test(
+        NAME Plugin.GlibcRequirementFitsTheFlatpak
+        COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${OBJDUMP_EXECUTABLE} -DPLUGIN=$<TARGET_FILE:bpmanalyzer> -DMAX=2.32 -P
+                ${CMAKE_CURRENT_SOURCE_DIR}/checkglibc.cmake
+    )
+endif()
