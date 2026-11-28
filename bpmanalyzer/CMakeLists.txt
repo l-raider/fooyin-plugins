@@ -63,6 +63,8 @@ add_library(
     src/bpmanalyzercancellation.h
     src/bpmanalyzerworker.h
     src/bpmanalyzerworker.cpp
+    src/detectors/tempodetector.h
+    src/detectors/tempodetector.cpp
     src/bpmanalyzerscanner.h
     src/bpmanalyzerscanner.cpp
     src/bpmanalyzerstyle.h
