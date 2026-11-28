@@ -85,45 +85,37 @@ using Vec::V8;
 BEATTHIS_KERNEL void gemm(const float* x, std::size_t ldx, std::size_t rows, std::size_t depth, const float* w,
                           std::size_t ld, const float* bias, float* y, std::size_t ldy)
 {
+    // Six rows by 16 columns: twelve independent accumulators keep both FMA
+    // pipes busy (five-cycle latency), with 8 loads per 12 multiply-adds.
+    constexpr std::size_t Rows = 6;
     std::size_t r{0};
-    for(; r + 4 <= rows; r += 4) {
-        const float* x0 = x + r * ldx;
-        const float* x1 = x0 + ldx;
-        const float* x2 = x1 + ldx;
-        const float* x3 = x2 + ldx;
+    for(; r + Rows <= rows; r += Rows) {
+        const float* xr[Rows];
+        for(std::size_t i{0}; i < Rows; ++i) {
+            xr[i] = x + (r + i) * ldx;
+        }
         for(std::size_t c{0}; c < ld; c += Tile) {
             const V8 b0 = Vec::load(bias + c);
             const V8 b1 = Vec::load(bias + c + 8);
-            V8 a00{b0};
-            V8 a01{b1};
-            V8 a10{b0};
-            V8 a11{b1};
-            V8 a20{b0};
-            V8 a21{b1};
-            V8 a30{b0};
-            V8 a31{b1};
+            V8 acc[Rows][2];
+            for(std::size_t i{0}; i < Rows; ++i) {
+                acc[i][0] = b0;
+                acc[i][1] = b1;
+            }
             const float* wk = w + c;
             for(std::size_t k{0}; k < depth; ++k, wk += ld) {
                 const V8 w0 = Vec::load(wk);
                 const V8 w1 = Vec::load(wk + 8);
-                a00 += x0[k] * w0;
-                a01 += x0[k] * w1;
-                a10 += x1[k] * w0;
-                a11 += x1[k] * w1;
-                a20 += x2[k] * w0;
-                a21 += x2[k] * w1;
-                a30 += x3[k] * w0;
-                a31 += x3[k] * w1;
+                for(std::size_t i{0}; i < Rows; ++i) {
+                    acc[i][0] += xr[i][k] * w0;
+                    acc[i][1] += xr[i][k] * w1;
+                }
             }
-            float* out = y + r * ldy + c;
-            Vec::store(out, a00);
-            Vec::store(out + 8, a01);
-            Vec::store(out + ldy, a10);
-            Vec::store(out + ldy + 8, a11);
-            Vec::store(out + 2 * ldy, a20);
-            Vec::store(out + 2 * ldy + 8, a21);
-            Vec::store(out + 3 * ldy, a30);
-            Vec::store(out + 3 * ldy + 8, a31);
+            for(std::size_t i{0}; i < Rows; ++i) {
+                float* out = y + (r + i) * ldy + c;
+                Vec::store(out, acc[i][0]);
+                Vec::store(out + 8, acc[i][1]);
+            }
         }
     }
     for(; r < rows; ++r) {
@@ -221,13 +213,15 @@ void rotate(float* x, const Rotary& rotary, std::size_t position)
  * Scaled dot-product attention of one head over one sequence of @p n
  * positions: q, k and v rows of 32 floats @p ld apart; out rows @p ldo
  * apart, scaled by @p gates (one per position, already squashed).
- * @p keys holds 32·roundUp(n, 8) floats, @p scores 8·roundUp(n, 8).
+ * @p keys holds 32·roundUp(n, 16) floats, @p values 32·n, @p scores
+ * 6·roundUp(n, 16).
  */
 BEATTHIS_KERNEL void attendHead(const float* q, const float* k, const float* v, std::size_t ld, std::size_t n,
-                                const float* gates, float* out, std::size_t ldo, float* keys, float* scores)
+                                const float* gates, float* out, std::size_t ldo, float* keys, float* values,
+                                float* scores)
 {
-    const std::size_t padded = roundUp(n, 8);
-    // Keys transposed, [d][j], zero beyond n.
+    const std::size_t padded = roundUp(n, 16);
+    // Keys transposed, [d][j], zero beyond n; values contiguous, [j][d].
     for(std::size_t d{0}; d < HeadDim; ++d) {
         float* row = keys + d * padded;
         for(std::size_t j{0}; j < n; ++j) {
@@ -235,8 +229,13 @@ BEATTHIS_KERNEL void attendHead(const float* q, const float* k, const float* v, 
         }
         std::fill(row + n, row + padded, 0.0F);
     }
+    for(std::size_t j{0}; j < n; ++j) {
+        std::memcpy(values + j * HeadDim, v + j * ld, HeadDim * sizeof(float));
+    }
     const float scale = 1.0F / std::sqrt(static_cast<float>(HeadDim));
-    constexpr std::size_t Rows = 8;
+    // Six query rows at a time, 16 keys or values per step: twelve
+    // independent accumulators (see gemm()).
+    constexpr std::size_t Rows = 6;
 
     for(std::size_t i0{0}; i0 < n; i0 += Rows) {
         const std::size_t rows = std::min(Rows, n - i0);
@@ -246,17 +245,20 @@ BEATTHIS_KERNEL void attendHead(const float* q, const float* k, const float* v, 
             qr[r] = q + (i0 + std::min(r, rows - 1)) * ld;
         }
         // ---- scores = q·kᵀ ----
-        for(std::size_t j{0}; j < padded; j += 8) {
-            V8 acc[Rows]{};
+        for(std::size_t j{0}; j < padded; j += 16) {
+            V8 acc[Rows][2]{};
             const float* kd = keys + j;
             for(std::size_t d{0}; d < HeadDim; ++d, kd += padded) {
-                const V8 kv = Vec::load(kd);
+                const V8 k0 = Vec::load(kd);
+                const V8 k1 = Vec::load(kd + 8);
                 for(std::size_t r{0}; r < Rows; ++r) {
-                    acc[r] += qr[r][d] * kv;
+                    acc[r][0] += qr[r][d] * k0;
+                    acc[r][1] += qr[r][d] * k1;
                 }
             }
             for(std::size_t r{0}; r < Rows; ++r) {
-                Vec::store(scores + r * padded + j, acc[r] * scale);
+                Vec::store(scores + r * padded + j, acc[r][0] * scale);
+                Vec::store(scores + r * padded + j + 8, acc[r][1] * scale);
             }
         }
         // ---- softmax over j < n ----
@@ -279,24 +281,21 @@ BEATTHIS_KERNEL void attendHead(const float* q, const float* k, const float* v, 
         }
         // ---- out = p·v, in two halves of 16 values ----
         for(std::size_t half{0}; half < HeadDim; half += 16) {
-            for(std::size_t r0{0}; r0 < Rows; r0 += 4) {
-                V8 acc[4][2]{};
-                const float* p0 = scores + r0 * padded;
-                for(std::size_t j{0}; j < n; ++j) {
-                    const V8 v0 = Vec::load(v + j * ld + half);
-                    const V8 v1 = Vec::load(v + j * ld + half + 8);
-                    for(std::size_t r{0}; r < 4; ++r) {
-                        const float p = p0[r * padded + j];
-                        acc[r][0] += p * v0;
-                        acc[r][1] += p * v1;
-                    }
+            V8 acc[Rows][2]{};
+            for(std::size_t j{0}; j < n; ++j) {
+                const V8 v0 = Vec::load(values + j * HeadDim + half);
+                const V8 v1 = Vec::load(values + j * HeadDim + half + 8);
+                for(std::size_t r{0}; r < Rows; ++r) {
+                    const float p = scores[r * padded + j];
+                    acc[r][0] += p * v0;
+                    acc[r][1] += p * v1;
                 }
-                for(std::size_t r{0}; r < 4 && r0 + r < rows; ++r) {
-                    const std::size_t row = i0 + r0 + r;
-                    const float g         = gates[row] * inverse[r0 + r];
-                    Vec::store(out + row * ldo + half, acc[r][0] * g);
-                    Vec::store(out + row * ldo + half + 8, acc[r][1] * g);
-                }
+            }
+            for(std::size_t r{0}; r < rows; ++r) {
+                const std::size_t row = i0 + r;
+                const float g         = gates[row] * inverse[r];
+                Vec::store(out + row * ldo + half, acc[r][0] * g);
+                Vec::store(out + row * ldo + half + 8, acc[r][1] * g);
             }
         }
     }
@@ -334,9 +333,10 @@ void attention(const Model::Attention& layer, float* x, std::size_t sequences, s
         }
     }
 
-    const std::size_t padded = roundUp(length, 8);
+    const std::size_t padded = roundUp(length, 16);
     std::vector<float> keys(HeadDim * padded);
-    std::vector<float> scores(8 * padded);
+    std::vector<float> values(HeadDim * length);
+    std::vector<float> scores(6 * padded);
     std::vector<float> headGates(length);
     std::vector<float> attended(rows * dim);
     for(std::size_t s{0}; s < sequences; ++s) {
@@ -348,7 +348,7 @@ void attention(const Model::Attention& layer, float* x, std::size_t sequences, s
             }
             const float* base = qkv.data() + first * layer.qkv.ld + h * HeadDim;
             attendHead(base, base + dim, base + 2 * dim, layer.qkv.ld, length, headGates.data(),
-                       attended.data() + first * dim + h * HeadDim, dim, keys.data(), scores.data());
+                       attended.data() + first * dim + h * HeadDim, dim, keys.data(), values.data(), scores.data());
         }
     }
 
