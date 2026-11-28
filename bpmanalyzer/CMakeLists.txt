@@ -100,6 +100,11 @@ add_library(
     src/detectors/beatthis/frontend.cpp
     src/detectors/beatthis/resampler.h
     src/detectors/beatthis/resampler.cpp
+    src/detectors/beatthis/model.h
+    src/detectors/beatthis/model.cpp
+    src/detectors/beatthis/onnxweights.h
+    src/detectors/beatthis/onnxweights.cpp
+    src/detectors/beatthis/vecmath.h
     src/bpmanalyzerscanner.h
     src/bpmanalyzerscanner.cpp
     src/bpmanalyzerstyle.h
@@ -117,6 +122,16 @@ set_target_properties(bpmanalyzer_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(bpmanalyzer_lib PRIVATE -Wall -Wextra)
 endif()
+# Let the Beat This! kernels' AVX2 clones use fused multiply-adds.
+set_source_files_properties(
+    src/detectors/beatthis/model.cpp src/detectors/beatthis/resampler.cpp
+    PROPERTIES COMPILE_OPTIONS "-ffp-contract=fast"
+)
+# The Beat This! weights are compiled in with #embed (GCC 15+, Clang 19+).
+set_property(
+    SOURCE src/detectors/beatthis/model.cpp
+    APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/models/beatthis/small0.onnx
+)
 target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(
     bpmanalyzer_lib
