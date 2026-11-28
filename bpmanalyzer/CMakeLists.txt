@@ -67,6 +67,8 @@ add_library(
     src/bpmanalyzerstyle.cpp
     src/bpmanalyzerresultsmodel.h
     src/bpmanalyzerresultsmodel.cpp
+    src/bpmanalyzercsv.h
+    src/bpmanalyzercsv.cpp
     src/bpmanalyzerresults.h
     src/bpmanalyzerresults.cpp
     src/bpmanalyzerplugin_settings.h

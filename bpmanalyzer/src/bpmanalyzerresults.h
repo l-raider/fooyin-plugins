@@ -32,10 +32,10 @@
 #include <memory>
 
 class QCloseEvent;
+class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
-class QSortFilterProxyModel;
 class QTableView;
 
 namespace Fooyin {
@@ -45,6 +45,7 @@ class MusicLibrary;
 
 namespace Fooyin::BpmAnalyzer {
 
+class BpmAnalyzerFilterModel;
 class BpmAnalyzerResultsModel;
 class BpmAnalyzerScanner;
 
@@ -68,19 +69,37 @@ public:
 
     [[nodiscard]] QSize sizeHint() const override;
 
+    [[nodiscard]] BpmAnalyzerResultsModel* model() const;
+    [[nodiscard]] BpmAnalyzerFilterModel* filterModel() const;
+    [[nodiscard]] QTableView* view() const;
+    [[nodiscard]] QString statusText() const;
+    [[nodiscard]] bool isScanning() const;
+    [[nodiscard]] bool isSaving() const;
+
+    //! Starts analysing the dialog's tracks.
+    void startScan();
+    //! Multiplies the analysed BPM of the selected rows by @p factor.
+    void scaleSelectedBpm(float factor);
+    //! Writes the visible rows (in view order) to @p path; returns an error message, empty on success.
+    [[nodiscard]] QString exportCsv(const QString& path) const;
+
+signals:
+    void scanFinished();
+
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void startScan();
+    void onTrackScanned(const BpmResult& result);
     void onScanFinished();
-    void scaleSelectedBpm(float factor);
     void saveToTags();
     void writeNextTag();
     void finishTagWrite();
+    void exportCsvInteractive();
     void cancelActive();
     void setupContextMenu();
     void updateButtons();
+    [[nodiscard]] QList<int> selectedSourceRows() const;
 
     MusicLibrary* m_library;
     std::shared_ptr<AudioLoader> m_audioLoader;
@@ -89,12 +108,14 @@ private:
 
     QTableView* m_resultsView;
     BpmAnalyzerResultsModel* m_resultsModel;
-    QSortFilterProxyModel* m_proxyModel;
+    BpmAnalyzerFilterModel* m_proxyModel;
     QLabel* m_status;
     QProgressBar* m_progressBar;
     QPushButton* m_analyzeButton;
     QPushButton* m_doubleBpmButton;
     QPushButton* m_halveBpmButton;
+    QComboBox* m_filter;
+    QPushButton* m_exportButton;
     QPushButton* m_saveButton;
     QPushButton* m_cancelButton;
     QPushButton* m_closeButton;
@@ -115,6 +136,7 @@ private:
     bool m_writeCancelled{false};
 
     std::chrono::steady_clock::time_point m_scanStart;
+    int m_done{0};
     bool m_scanning{false};
     bool m_saving{false};
 };

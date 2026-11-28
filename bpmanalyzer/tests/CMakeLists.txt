@@ -18,3 +18,4 @@ function(bpmanalyzer_add_test name)
 endfunction()
 
 bpmanalyzer_add_test(test_resultsmodel resultsmodeltest.cpp)
+bpmanalyzer_add_test(test_dialog dialogtest.cpp)

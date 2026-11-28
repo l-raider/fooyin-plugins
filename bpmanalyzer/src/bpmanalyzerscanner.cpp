@@ -59,12 +59,7 @@ void BpmAnalyzerScanner::scanTracks(const TrackList& tracks)
 {
     m_token.reset();
 
-    const BpmAnalyzerSettings settings = BpmAnalyzerSettings::load();
-    const int threadCount = settings.concurrencyAuto
-        ? std::max(1, QThread::idealThreadCount())
-        : std::max(1, settings.concurrencyCount);
-
-    m_threadPool.setMaxThreadCount(threadCount);
+    m_threadPool.setMaxThreadCount(BpmAnalyzerSettings::load().threadCount());
 
     m_watcher.setFuture(QtConcurrent::mapped(
         &m_threadPool,
