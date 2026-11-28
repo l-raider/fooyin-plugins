@@ -45,8 +45,23 @@ public:
     [[nodiscard]] int64_t outputLength(int64_t inputFrames) const;
 
 private:
-    int64_t m_up{1};
+    void produce(std::vector<float>& output, int64_t limit);
+
+    int64_t m_up{1};   //!< output samples per m_down input samples
     int64_t m_down{1};
+    int64_t m_half{0}; //!< taps on either side of an output
+    std::size_t m_taps{0};
+    int64_t m_phases{0};
+    std::vector<float> m_table; //!< (m_phases + 1) rows of m_taps coefficients
+    std::vector<float> m_coefficients;
+
+    std::vector<float> m_buffer;
+    int64_t m_bufferStart{0}; //!< input index of m_buffer[0] (negative: leading silence)
+    int64_t m_inputFrames{0};
+    int64_t m_produced{0};
+    int64_t m_base{0};  //!< input index of the next output ...
+    int64_t m_phase{0}; //!< ... plus m_phase / m_up
+    bool m_finished{false};
 };
 
 } // namespace Fooyin::BpmAnalyzer::BeatThis

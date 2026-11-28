@@ -105,7 +105,7 @@ TEST(BeatThisResampler, OutputLengthRoundsLikeSoxr)
     EXPECT_EQ(Resampler(44100, SampleRate).outputLength(48001), 24001);
     EXPECT_EQ(Resampler(48000, SampleRate).outputLength(48000), 22050);
     EXPECT_EQ(Resampler(8000, SampleRate).outputLength(3), 8);
-    EXPECT_EQ(Resampler(44099, SampleRate).outputLength(99999), 49999);
+    EXPECT_EQ(Resampler(44099, SampleRate).outputLength(99999), 50001);
 
     for(const int rate : {8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 44099}) {
         for(const std::size_t n : {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{777}, std::size_t{20000}}) {
@@ -139,30 +139,40 @@ TEST(BeatThisResampler, MatchesSoxrOnTheLoop)
     ASSERT_TRUE(reference);
     const auto ours = resampleAll(48000, synthLoopFloat(48000, 48000, 12000));
     ASSERT_EQ(ours.size(), reference->values.size());
+    // The loop starts with a step (-0.65), whose ringing depends on the exact
+    // kernel shape; compare after the first and before the last 10 ms.
     double signal{0.0};
     double error{0.0};
-    for(std::size_t i{0}; i < ours.size(); ++i) {
+    for(std::size_t i{220}; i + 220 < ours.size(); ++i) {
         signal += static_cast<double>(reference->values[i]) * reference->values[i];
         const double d = static_cast<double>(ours[i]) - reference->values[i];
         error += d * d;
     }
     // Both are linear-phase with the same delay, so this is mostly the
     // difference between the transition bands (the loop's hi-hats reach Nyquist).
-    EXPECT_GT(10.0 * std::log10(signal / error), 50.0);
+    EXPECT_GT(10.0 * std::log10(signal / error), 60.0);
 
-    // What the model sees: the log-mel spectrogram, above the last bands (which
-    // span the transition band, 10-11 kHz).
+    // What the model sees: the log-mel spectrogram. The first two frames see
+    // the step's ringing; the top bands span the transition band (10-11 kHz),
+    // where the two filters differ most.
     const auto melOurs = logMelSpectrogram(ours);
     const auto melRef  = logMelSpectrogram(reference->values);
     ASSERT_EQ(melOurs.size(), melRef.size());
     ASSERT_FALSE(melOurs.empty());
-    float worst{0.0F};
-    for(std::size_t i{0}; i < melOurs.size(); ++i) {
-        if(i % MelBands < 120) {
-            worst = std::max(worst, std::abs(melOurs[i] - melRef[i]));
+    const std::size_t frames = melOurs.size() / MelBands;
+    float worstBelow{0.0F};
+    float worstAll{0.0F};
+    for(std::size_t f{2}; f + 1 < frames; ++f) {
+        for(std::size_t m{0}; m < MelBands; ++m) {
+            const float d = std::abs(melOurs[f * MelBands + m] - melRef[f * MelBands + m]);
+            worstAll      = std::max(worstAll, d);
+            if(m < 124) {
+                worstBelow = std::max(worstBelow, d);
+            }
         }
     }
-    EXPECT_LT(worst, 0.01F);
+    EXPECT_LT(worstBelow, 0.002F); // measured 6e-4
+    EXPECT_LT(worstAll, 0.05F);    // measured 0.025
 }
 
 TEST(BeatThisResampler, PassbandIsFlatAndAligned)
