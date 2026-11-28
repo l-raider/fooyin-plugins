@@ -34,6 +34,7 @@ constexpr int GenuineMinConfidence    = 50;
 constexpr int BandLimitedConfidence   = 65;
 constexpr int SlopeConfidence         = 70;
 constexpr int ConsistentLossyConf     = 80;
+constexpr int DisputedCutoffConfidence = 45;
 
 struct GridEvidence
 {
@@ -161,7 +162,8 @@ std::string classifierSource(const ClassifierReading& reading)
  * Lossy input: lossprint's bitrate head estimates the bitrate the audio was
  * last encoded at with all its information intact. A file re-encoded from a
  * lower bitrate reads near the source bitrate, not the declared one. The
- * reading only ever adds evidence: a cutoff conviction stays.
+ * reading at the declared bitrate disputes a cutoff conviction instead: an
+ * honest encode of a band-limited master has the cutoff of a re-encode.
  */
 void applyLossyBitrate(const VerdictInputs& in, const DetectorParams& params, AnalysisResult& result)
 {
@@ -176,6 +178,13 @@ void applyLossyBitrate(const VerdictInputs& in, const DetectorParams& params, An
     const double ratio    = kbps / declared;
     const bool low        = ratio < params.lossyBitrateRatio;
     result.reasons.push_back({.kind = ReasonKind::ClassifierBitrate, .a = kbps, .b = declared, .c = low ? 1.0 : 0.0});
+    if(result.verdict == LosslessVerdict::FakeBitrate && ratio >= params.lossyIntactRatio) {
+        result.verdict    = LosslessVerdict::Uncertain;
+        result.confidence = DisputedCutoffConfidence;
+        result.estimatedKbps.reset();
+        result.reasons.push_back({.kind = ReasonKind::BitrateContradictsCutoff, .a = kbps, .b = declared});
+        return;
+    }
     if(!low) {
         return;
     }

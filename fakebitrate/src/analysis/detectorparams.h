@@ -102,6 +102,13 @@ struct DetectorParams
      * bitrate 0.40-0.72 (one at 0.93, also caught by its cutoff).
      */
     double lossyBitrateRatio{0.75};
+    /*!
+     * Lossy input: at or above this ratio lossprint disputes a low cutoff, and
+     * a cutoff-only FakeBitrate becomes Uncertain. Honest 320s of masters
+     * band-limited at 15-16 kHz read 0.90-1.01; of 71 re-encodes caught by
+     * their cutoff one read above 0.81 (0.93).
+     */
+    double lossyIntactRatio{0.90};
 
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
@@ -122,6 +129,7 @@ struct DetectorParams
                 params.classifierSupport = 0.95;
                 params.classifierStrong  = 0.995;
                 params.lossyBitrateRatio = 0.65;
+                params.lossyIntactRatio  = 0.85;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -137,6 +145,7 @@ struct DetectorParams
                 params.classifierSupport = 0.80;
                 params.classifierStrong  = 0.97;
                 params.lossyBitrateRatio = 0.85;
+                params.lossyIntactRatio  = 0.95;
                 break;
         }
         return params;
