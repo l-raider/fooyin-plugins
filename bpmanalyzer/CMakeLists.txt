@@ -67,6 +67,8 @@ add_library(
     src/detectors/tempodetector.cpp
     src/detectors/soundtouchdetector.h
     src/detectors/soundtouchdetector.cpp
+    src/detectors/queenmarydetector.h
+    src/detectors/queenmarydetector.cpp
     src/bpmanalyzerscanner.h
     src/bpmanalyzerscanner.cpp
     src/bpmanalyzerstyle.h

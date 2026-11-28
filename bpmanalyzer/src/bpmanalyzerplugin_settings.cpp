@@ -44,6 +44,8 @@ QString algorithmLabel(BpmAlgorithm algorithm)
     switch(algorithm) {
         case BpmAlgorithm::SoundTouch:
             return BpmAnalyzerSettingsDialog::tr("SoundTouch (fastest)");
+        case BpmAlgorithm::QueenMary:
+            return {};
     }
     return algorithmName(algorithm);
 }
@@ -54,6 +56,8 @@ QString algorithmHint(BpmAlgorithm algorithm)
         case BpmAlgorithm::SoundTouch:
             return BpmAnalyzerSettingsDialog::tr("Autocorrelation of the beat envelope. Fast, but often off by "
                                                  "an octave or without a tempo on pop and vocal music.");
+        case BpmAlgorithm::QueenMary:
+            return {};
     }
     return {};
 }
