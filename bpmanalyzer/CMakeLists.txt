@@ -5,7 +5,7 @@ project(
     VERSION 0.1.0
     DESCRIPTION "BPM Analyzer plugin for fooyin"
     HOMEPAGE_URL "https://github.com/l-raider/fooyin-plugins"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 set(CMAKE_CXX_STANDARD 23)
@@ -54,6 +54,33 @@ if(NOT TARGET SoundTouch::SoundTouch)
     add_library(SoundTouch::SoundTouch ALIAS SoundTouch)
 endif()
 
+# ---------------------------------------------------------------------------
+# qm-dsp (Queen Mary DSP library, GPL-2.0-or-later) from the git submodule at
+# 3rdparty/qm-dsp: only the onset detection function and TempoTrackV2 with
+# what they include (phase vocoder, FFT, kissfft, MathUtilities).
+# ---------------------------------------------------------------------------
+set(QMDSP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/qm-dsp)
+if(NOT EXISTS "${QMDSP_DIR}/dsp/tempotracking/TempoTrackV2.cpp")
+    message(FATAL_ERROR
+        "qm-dsp submodule is not initialised.\n"
+        "Run:  git submodule update --init --recursive")
+endif()
+add_library(
+    qmdsp STATIC EXCLUDE_FROM_ALL
+    ${QMDSP_DIR}/dsp/onsets/DetectionFunction.cpp
+    ${QMDSP_DIR}/dsp/phasevocoder/PhaseVocoder.cpp
+    ${QMDSP_DIR}/dsp/tempotracking/TempoTrackV2.cpp
+    ${QMDSP_DIR}/dsp/transforms/FFT.cpp
+    ${QMDSP_DIR}/maths/MathUtilities.cpp
+    ${QMDSP_DIR}/ext/kissfft/kiss_fft.c
+    ${QMDSP_DIR}/ext/kissfft/tools/kiss_fftr.c
+)
+set_target_properties(qmdsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(qmdsp SYSTEM PUBLIC ${QMDSP_DIR})
+target_include_directories(qmdsp PRIVATE ${QMDSP_DIR}/ext/kissfft ${QMDSP_DIR}/ext/kissfft/tools)
+# qm-dsp's own build uses double-precision kissfft.
+target_compile_definitions(qmdsp PRIVATE kiss_fft_scalar=double)
+
 # Everything but the plugin entry point, as a static library so the tests can
 # exercise the classes outside the plugin module.
 add_library(
@@ -86,7 +113,7 @@ set_target_properties(bpmanalyzer_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(
     bpmanalyzer_lib
-    PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets SoundTouch::SoundTouch
+    PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets SoundTouch::SoundTouch qmdsp
 )
 
 create_fooyin_plugin(
