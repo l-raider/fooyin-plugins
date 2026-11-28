@@ -97,7 +97,7 @@ TEST(Dialog, LaidOutLikeTheOtherPlugins)
     AudioChecksumResults dialog{nullptr, std::make_shared<AudioLoader>(), {Track{u"/m/a.mp3"_s}, Track{u"/m/b.mp3"_s}}};
     EXPECT_EQ(dialog.statusText(), u"2 track(s) selected."_s);
     EXPECT_EQ(buttonTexts(dialog),
-              (QStringList{u"&Calculate && Verify"_s, u"Export to &CSV…"_s, u"&Save Checksums to Tags"_s,
+              (QStringList{u"Calculate && &Verify"_s, u"Export to &CSV…"_s, u"&Save Checksums to Tags"_s,
                            u"Cancel"_s, u"Close"_s}));
     const auto* filter = dialog.findChild<QComboBox*>();
     ASSERT_NE(filter, nullptr);

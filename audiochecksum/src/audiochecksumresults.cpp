@@ -77,7 +77,7 @@ AudioChecksumResults::AudioChecksumResults(MusicLibrary* library, std::shared_pt
     , m_proxyModel{new AudioChecksumFilterModel(this)}
     , m_status{new QLabel(this)}
     , m_progressBar{new QProgressBar(this)}
-    , m_calcButton{new QPushButton(tr("&Calculate && Verify"), this)}
+    , m_calcButton{new QPushButton(tr("Calculate && &Verify"), this)}
     , m_filter{new QComboBox(this)}
     , m_exportButton{new QPushButton(tr("Export to &CSV…"), this)}
     , m_saveButton{new QPushButton(tr("&Save Checksums to Tags"), this)}
