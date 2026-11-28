@@ -105,10 +105,10 @@ struct DetectorParams
     /*!
      * Lossy input: at or above this ratio lossprint disputes a low cutoff, and
      * a cutoff-only FakeBitrate becomes Uncertain. Honest 320s of masters
-     * band-limited at 15-16 kHz read 0.90-1.01; of 71 re-encodes caught by
-     * their cutoff one read above 0.81 (0.93).
+     * band-limited at 15-16 kHz read 0.898-1.01; of 71 re-encodes caught by
+     * their cutoff one read above 0.81 (0.93). 0.85 splits that gap.
      */
-    double lossyIntactRatio{0.90};
+    double lossyIntactRatio{0.85};
 
     // ---- Verdict ----
     int convictFamilies{2};              ///< Supporting families needed beyond the wall
@@ -129,7 +129,7 @@ struct DetectorParams
                 params.classifierSupport = 0.95;
                 params.classifierStrong  = 0.995;
                 params.lossyBitrateRatio = 0.65;
-                params.lossyIntactRatio  = 0.85;
+                params.lossyIntactRatio  = 0.80;
                 break;
             case Sensitivity::Balanced:
                 break;
@@ -145,7 +145,7 @@ struct DetectorParams
                 params.classifierSupport = 0.80;
                 params.classifierStrong  = 0.97;
                 params.lossyBitrateRatio = 0.85;
-                params.lossyIntactRatio  = 0.95;
+                params.lossyIntactRatio  = 0.90;
                 break;
         }
         return params;

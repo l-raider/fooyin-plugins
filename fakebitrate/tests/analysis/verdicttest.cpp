@@ -720,7 +720,7 @@ TEST(Verdict, LossyEstimateFarBelowDeclaredIsFakeBitrate)
 
 TEST(Verdict, LossyEstimateAddsToACutoffConviction)
 {
-    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 240.0);
+    auto in       = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 250.0);
     const auto ok = decide(in, DetectorParams{});
     EXPECT_EQ(ok.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(ok.estimatedKbps, 128);  // the cutoff's estimate stays
@@ -746,9 +746,9 @@ TEST(Verdict, EstimateAtTheDeclaredBitrateLeavesALowCutoffUncertain)
     EXPECT_TRUE(result.hasReason(ReasonKind::LossyCutoffTooLow));
     EXPECT_TRUE(result.hasReason(ReasonKind::BitrateContradictsCutoff));
 
-    in.classifier->bitrateKbps = 288.0;  // ratio 0.90: the threshold
+    in.classifier->bitrateKbps = 272.0;  // ratio 0.85: the threshold
     EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
-    in.classifier->bitrateKbps = 286.0;
+    in.classifier->bitrateKbps = 270.0;
     const auto below = decide(in, DetectorParams{});
     EXPECT_EQ(below.verdict, LosslessVerdict::FakeBitrate);
     EXPECT_FALSE(below.hasReason(ReasonKind::BitrateContradictsCutoff));
@@ -759,11 +759,12 @@ TEST(Verdict, EstimateAtTheDeclaredBitrateLeavesALowCutoffUncertain)
 
 TEST(Verdict, LossyIntactRatioFollowsSensitivity)
 {
-    auto in = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 275.0);  // ratio 0.86
+    auto in = withClassifier(lossyInputs(320, 16620.0), 0.9999, "MP3", 262.0);  // ratio 0.82
     EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::FakeBitrate);
     EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Conservative)).verdict,
               LosslessVerdict::Uncertain);
-    in.classifier->bitrateKbps = 300.0;  // ratio 0.94
+    in.classifier->bitrateKbps = 285.0;  // ratio 0.89
+    EXPECT_EQ(decide(in, DetectorParams{}).verdict, LosslessVerdict::Uncertain);
     EXPECT_EQ(decide(in, DetectorParams::forSensitivity(Sensitivity::Aggressive)).verdict,
               LosslessVerdict::FakeBitrate);
 }
