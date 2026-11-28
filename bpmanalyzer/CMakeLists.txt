@@ -14,8 +14,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 
+option(BPMANALYZER_BUILD_TESTS "Build the bpmanalyzer unit tests" ON)
+
 find_package(Fooyin REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Concurrent Widgets)
 
 # ---------------------------------------------------------------------------
 # SoundTouch — built from the git submodule at 3rdparty/soundtouch.
@@ -50,26 +52,40 @@ if(NOT TARGET SoundTouch::SoundTouch)
     add_library(SoundTouch::SoundTouch ALIAS SoundTouch)
 endif()
 
+# Everything but the plugin entry point, as a static library so the tests can
+# exercise the classes outside the plugin module.
+add_library(
+    bpmanalyzer_lib STATIC
+    src/bpmanalyzerdefs.h
+    src/bpmanalyzerresult.h
+    src/bpmanalyzercancellation.h
+    src/bpmanalyzerworker.h
+    src/bpmanalyzerworker.cpp
+    src/bpmanalyzerscanner.h
+    src/bpmanalyzerscanner.cpp
+    src/bpmanalyzerresultsmodel.h
+    src/bpmanalyzerresultsmodel.cpp
+    src/bpmanalyzerresults.h
+    src/bpmanalyzerresults.cpp
+    src/bpmanalyzerplugin_settings.h
+    src/bpmanalyzerplugin_settings.cpp
+)
+set_target_properties(bpmanalyzer_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(
+    bpmanalyzer_lib
+    PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets SoundTouch::SoundTouch
+)
+
 create_fooyin_plugin(
     bpmanalyzer
     JSON_IN src/bpmanalyzer.json.in
-    DEPENDS Fooyin::Core
-            Fooyin::Gui
-            Qt6::Concurrent
-            SoundTouch::SoundTouch
-    SOURCES src/bpmanalyzerdefs.h
-            src/bpmanalyzerresult.h
-            src/bpmanalyzercancellation.h
-            src/bpmanalyzerworker.h
-            src/bpmanalyzerworker.cpp
-            src/bpmanalyzerscanner.h
-            src/bpmanalyzerscanner.cpp
-            src/bpmanalyzerresultsmodel.h
-            src/bpmanalyzerresultsmodel.cpp
-            src/bpmanalyzerresults.h
-            src/bpmanalyzerresults.cpp
-            src/bpmanalyzerplugin_settings.h
-            src/bpmanalyzerplugin_settings.cpp
-            src/bpmanalyzerplugin.h
+    DEPENDS bpmanalyzer_lib
+    SOURCES src/bpmanalyzerplugin.h
             src/bpmanalyzerplugin.cpp
 )
+
+if(BPMANALYZER_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
