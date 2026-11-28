@@ -95,6 +95,10 @@ create_fooyin_plugin(
             src/bpmanalyzerplugin.cpp
 )
 
+# Tempo benchmark: runs the detectors over files decoded by ffmpeg.
+add_executable(bpmanalyzer_bench EXCLUDE_FROM_ALL tools/bpmanalyzer_bench.cpp tools/benchdecode.h)
+target_link_libraries(bpmanalyzer_bench PRIVATE bpmanalyzer_lib)
+
 if(BPMANALYZER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

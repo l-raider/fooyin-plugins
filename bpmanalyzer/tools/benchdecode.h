@@ -25,6 +25,7 @@
 #include <QByteArray>
 #include <QString>
 
+#include <cstring>
 #include <vector>
 
 namespace Fooyin::BpmAnalyzer::Bench {
@@ -38,9 +39,14 @@ public:
     { }
 
     //! Appends @p bytes and returns the samples of every complete frame received so far.
-    std::vector<float> push(const QByteArray& /*bytes*/)
+    std::vector<float> push(const QByteArray& bytes)
     {
-        return {};
+        m_pending += bytes;
+        const qsizetype usable = m_pending.size() - m_pending.size() % m_frameBytes;
+        std::vector<float> samples(static_cast<std::size_t>(usable) / sizeof(float));
+        std::memcpy(samples.data(), m_pending.constData(), static_cast<std::size_t>(usable));
+        m_pending.remove(0, usable);
+        return samples;
     }
 
     //! Bytes of an incomplete frame held back for the next push().
@@ -55,8 +61,17 @@ private:
 };
 
 //! "soundtouch", "queenmary", "beatthis" or "all"; empty for an unknown name.
-inline std::vector<BpmAlgorithm> algorithmsFromName(const QString& /*name*/)
+inline std::vector<BpmAlgorithm> algorithmsFromName(const QString& name)
 {
+    const auto all = availableAlgorithms();
+    if(name == QStringLiteral("all")) {
+        return {all.begin(), all.end()};
+    }
+    for(const BpmAlgorithm algorithm : all) {
+        if(algorithmName(algorithm).toLower().remove(u' ').remove(u'!') == name) {
+            return {algorithm};
+        }
+    }
     return {};
 }
 
