@@ -341,5 +341,130 @@ TEST(BpmReview, ChapterSegmentsAreNotWritable)
     EXPECT_FALSE(result.writable);
 }
 
+// ---------------------------------------------------------------------------
+// Worker error and skip paths.
+// ---------------------------------------------------------------------------
+TEST(WorkerPaths, RemoteStreamsAreRejected)
+{
+    storeSettings(0);
+    const BpmResult result = analyse(makeLoader(), Track{u"http://example.invalid/stream.mp3"_s});
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_EQ(result.errorString, u"Remote streams cannot be analyzed"_s);
+}
+
+TEST(WorkerPaths, MissingDecoderIsAnError)
+{
+    storeSettings(0);
+    const QString path = dataPath(u"unknown.xyz"_s);
+    QFile file{path};
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("not audio");
+    file.close();
+    const BpmResult result = analyse(makeLoader(), makeTrack(path, 1000));
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_EQ(result.errorString, u"No decoder available"_s);
+}
+
+TEST(WorkerPaths, SkipExistingLeavesTaggedTracksAlone)
+{
+    storeSettings(0);
+    FySettings{}.setValue(QLatin1String{SettingSkipExisting}, true);
+
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 10.0, 120.0);
+    const QString path = dataPath(u"tagged.fbraw"_s);
+    ASSERT_TRUE(writeMono(path, 44100, samples));
+
+    Track tagged = makeTrack(path, 10000);
+    tagged.replaceExtraTag(QLatin1String{BpmTagField}, u"99"_s);
+    const BpmResult skipped = analyse(makeLoader(), tagged);
+    EXPECT_EQ(skipped.status, BpmResult::Status::Skipped);
+    EXPECT_EQ(skipped.storedBpm, u"99"_s);
+    EXPECT_TRUE(skipped.analyzedBpm.isEmpty());
+
+    // An untagged track is still analysed.
+    const BpmResult analysed = analyse(makeLoader(), makeTrack(path, 10000));
+    EXPECT_EQ(analysed.status, BpmResult::Status::New) << analysed.errorString.toStdString();
+    EXPECT_EQ(analysed.analyzedBpm, u"120"_s);
+}
+
+TEST(WorkerPaths, InvertedCueBoundsAreAnError)
+{
+    storeSettings(0);
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 10.0, 120.0);
+    const QString path = dataPath(u"badcue.fbraw"_s);
+    ASSERT_TRUE(writeMono(path, 44100, samples));
+
+    Track track = makeTrack(path, 1000);
+    track.setCuePath(dataPath(u"badcue.cue"_s));
+    track.setExtraProperty(QString::fromLatin1(Constants::CueIndex01Sector), u"300"_s);
+    track.setExtraProperty(QString::fromLatin1(Constants::CueEndSector), u"300"_s);
+    const BpmResult result = analyse(makeLoader(), track);
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_EQ(result.errorString, u"Invalid CUE track boundaries"_s);
+}
+
+TEST(WorkerPaths, CueTrackPastTheEndOfTheFileIsAnError)
+{
+    storeSettings(0);
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 10.0, 120.0);
+    for(const QString& ext : {u"fbraw"_s, u"fbrawns"_s}) {
+        const QString path = dataPath(u"shortimage."_s + ext);
+        ASSERT_TRUE(writeMono(path, 44100, samples));
+        Track track = makeTrack(path, 10000);
+        track.setCuePath(dataPath(u"shortimage.cue"_s));
+        track.setExtraProperty(QString::fromLatin1(Constants::CueIndex01Sector), u"1500"_s); // 20 s
+        track.setExtraProperty(QString::fromLatin1(Constants::CueEndSector), u"2250"_s);     // 30 s
+        const BpmResult result = analyse(makeLoader(), track);
+        EXPECT_EQ(result.status, BpmResult::Status::Error) << ext.toStdString();
+        EXPECT_EQ(result.errorString, u"Decoder ended before the track segment was complete"_s) << ext.toStdString();
+    }
+}
+
+TEST(WorkerPaths, ChapterInAnUnseekableFileIsAnError)
+{
+    storeSettings(0);
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 20.0, 120.0);
+    const QString path = dataPath(u"book.fbrawns"_s);
+    ASSERT_TRUE(writeMono(path, 44100, samples));
+    Track chapter = makeTrack(path, 10000);
+    chapter.setIsChapter(true);
+    chapter.setOffset(10000);
+    const BpmResult result = analyse(makeLoader(), chapter);
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_EQ(result.errorString, u"Decoder cannot seek to the track segment"_s);
+}
+
+TEST(WorkerPaths, DecoderErrorsAreReported)
+{
+    storeSettings(0);
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 20.0, 120.0);
+    const QString path = dataPath(u"broken.fberr"_s);
+    ASSERT_TRUE(writeMono(path, 44100, samples));
+    const BpmResult result = analyse(makeLoader(), makeTrack(path, 20000));
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_FALSE(result.errorString.isEmpty());
+    EXPECT_TRUE(result.analyzedBpm.isEmpty());
+}
+
+TEST(WorkerPaths, CancelledAnalysisGivesNoBpm)
+{
+    storeSettings(0);
+    std::vector<float> samples;
+    appendClicks(samples, 44100, 10.0, 120.0);
+    const QString path = dataPath(u"cancel.fbraw"_s);
+    ASSERT_TRUE(writeMono(path, 44100, samples));
+    BpmAnalyzerWorker worker{makeLoader()};
+    CancellationToken token;
+    token.cancel();
+    const BpmResult result = worker.computeBpm(makeTrack(path, 10000), token);
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_EQ(result.errorString, u"Cancelled"_s);
+}
+
 } // namespace
 } // namespace Fooyin::BpmAnalyzer::TestSupport
