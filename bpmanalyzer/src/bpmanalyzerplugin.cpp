@@ -71,7 +71,9 @@ void BpmAnalyzerPlugin::setupContextMenu()
         const TrackList tracks = m_selectionController->selectedTracks();
         if(tracks.empty())
             return;
-        auto* dlg = new BpmAnalyzerResults(m_library, m_audioLoader, tracks,
+        auto* dlg = new BpmAnalyzerResults(
+            [library = m_library](const TrackList& toWrite) { return library->writeTrackMetadata(toWrite); },
+            m_audioLoader, tracks,
                                            Utils::getMainWindow());
         dlg->setAttribute(Qt::WA_DeleteOnClose);
         dlg->show();

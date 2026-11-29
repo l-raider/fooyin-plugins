@@ -17,6 +17,7 @@
 #   ./build.sh                        # auto-detects fooyin install prefix
 #   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
 #   ./build.sh --test                 # build and run the test suite (needs GoogleTest and Qt6 Test)
+#   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
@@ -33,6 +34,7 @@ FOOYIN_PREFIX=""
 DO_INSTALL=false
 DO_INSTALL_FLATPAK=false
 DO_TEST=false
+DO_COVERAGE=false
 BUILD_TESTS=ON
 MARCH="x86-64-v3"
 # Build directory used when building fooyin from the submodule
@@ -47,6 +49,13 @@ while [[ $# -gt 0 ]]; do
             ;;
         --test)
             DO_TEST=true
+            shift
+            ;;
+        --coverage)
+            DO_COVERAGE=true
+            DO_TEST=true
+            BUILD_TYPE="Debug"
+            BUILD_DIR="${SCRIPT_DIR}/build-coverage"
             shift
             ;;
         --no-tests)
@@ -132,6 +141,9 @@ else
     fi
 fi
 
+COVERAGE_FLAG=OFF
+[[ "${DO_COVERAGE}" == true ]] && COVERAGE_FLAG=ON
+
 # ---- Configure ----
 echo "Configuring (${BUILD_TYPE})..."
 cmake -S "${SCRIPT_DIR}" \
@@ -139,6 +151,7 @@ cmake -S "${SCRIPT_DIR}" \
       -G Ninja \
       -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
       -DBPMANALYZER_BUILD_TESTS="${BUILD_TESTS}" \
+      -DBPMANALYZER_COVERAGE="${COVERAGE_FLAG}" \
       -DFOOYIN_PLUGINS_MARCH="${MARCH}" \
       "${CMAKE_EXTRA_ARGS[@]}"
 
@@ -151,8 +164,14 @@ if [[ "${DO_TEST}" == true ]]; then
         echo "--test needs the tests; drop --no-tests." >&2
         exit 1
     fi
-    echo "Running tests..."
-    ctest --test-dir "${BUILD_DIR}" --output-on-failure -j"$(nproc)"
+    if [[ "${DO_COVERAGE}" == true ]]; then
+        find "${BUILD_DIR}" -name '*.gcda' -delete
+        cmake --build "${BUILD_DIR}" --target coverage
+        echo "HTML report: ${BUILD_DIR}/coverage/index.html"
+    else
+        echo "Running tests..."
+        ctest --test-dir "${BUILD_DIR}" --output-on-failure -j"$(nproc)"
+    fi
 fi
 
 echo ""

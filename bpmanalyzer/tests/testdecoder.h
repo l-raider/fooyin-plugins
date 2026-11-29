@@ -155,6 +155,36 @@ inline std::shared_ptr<AudioLoader> makeTestLoader()
     return loader;
 }
 
+//! Reader that claims metadata writing, so results are writable.
+class WritableTestReader : public AudioReader
+{
+public:
+    [[nodiscard]] QStringList extensions() const override
+    {
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"bpmblock"_s};
+    }
+    [[nodiscard]] bool canReadCover() const override
+    {
+        return false;
+    }
+    [[nodiscard]] bool canWriteMetaData() const override
+    {
+        return true;
+    }
+    [[nodiscard]] bool readTrack(const AudioSource& /*source*/, Track& /*track*/) override
+    {
+        return true;
+    }
+};
+
+//! makeTestLoader() plus a reader that can write tags, so results are savable.
+inline std::shared_ptr<AudioLoader> makeWritableTestLoader()
+{
+    auto loader = makeTestLoader();
+    loader->addReader(u"WritableTestReader"_s, []() { return std::make_unique<WritableTestReader>(); });
+    return loader;
+}
+
 template <typename Sample>
 bool writeRawFile(const QString& path, int sampleRate, int channels, SampleFormat format, std::span<const Sample> pcm)
 {

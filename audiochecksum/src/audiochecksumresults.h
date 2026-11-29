@@ -38,9 +38,12 @@ class QProgressBar;
 class QPushButton;
 class QTableView;
 
+#include <core/library/musiclibrary.h>
+
+#include <functional>
+
 namespace Fooyin {
 class AudioLoader;
-class MusicLibrary;
 } // namespace Fooyin
 
 namespace Fooyin::AudioChecksum {
@@ -48,6 +51,9 @@ namespace Fooyin::AudioChecksum {
 class AudioChecksumFilterModel;
 class AudioChecksumResultsModel;
 class AudioChecksumScanner;
+
+//! Writes track metadata (MusicLibrary::writeTrackMetadata in production).
+using MetadataWriter = std::function<WriteRequest(const TrackList&)>;
 
 /*!
  * Non-modal dialog for computing and verifying audio checksums.
@@ -62,7 +68,7 @@ class AudioChecksumResults : public QDialog
     Q_OBJECT
 
 public:
-    AudioChecksumResults(MusicLibrary* library,
+    AudioChecksumResults(MetadataWriter writer,
                          std::shared_ptr<AudioLoader> audioLoader,
                          TrackList tracks,
                          QWidget* parent = nullptr);
@@ -99,7 +105,7 @@ private:
     void updateButtons();
     [[nodiscard]] QList<int> selectedSourceRows() const;
 
-    MusicLibrary* m_library;
+    MetadataWriter m_writer;
     std::shared_ptr<AudioLoader> m_audioLoader;
     TrackList m_tracks;
     AudioChecksumScanner* m_scanner{nullptr};

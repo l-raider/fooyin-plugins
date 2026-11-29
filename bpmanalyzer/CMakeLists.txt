@@ -15,6 +15,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 
 option(BPMANALYZER_BUILD_TESTS "Build the bpmanalyzer unit tests" ON)
+option(BPMANALYZER_COVERAGE "Instrument bpmanalyzer code for coverage (gcov)" OFF)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
 
@@ -86,6 +87,14 @@ target_include_directories(qmdsp SYSTEM PUBLIC ${QMDSP_DIR})
 target_include_directories(qmdsp PRIVATE ${QMDSP_DIR}/ext/kissfft ${QMDSP_DIR}/ext/kissfft/tools)
 # qm-dsp's own build uses double-precision kissfft.
 target_compile_definitions(qmdsp PRIVATE kiss_fft_scalar=double)
+
+if(BPMANALYZER_COVERAGE)
+    # Only the plugin's own code and tests: SoundTouch and qm-dsp (defined
+    # above) stay optimised and uninstrumented. Atomic counters: the scanner
+    # runs instrumented code on many threads.
+    add_compile_options(--coverage -fprofile-update=atomic -O0 -g)
+    add_link_options(--coverage)
+endif()
 
 # Everything but the plugin entry point, as a static library so the tests can
 # exercise the classes outside the plugin module.

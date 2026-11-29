@@ -66,10 +66,10 @@ QString formatSeconds(std::chrono::milliseconds elapsed)
 
 } // namespace
 
-BpmAnalyzerResults::BpmAnalyzerResults(MusicLibrary* library, std::shared_ptr<AudioLoader> audioLoader,
+BpmAnalyzerResults::BpmAnalyzerResults(MetadataWriter writer, std::shared_ptr<AudioLoader> audioLoader,
                                        TrackList tracks, QWidget* parent)
     : QDialog{parent}
-    , m_library{library}
+    , m_writer{std::move(writer)}
     , m_audioLoader{std::move(audioLoader)}
     , m_tracks{std::move(tracks)}
     , m_resultsView{new QTableView(this)}
@@ -244,7 +244,7 @@ void BpmAnalyzerResults::scaleSelectedBpm(float factor)
 
 void BpmAnalyzerResults::saveToTags()
 {
-    if(m_saving || m_scanning) {
+    if(m_saving || m_scanning || !m_writer) {
         return;
     }
 
@@ -303,7 +303,7 @@ void BpmAnalyzerResults::writeNextTag()
         m_writeInFlightChunk.push_back(m_writeQueue.at(i));
     m_writeIndex = chunkEnd;
 
-    WriteRequest request = m_library->writeTrackMetadata(m_writeInFlightChunk);
+    WriteRequest request = m_writer(m_writeInFlightChunk);
     m_writeCancel = request.cancel;
 
     // Same pattern as fooyin's PropertiesWriteProgress (propertiesdialog.cpp:141):

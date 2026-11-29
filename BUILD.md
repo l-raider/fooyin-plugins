@@ -55,14 +55,12 @@ bit-identical to a portable build.
 
 All three plugins build their tests by default (needs `gtest-devel` /
 `libgtest-dev` and Qt6 Test). Every `build.sh` takes `--test` (build and run
-the suite with ctest) and `--no-tests` (plugin only). Extra `fakebitrate`
-options:
+the suite with ctest), `--coverage` (Debug + gcov build in `build-coverage/`,
+runs the tests and writes a gcovr report to `build-coverage/coverage/index.html`;
+needs `gcovr`) and `--no-tests` (plugin only). Extra `fakebitrate` options:
 
 ```bash
 cd fooyin-plugins/fakebitrate
-./build.sh --test          # build and run the test suite (ctest)
-./build.sh --coverage      # Debug + gcov build in build-coverage/, runs tests, gcovr report
-./build.sh --no-tests      # plugin only
 cmake --build build --target fakebitrate_bench   # accuracy benchmark CLI (uses ffmpeg)
 ```
 
