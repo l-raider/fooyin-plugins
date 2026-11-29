@@ -557,5 +557,16 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     EXPECT_EQ(FakeBitrateSettings::load().mode, AnalysisMode::Full);
 }
 
+// Breeze drops the frame of a view inside a QSplitter unless it is forced, so
+// the table would lose the outline the other plugins' result tables have.
+TEST(ResultsDialogLayout, TableKeepsItsFrameInsideTheSplitter)
+{
+    ResultsDialog dialog{std::make_shared<AudioLoader>(), {}, {}};
+    QTableView* view = dialog.view();
+    ASSERT_NE(view, nullptr);
+    EXPECT_TRUE(view->property("_breeze_force_frame").toBool());
+    EXPECT_NE(view->frameShape(), QFrame::NoFrame);
+}
+
 } // namespace
 } // namespace Fooyin::FakeBitrate

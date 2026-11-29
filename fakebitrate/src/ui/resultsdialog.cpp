@@ -164,6 +164,9 @@ ResultsDialog::ResultsDialog(std::shared_ptr<AudioLoader> audioLoader, MetadataW
     m_spectrogram->setEncoderLinesVisible(m_settings.specEncoderLines);
     m_spectrogram->setMessage(tr("Select a track to show its spectrogram."));
 
+    // Breeze drops the frame of a view inside a QSplitter; keep the table
+    // outlined like the other plugins' result tables. Other styles ignore it.
+    m_view->setProperty("_breeze_force_frame", true);
     m_splitter->addWidget(m_view);
     m_splitter->addWidget(m_spectrogram);
     m_splitter->setStretchFactor(0, 2);
