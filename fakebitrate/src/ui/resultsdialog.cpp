@@ -32,6 +32,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
@@ -133,6 +134,7 @@ ResultsDialog::ResultsDialog(std::shared_ptr<AudioLoader> audioLoader, MetadataW
     , m_progress{new QProgressBar(this)}
     , m_analyzeButton{new QPushButton(tr("&Analyze"), this)}
     , m_viewerButton{new QPushButton(tr("Open in Spectrogram &Viewer…"), this)}
+    , m_spectrogramToggle{new QCheckBox(tr("Show spectro&gram"), this)}
     , m_filter{new QComboBox(this)}
     , m_exportButton{new QPushButton(tr("Export to &CSV…"), this)}
     , m_saveButton{new QPushButton(tr("&Save Verdict to Tags"), this)}
@@ -179,6 +181,15 @@ ResultsDialog::ResultsDialog(std::shared_ptr<AudioLoader> audioLoader, MetadataW
         }
     }
 
+    m_spectrogramToggle->setObjectName(u"showSpectrogram"_s);
+    m_spectrogramToggle->setToolTip(tr("Show the selected track's spectrogram below the table"));
+    {
+        const FySettings settings;
+        const bool shown = settings.value(QLatin1String{SettingsKey::DialogSpectrogram}, true).toBool();
+        m_spectrogramToggle->setChecked(shown);
+        m_spectrogram->setVisible(shown);
+    }
+
     m_filter->addItem(tr("Show: All"));
     m_filter->addItem(tr("Show: Suspicious only"));
 
@@ -196,6 +207,7 @@ ResultsDialog::ResultsDialog(std::shared_ptr<AudioLoader> audioLoader, MetadataW
     buttons->addWidget(m_analyzeButton);
     buttons->addWidget(m_viewerButton);
     buttons->addWidget(m_filter);
+    buttons->addWidget(m_spectrogramToggle);
     buttons->addStretch();
     buttons->addWidget(m_exportButton);
     buttons->addWidget(m_saveButton);
@@ -213,6 +225,7 @@ ResultsDialog::ResultsDialog(std::shared_ptr<AudioLoader> audioLoader, MetadataW
     QObject::connect(m_saveButton, &QPushButton::clicked, this, &ResultsDialog::saveToTags);
     QObject::connect(m_cancelButton, &QPushButton::clicked, this, &ResultsDialog::cancelActive);
     QObject::connect(m_closeButton, &QPushButton::clicked, this, &QDialog::close);
+    QObject::connect(m_spectrogramToggle, &QCheckBox::toggled, this, &ResultsDialog::setSpectrogramShown);
     QObject::connect(m_filter, &QComboBox::currentIndexChanged, this,
                      [this](int index) { m_proxy->setSuspiciousOnly(index == 1); });
     QObject::connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
@@ -346,8 +359,26 @@ QList<int> ResultsDialog::selectedSourceRows() const
     return rows;
 }
 
+void ResultsDialog::setSpectrogramShown(bool shown)
+{
+    FySettings settings;
+    settings.setValue(QLatin1String{SettingsKey::DialogSpectrogram}, shown);
+    m_spectrogram->setVisible(shown);
+    if(shown) {
+        showSelected();
+    }
+    else {
+        // Stop rendering a spectrogram nobody can see.
+        m_controller->clear(tr("Select a track to show its spectrogram."));
+    }
+}
+
 void ResultsDialog::showSelected()
 {
+    if(!m_spectrogramToggle->isChecked()) {
+        return;
+    }
+
     const QModelIndex current = m_view->selectionModel()->currentIndex();
     const QList<int> rows     = selectedSourceRows();
     const int row = current.isValid() && m_view->selectionModel()->isRowSelected(current.row())
@@ -558,8 +589,11 @@ void ResultsDialog::closeEvent(QCloseEvent* event)
     if(isSaving()) {
         m_tagWriter->cancel();
     }
-    FySettings settings;
-    settings.setValue(QLatin1String{SettingsKey::DialogSplitter}, m_splitter->saveState());
+    if(m_spectrogramToggle->isChecked()) {
+        // Hidden, the pane has no size worth restoring.
+        FySettings settings;
+        settings.setValue(QLatin1String{SettingsKey::DialogSplitter}, m_splitter->saveState());
+    }
     QDialog::closeEvent(event);
 }
 

@@ -44,6 +44,7 @@ constexpr auto SpecMaxDb         = "FakeBitrate/Spectrogram/MaxDb";
 constexpr auto SpecLogFrequency  = "FakeBitrate/Spectrogram/LogFrequency";
 constexpr auto SpecEncoderLines  = "FakeBitrate/Spectrogram/EncoderLines";
 constexpr auto DialogSplitter    = "FakeBitrate/DialogSplitterState";
+constexpr auto DialogSpectrogram = "FakeBitrate/DialogShowSpectrogram";
 } // namespace SettingsKey
 
 constexpr auto DefaultTagField  = "LOSSLESS_CHECK";
