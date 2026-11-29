@@ -38,9 +38,12 @@ class QProgressBar;
 class QPushButton;
 class QTableView;
 
+#include <core/library/musiclibrary.h>
+
+#include <functional>
+
 namespace Fooyin {
 class AudioLoader;
-class MusicLibrary;
 } // namespace Fooyin
 
 namespace Fooyin::BpmAnalyzer {
@@ -48,6 +51,9 @@ namespace Fooyin::BpmAnalyzer {
 class BpmAnalyzerFilterModel;
 class BpmAnalyzerResultsModel;
 class BpmAnalyzerScanner;
+
+//! Writes track metadata (MusicLibrary::writeTrackMetadata in production).
+using MetadataWriter = std::function<WriteRequest(const TrackList&)>;
 
 /*!
  * Non-modal dialog for analyzing and writing BPM values to selected tracks.
@@ -62,7 +68,7 @@ class BpmAnalyzerResults : public QDialog
     Q_OBJECT
 
 public:
-    BpmAnalyzerResults(MusicLibrary* library,
+    BpmAnalyzerResults(MetadataWriter writer,
                        std::shared_ptr<AudioLoader> audioLoader,
                        TrackList tracks,
                        QWidget* parent = nullptr);
@@ -101,7 +107,7 @@ private:
     void updateButtons();
     [[nodiscard]] QList<int> selectedSourceRows() const;
 
-    MusicLibrary* m_library;
+    MetadataWriter m_writer;
     std::shared_ptr<AudioLoader> m_audioLoader;
     TrackList m_tracks;
     BpmAnalyzerScanner* m_scanner{nullptr};
