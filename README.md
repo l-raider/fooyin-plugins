@@ -19,6 +19,8 @@ Configurable under **Settings → Plugins → "plugin name"**.
 - Configureable concurrency for file processing
 - Currently only tested on FLAC and MP3 files.  
 
+<a href="screenshots/audiochecksum.png"><img src="screenshots/audiochecksum.png" alt="Audio Checksum results" width="66%"></a> <a href="screenshots/audiochecksum-settings.png"><img src="screenshots/audiochecksum-settings.png" alt="Audio Checksum settings" width="30%"></a>
+
 ### BPM Analyzer
 
 - BPM scanner for selected tracks, accessible via **right-click → Utilities → BPM Analyzer…**.
@@ -26,6 +28,8 @@ Configurable under **Settings → Plugins → "plugin name"**.
 - Writes the result to the standard `BPM` tag.
 - Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export (with the detector that produced each value).
 - Configurable detector, analysis length, BPM precision and concurrency.
+
+<a href="screenshots/bpmanalyzer.png"><img src="screenshots/bpmanalyzer.png" alt="BPM Analyzer results" width="66%"></a> <a href="screenshots/bpmanalyzer-settings.png"><img src="screenshots/bpmanalyzer-settings.png" alt="BPM Analyzer settings" width="30%"></a>
 
 #### How the tempo is found
 
@@ -65,6 +69,8 @@ Earlier versions reported SoundTouch alone (and before that aggregated its list 
 - Verdicts can be written to a configurable tag (default `LOSSLESS_CHECK`) and exported to CSV.
 - Configurable analysis mode (full track or sampled), sensitivity, codec frame-grid check, the lossprint classifier (separately for lossless and for MP3/AAC files) and concurrency (one file per CPU core by default).
 
+<a href="screenshots/fakebitrate.png"><img src="screenshots/fakebitrate.png" alt="Fake Bitrate Detector results" width="66%"></a> <a href="screenshots/fakebitrate-settings.png"><img src="screenshots/fakebitrate-settings.png" alt="Fake Bitrate Detector settings" width="30%"></a>
+
 #### How it works
 
 The track is decoded and an averaged spectrum is built (Blackman-Harris, 8192-point FFT, quiet passages ignored). Lossy encoders remove everything above a fixed lowpass frequency, leaving a steep **wall** in the spectrum. A wall alone never convicts a file, because some genuine masters are band-limited too. A *Likely transcode* verdict needs the wall plus supporting evidence:
@@ -93,7 +99,7 @@ Known blind spots, found with `fakebitrate/tools/make_scenarios.sh` (adversarial
 
 ### ~~Shortcut Extender~~
 
-~~- Adds new shorcuts (hotkeys) under **Settings → Shortcuts → Shortcut Extender**.~~  
-~~  - **Delete Currently Playing**: Deletes the currently playing/paused track's file (trashbin or permanent).~~  
+- ~~Adds new shorcuts (hotkeys) under **Settings → Shortcuts → Shortcut Extender**.~~
+  - ~~**Delete Currently Playing**: Deletes the currently playing/paused track's file (trashbin or permanent).~~
 
 **Note:** This plugin is deprecated and will no longer be updated, as Fooyin 0.13.1 now includes the features it provided.
