@@ -15,8 +15,15 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 
 option(AUDIOCHECKSUM_BUILD_TESTS "Build the audiochecksum unit tests" ON)
+option(AUDIOCHECKSUM_COVERAGE "Instrument audiochecksum code for coverage (gcov)" OFF)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PluginArch.cmake)
+
+if(AUDIOCHECKSUM_COVERAGE)
+    # Atomic counters: the scanner runs instrumented code on many threads.
+    add_compile_options(--coverage -fprofile-update=atomic -O0 -g)
+    add_link_options(--coverage)
+endif()
 
 find_package(Fooyin REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Concurrent Widgets)

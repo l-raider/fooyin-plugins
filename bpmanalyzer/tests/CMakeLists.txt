@@ -36,11 +36,27 @@ bpmanalyzer_add_test(test_benchdecode benchdecodetest.cpp ../tools/benchdecode.h
 target_include_directories(test_benchdecode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools)
 
 # The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older).
+# Not under coverage: --coverage -O0 links symbols the release build avoids.
 find_program(OBJDUMP_EXECUTABLE objdump)
-if(OBJDUMP_EXECUTABLE)
+if(OBJDUMP_EXECUTABLE AND NOT BPMANALYZER_COVERAGE)
     add_test(
         NAME Plugin.GlibcRequirementFitsTheFlatpak
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${OBJDUMP_EXECUTABLE} -DPLUGIN=$<TARGET_FILE:bpmanalyzer> -DMAX=2.32 -P
                 ${CMAKE_CURRENT_SOURCE_DIR}/checkglibc.cmake
     )
+endif()
+
+if(BPMANALYZER_COVERAGE)
+    find_program(GCOVR gcovr REQUIRED)
+    add_custom_target(
+        coverage
+        COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -j8
+        COMMAND
+            ${GCOVR} --root ${PROJECT_SOURCE_DIR} --filter ${PROJECT_SOURCE_DIR}/src/ --exclude-throw-branches --gcov-ignore-parse-errors=negative_hits.warn --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file
+            --exclude-unreachable-branches --print-summary --txt ${CMAKE_BINARY_DIR}/coverage.txt --html-details
+            ${CMAKE_BINARY_DIR}/coverage/index.html ${CMAKE_BINARY_DIR}
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        COMMENT "Running tests and collecting coverage"
+    )
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/coverage)
 endif()
