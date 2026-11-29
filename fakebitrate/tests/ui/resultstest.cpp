@@ -557,5 +557,71 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     EXPECT_EQ(FakeBitrateSettings::load().mode, AnalysisMode::Full);
 }
 
+// Breeze drops the frame of a view inside a QSplitter unless it is forced, so
+// the table would lose the outline the other plugins' result tables have.
+TEST(ResultsDialogLayout, TableKeepsItsFrameInsideTheSplitter)
+{
+    ResultsDialog dialog{std::make_shared<AudioLoader>(), {}, {}};
+    QTableView* view = dialog.view();
+    ASSERT_NE(view, nullptr);
+    EXPECT_TRUE(view->property("_breeze_force_frame").toBool());
+    EXPECT_NE(view->frameShape(), QFrame::NoFrame);
+}
+
+QCheckBox* spectrogramToggle(const QDialog& dialog)
+{
+    return dialog.findChild<QCheckBox*>(u"showSpectrogram"_s);
+}
+
+// The spectrogram pane can be hidden; the choice is remembered, and while it
+// is hidden selecting a row generates nothing.
+TEST_F(DialogTest, SpectrogramCanBeHidden)
+{
+    FakeLibrary library;
+    {
+        ResultsDialog dialog{makeTestLoader(), library.writer(), s_tracks};
+        dialog.show();
+        auto* toggle = spectrogramToggle(dialog);
+        ASSERT_NE(toggle, nullptr);
+        EXPECT_TRUE(toggle->isChecked()) << "shown by default";
+        EXPECT_TRUE(dialog.spectrogram()->isVisible());
+
+        toggle->setChecked(false);
+        EXPECT_FALSE(dialog.spectrogram()->isVisible());
+
+        QSignalSpy scanned{&dialog, &ResultsDialog::scanFinished};
+        dialog.startScan();
+        ASSERT_TRUE(scanned.wait(30000));
+        EXPECT_FALSE(dialog.spectrogramController()->isGenerating()) << "hidden: the selected row is not rendered";
+        EXPECT_EQ(dialog.spectrogram()->data(), nullptr);
+        dialog.close();
+    }
+    {
+        ResultsDialog dialog{makeTestLoader(), library.writer(), s_tracks};
+        dialog.show();
+        auto* toggle = spectrogramToggle(dialog);
+        EXPECT_FALSE(toggle->isChecked()) << "the choice is remembered";
+        EXPECT_FALSE(dialog.spectrogram()->isVisible());
+
+        QSignalSpy scanned{&dialog, &ResultsDialog::scanFinished};
+        dialog.startScan();
+        ASSERT_TRUE(scanned.wait(30000));
+
+        // Showing it again renders the selected row.
+        QSignalSpy generated{dialog.spectrogramController(), &SpectrogramController::generationFinished};
+        toggle->setChecked(true);
+        EXPECT_TRUE(dialog.spectrogram()->isVisible());
+        if(dialog.spectrogramController()->isGenerating()) {
+            ASSERT_TRUE(generated.wait(30000));
+        }
+        EXPECT_NE(dialog.spectrogram()->data(), nullptr);
+        dialog.close();
+    }
+    {
+        ResultsDialog dialog{makeTestLoader(), library.writer(), s_tracks};
+        EXPECT_TRUE(spectrogramToggle(dialog)->isChecked());
+    }
+}
+
 } // namespace
 } // namespace Fooyin::FakeBitrate

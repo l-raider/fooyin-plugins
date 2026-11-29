@@ -28,6 +28,7 @@
 #include <chrono>
 #include <memory>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QProgressBar;
@@ -94,6 +95,7 @@ private:
     void onScanFinished();
     void onSaveFinished(const TagWriteSummary& summary);
     void showSelected();
+    void setSpectrogramShown(bool shown);
     void setupContextMenu();
     void updateButtons();
     void exportCsvInteractive();
@@ -116,6 +118,7 @@ private:
     QProgressBar* m_progress;
     QPushButton* m_analyzeButton;
     QPushButton* m_viewerButton;
+    QCheckBox* m_spectrogramToggle;
     QComboBox* m_filter;
     QPushButton* m_exportButton;
     QPushButton* m_saveButton;

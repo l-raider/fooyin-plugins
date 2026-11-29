@@ -19,7 +19,11 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
+
+#include <cstdlib>
 
 // Every test binary gets a QApplication (offscreen platform, set by CTest)
 // so widget, model and QFuture tests can share one entry point. Settings and
@@ -31,7 +35,24 @@ int main(int argc, char** argv)
 
     const QApplication app{argc, argv};
     QApplication::setOrganizationName(QStringLiteral("fooyin-plugins-tests"));
-    QApplication::setApplicationName(QStringLiteral("fakebitrate-tests"));
+    // One settings file per test process: gtest_discover_tests runs every test
+    // case as its own process and CTest runs them in parallel, so a case that
+    // changes a setting must not affect another running at the same time.
+    const QString appName = QStringLiteral("fakebitrate-tests-%1-%2")
+                                .arg(QFileInfo{QString::fromLocal8Bit(argv[0])}.fileName())
+                                .arg(QCoreApplication::applicationPid());
+    QApplication::setApplicationName(appName);
+
+    // Remove only this process's own settings directory, also when a death
+    // test's child leaves through std::exit().
+    static QString settingsDir;
+    settingsDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    std::atexit([] {
+        QDir dir{settingsDir};
+        if(dir.dirName().startsWith(QStringLiteral("fakebitrate-tests-"))) {
+            dir.removeRecursively();
+        }
+    });
 
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

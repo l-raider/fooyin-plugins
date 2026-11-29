@@ -61,7 +61,7 @@ Earlier versions reported SoundTouch alone (and before that aggregated its list 
 
 - Detects "lossless" files that were made from lossy sources, lossy files whose bitrate was inflated by re-encoding, upsampled audio and padded bit depth. Accessible via **right-click → Utilities → Fake Bitrate Detector…**.
 - Results table with verdict, cutoff frequency, wall steepness, estimated source encoder (e.g. *≈ MP3 128k*) and confidence; hover the verdict to see the evidence behind it.
-- Spek-style spectrogram of the selected track under the table, plus a standalone viewer via **right-click → Utilities → Spectrogram…** (channel, FFT size, window, palette, dB range, log frequency, encoder reference lines, zoom/pan, PNG export).
+- Spek-style spectrogram of the selected track under the table (**Show spectrogram** hides it; the choice is remembered), plus a standalone viewer via **right-click → Utilities → Spectrogram…** (channel, FFT size, window, palette, dB range, log frequency, encoder reference lines, zoom/pan, PNG export).
 - Verdicts can be written to a configurable tag (default `LOSSLESS_CHECK`) and exported to CSV.
 - Configurable analysis mode (full track or sampled), sensitivity, codec frame-grid check, the lossprint classifier (separately for lossless and for MP3/AAC files) and concurrency (one file per CPU core by default).
 
