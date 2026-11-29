@@ -19,12 +19,19 @@
 #include "audiochecksumcsv.h"
 #include "audiochecksumresults.h"
 #include "audiochecksumresultsmodel.h"
+#include "audiochecksumdefs.h"
+#include "testsupport.h"
 
 #include <core/engine/audioloader.h>
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include <QComboBox>
+#include <QDir>
+#include <QPromise>
+#include <QTest>
 #include <QFile>
 #include <QHeaderView>
 #include <QPushButton>
@@ -133,6 +140,216 @@ TEST(Dialog, ScanReportsProgressAndASummary)
     QFile file{path};
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     EXPECT_EQ(QString::fromUtf8(file.readAll()).count(u"\r\n"_s), 3);
+}
+
+//! Records every chunk the dialog writes and answers with a ready result.
+struct FakeWriter
+{
+    std::vector<TrackList> chunks;
+    int failChunk{-1}; // index of a chunk that fails (-1: none)
+    bool deferred{false};
+    QPromise<WriteResult>* pending{nullptr};
+    std::vector<std::unique_ptr<QPromise<WriteResult>>> promises;
+    int cancels{0};
+
+    MetadataWriter writer()
+    {
+        return [this](const TrackList& tracks) {
+            const bool fail = std::cmp_equal(chunks.size(), failChunk);
+            chunks.push_back(tracks);
+            auto& promise = promises.emplace_back(std::make_unique<QPromise<WriteResult>>());
+            promise->start();
+            const WriteResult result{.state     = WriteState::Completed,
+                                     .succeeded = fail ? 0 : static_cast<int>(tracks.size()),
+                                     .failed    = fail ? static_cast<int>(tracks.size()) : 0};
+            if(deferred) {
+                pending = promise.get();
+            }
+            else {
+                promise->addResult(result);
+                promise->finish();
+            }
+            return WriteRequest{.cancel = [this]() { ++cancels; }, .finished = promise->future()};
+        };
+    }
+};
+
+class DialogFlowTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        ASSERT_TRUE(m_dir.isValid());
+        m_loader = TestSupport::makeTestLoader();
+    }
+
+    Track makeFile(const QString& name, int frames = 4410)
+    {
+        std::vector<int16_t> pcm(static_cast<size_t>(frames) * 2);
+        for(size_t i{0}; i < pcm.size(); ++i) {
+            pcm[i] = static_cast<int16_t>((i * 31 + static_cast<size_t>(name.size())) % 20000);
+        }
+        const QString path = m_dir.filePath(name);
+        EXPECT_TRUE(TestSupport::writeRawFile(path, 44100, 2, SampleFormat::S16,
+                                              std::as_bytes(std::span{pcm.data(), pcm.size()})));
+        Track track{path};
+        track.setCodec(u"PCM"_s);
+        track.setBitDepth(16);
+        track.setSampleRate(44100);
+        track.setDuration(static_cast<uint64_t>(frames) * 1000 / 44100);
+        return track;
+    }
+
+    static void scan(AudioChecksumResults& dialog)
+    {
+        QSignalSpy finished{&dialog, &AudioChecksumResults::scanFinished};
+        dialog.startScan();
+        ASSERT_TRUE(finished.wait(10000));
+    }
+
+    static QPushButton* button(const QDialog& dialog, const QString& text)
+    {
+        for(auto* b : dialog.findChildren<QPushButton*>()) {
+            if(b->text() == text) {
+                return b;
+            }
+        }
+        return nullptr;
+    }
+
+    QTemporaryDir m_dir{QDir{QString::fromLatin1(AUDIOCHECKSUM_TEST_BINARY_DIR)}.filePath(u"tmp-XXXXXX"_s)};
+    std::shared_ptr<AudioLoader> m_loader;
+};
+
+// Scan, save the new checksums, and scan again: the second run verifies them.
+TEST_F(DialogFlowTest, SavedChecksumsVerifyOnTheNextScan)
+{
+    FakeWriter fake;
+    AudioChecksumResults dialog{fake.writer(), m_loader, {makeFile(u"a.acraw"_s), makeFile(u"bb.acraw"_s)}};
+    auto* save = button(dialog, u"&Save Checksums to Tags"_s);
+    ASSERT_NE(save, nullptr);
+    EXPECT_FALSE(save->isEnabled());
+
+    scan(dialog);
+    EXPECT_TRUE(dialog.statusText().endsWith(u" · 2 track(s) · 2 new"_s)) << dialog.statusText().toStdString();
+    EXPECT_TRUE(save->isEnabled());
+
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
+    ASSERT_EQ(fake.chunks.size(), 1U);
+    ASSERT_EQ(fake.chunks.front().size(), 2U);
+    const QString field = QString::fromLatin1(DefaultTagFieldName);
+    for(const Track& written : fake.chunks.front()) {
+        ASSERT_FALSE(written.extraTag(field).isEmpty());
+        EXPECT_EQ(written.extraTag(field).constFirst().size(), 32);
+    }
+    EXPECT_EQ(dialog.statusText(), u"Saved 2 tag(s) to %1."_s.arg(field));
+    EXPECT_FALSE(save->isEnabled()) << "nothing left to save";
+
+    scan(dialog);
+    EXPECT_TRUE(dialog.statusText().endsWith(u" · 2 track(s) · 2 OK"_s)) << dialog.statusText().toStdString();
+}
+
+TEST_F(DialogFlowTest, FailedWritesAreReported)
+{
+    FakeWriter fake;
+    fake.failChunk = 0;
+    AudioChecksumResults dialog{fake.writer(), m_loader, {makeFile(u"a.acraw"_s)}};
+    scan(dialog);
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
+    EXPECT_EQ(dialog.statusText(), u"Saved 0 / 1 tag(s); 1 failed."_s);
+    EXPECT_TRUE(button(dialog, u"&Save Checksums to Tags"_s)->isEnabled()) << "the failed track can be retried";
+}
+
+// Many tracks are written in chunks, one request at a time.
+TEST_F(DialogFlowTest, LargeSavesAreChunked)
+{
+    FakeWriter fake;
+    TrackList tracks;
+    for(int i{0}; i < 40; ++i) {
+        tracks.push_back(makeFile(u"t%1.acraw"_s.arg(i), 441));
+    }
+    AudioChecksumResults dialog{fake.writer(), m_loader, tracks};
+    scan(dialog);
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
+    ASSERT_GT(fake.chunks.size(), 1U);
+    size_t total{0};
+    for(const auto& chunk : fake.chunks) {
+        total += chunk.size();
+    }
+    EXPECT_EQ(total, 40U);
+    EXPECT_EQ(dialog.statusText(), u"Saved 40 tag(s) to %1."_s.arg(QString::fromLatin1(DefaultTagFieldName)));
+}
+
+TEST_F(DialogFlowTest, CancellingASaveStopsAfterTheChunkInFlight)
+{
+    FakeWriter fake;
+    fake.deferred = true;
+    TrackList tracks;
+    for(int i{0}; i < 40; ++i) {
+        tracks.push_back(makeFile(u"t%1.acraw"_s.arg(i), 441));
+    }
+    AudioChecksumResults dialog{fake.writer(), m_loader, tracks};
+    scan(dialog);
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    ASSERT_TRUE(dialog.isSaving());
+    ASSERT_EQ(fake.chunks.size(), 1U);
+
+    button(dialog, u"Cancel"_s)->click();
+    EXPECT_EQ(fake.cancels, 1);
+    EXPECT_EQ(dialog.statusText(), u"Cancelling…"_s);
+
+    // The library reports the in-flight chunk as cancelled.
+    fake.pending->addResult(WriteResult{.state = WriteState::Cancelled, .succeeded = 0, .failed = 0});
+    fake.pending->finish();
+    ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
+    EXPECT_EQ(fake.chunks.size(), 1U) << "no further chunks after a cancel";
+    EXPECT_EQ(dialog.statusText(), u"Tag write cancelled (0 / 40 saved)."_s);
+}
+
+TEST_F(DialogFlowTest, CancellingAScanKeepsWhatWasChecked)
+{
+    TrackList tracks;
+    for(int i{0}; i < 200; ++i) {
+        tracks.push_back(makeFile(u"t%1.acraw"_s.arg(i), 44100));
+    }
+    FakeWriter fake;
+    AudioChecksumResults dialog{fake.writer(), m_loader, tracks};
+    QSignalSpy finished{&dialog, &AudioChecksumResults::scanFinished};
+    dialog.startScan();
+    ASSERT_TRUE(dialog.isScanning());
+    button(dialog, u"Cancel"_s)->click();
+    EXPECT_FALSE(dialog.isScanning());
+    EXPECT_EQ(finished.count(), 1);
+    EXPECT_TRUE(dialog.statusText().startsWith(u"Scan cancelled"_s)) << dialog.statusText().toStdString();
+    EXPECT_LT(dialog.model()->rowCount(), 200);
+    EXPECT_TRUE(button(dialog, u"Calculate && &Verify"_s)->isEnabled());
+}
+
+TEST_F(DialogFlowTest, ClosingDuringAScanIsSafe)
+{
+    TrackList tracks;
+    for(int i{0}; i < 100; ++i) {
+        tracks.push_back(makeFile(u"t%1.acraw"_s.arg(i), 44100));
+    }
+    FakeWriter fake;
+    auto* dialog = new AudioChecksumResults{fake.writer(), m_loader, tracks};
+    dialog->show();
+    dialog->startScan();
+    dialog->close();
+    EXPECT_FALSE(dialog->isScanning());
+    delete dialog;
+    QCoreApplication::processEvents(); // queued scanner signals must not reach the deleted dialog
+}
+
+TEST_F(DialogFlowTest, WithoutAWriterSavingDoesNothing)
+{
+    AudioChecksumResults dialog{nullptr, m_loader, {makeFile(u"a.acraw"_s)}};
+    scan(dialog);
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    EXPECT_FALSE(dialog.isSaving());
 }
 
 } // namespace
