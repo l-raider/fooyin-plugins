@@ -8,6 +8,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
@@ -185,6 +186,180 @@ TEST_F(WorkerTest, LastChapterRoundedUpBySubMillisecondIsNotAnError)
     const ChecksumResult r = compute(track);
     EXPECT_NE(r.status, Status::Error) << r.errorString.toStdString();
     EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 44130));
+}
+
+QString md5OfBytes(const void* data, size_t bytes)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayView{static_cast<const char*>(data), static_cast<qsizetype>(bytes)},
+                                 QCryptographicHash::Md5)
+            .toHex());
+}
+
+class WorkerPathsTest : public WorkerTest
+{
+protected:
+    template<typename T>
+    QString writeSamples(const QString& name, SampleFormat format, const std::vector<T>& samples)
+    {
+        const QString path = m_dir.filePath(name);
+        EXPECT_TRUE(TestSupport::writeRawFile(path, 44100, 2, format,
+                                              std::as_bytes(std::span{samples.data(), samples.size()})));
+        return path;
+    }
+
+    static Track flacTrack(const QString& path, int bitDepth)
+    {
+        Track track = makeTrack(path, 44100, 500);
+        track.setCodec(u"FLAC"_s);
+        track.setBitDepth(bitDepth);
+        return track;
+    }
+};
+
+// 16-bit FLAC: the STREAMINFO MD5 covers the raw little-endian samples.
+TEST_F(WorkerPathsTest, Flac16HashesTheNativeSamples)
+{
+    const auto pcm         = makeStereoS16(22050);
+    const QString path     = writeFile(u"flac16.acraw"_s, 44100, pcm);
+    const ChecksumResult r = compute(flacTrack(path, 16));
+    EXPECT_EQ(r.status, Status::New) << r.errorString.toStdString();
+    EXPECT_EQ(r.algorithm, u"MD5 (FLAC)"_s);
+    EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 22050));
+}
+
+// 24-bit FLAC decodes to S24In32 shifted left by 8 (fooyin's FLAC decoder),
+// while the STREAMINFO MD5 covers packed 3-byte samples.
+TEST_F(WorkerPathsTest, Flac24HashesPackedThreeByteSamples)
+{
+    std::vector<int32_t> words;
+    std::vector<uint8_t> packed;
+    for(int i{0}; i < 2 * 22050; ++i) {
+        const auto value = static_cast<int32_t>((static_cast<int64_t>(i) * 104729) % 16777216 - 8388608); // full 24-bit range, both signs
+        words.push_back(static_cast<int32_t>(static_cast<uint32_t>(value) << 8));
+        packed.push_back(static_cast<uint8_t>(value & 0xFF));
+        packed.push_back(static_cast<uint8_t>((value >> 8) & 0xFF));
+        packed.push_back(static_cast<uint8_t>((value >> 16) & 0xFF));
+    }
+    const QString path     = writeSamples(u"flac24.acraw"_s, SampleFormat::S24In32, words);
+    const ChecksumResult r = compute(flacTrack(path, 24));
+    EXPECT_EQ(r.status, Status::New) << r.errorString.toStdString();
+    EXPECT_EQ(r.algorithm, u"MD5 (FLAC)"_s);
+    EXPECT_EQ(r.computedHash, md5OfBytes(packed.data(), packed.size()));
+}
+
+// A width the decoder does not output natively (20-bit FLAC in S24In32) can
+// never match STREAMINFO, so it falls back to the S16 hash.
+TEST_F(WorkerPathsTest, OddFlacBitDepthFallsBackToS16)
+{
+    const auto pcm = makeStereoS16(22050);
+    std::vector<int32_t> words;
+    for(const int16_t s : pcm) {
+        words.push_back(static_cast<int32_t>(s) * 65536);
+    }
+    const QString path     = writeSamples(u"flac20.acraw"_s, SampleFormat::S24In32, words);
+    const ChecksumResult r = compute(flacTrack(path, 20));
+    EXPECT_EQ(r.status, Status::New) << r.errorString.toStdString();
+    EXPECT_EQ(r.algorithm, u"MD5 (S16)"_s);
+    EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 22050));
+}
+
+// Non-FLAC input at another width is hashed as S16: the same audio in S32
+// gives the same checksum as in S16.
+TEST_F(WorkerPathsTest, WiderInputIsHashedAsS16)
+{
+    const auto pcm = makeStereoS16(22050);
+    std::vector<int32_t> words;
+    for(const int16_t s : pcm) {
+        words.push_back(static_cast<int32_t>(s) * 65536);
+    }
+    const QString path = writeSamples(u"s32.acraw"_s, SampleFormat::S32, words);
+    Track track        = makeTrack(path, 44100, 500);
+    track.setBitDepth(32);
+    const ChecksumResult r = compute(track);
+    EXPECT_EQ(r.status, Status::New) << r.errorString.toStdString();
+    EXPECT_EQ(r.algorithm, u"MD5 (S16)"_s);
+    EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 22050));
+}
+
+TEST_F(WorkerPathsTest, StoredTagMatchesCaseInsensitively)
+{
+    const auto pcm     = makeStereoS16(4410);
+    const QString path = writeFile(u"tagged.acraw"_s, 44100, pcm);
+    Track track        = makeTrack(path, 44100, 100);
+    track.replaceExtraTag(QString::fromLatin1(DefaultTagFieldName), md5OfFrames(pcm, 0, 4410).toUpper());
+    const ChecksumResult r = compute(track);
+    EXPECT_EQ(r.status, Status::Match) << r.errorString.toStdString();
+    EXPECT_EQ(r.storedHash, md5OfFrames(pcm, 0, 4410));
+}
+
+TEST_F(WorkerPathsTest, DifferentStoredTagIsAMismatch)
+{
+    const auto pcm     = makeStereoS16(4410);
+    const QString path = writeFile(u"damaged.acraw"_s, 44100, pcm);
+    Track track        = makeTrack(path, 44100, 100);
+    track.replaceExtraTag(QString::fromLatin1(DefaultTagFieldName), u"0123456789abcdef0123456789abcdef"_s);
+    const ChecksumResult r = compute(track);
+    EXPECT_EQ(r.status, Status::Mismatch);
+    EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 4410));
+}
+
+TEST_F(WorkerPathsTest, RemoteStreamsAreRejected)
+{
+    const ChecksumResult r = compute(Track{u"http://example.invalid/stream.mp3"_s});
+    EXPECT_EQ(r.status, Status::Error);
+    EXPECT_EQ(r.errorString, u"Remote streams cannot be verified"_s);
+}
+
+TEST_F(WorkerPathsTest, MissingDecoderIsAnError)
+{
+    const QString path = m_dir.filePath(u"unknown.xyz"_s);
+    QFile file{path};
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("not audio");
+    file.close();
+    const ChecksumResult r = compute(makeTrack(path, 44100, 100));
+    EXPECT_EQ(r.status, Status::Error);
+    EXPECT_EQ(r.errorString, u"No decoder available"_s);
+    EXPECT_TRUE(r.computedHash.isEmpty());
+}
+
+TEST_F(WorkerPathsTest, CancelledScanGivesNoHash)
+{
+    const auto pcm     = makeStereoS16(44100);
+    const QString path = writeFile(u"cancel.acraw"_s, 44100, pcm);
+    CancellationToken token;
+    token.cancel();
+    const AudioChecksumWorker worker{m_loader};
+    const ChecksumResult r = worker.computeChecksum(makeTrack(path, 44100, 1000), token);
+    EXPECT_EQ(r.status, Status::Error);
+    EXPECT_EQ(r.errorString, u"Cancelled"_s);
+    EXPECT_TRUE(r.computedHash.isEmpty());
+}
+
+TEST_F(WorkerPathsTest, CueTrackPastTheEndOfTheFileIsAnError)
+{
+    const auto pcm     = makeStereoS16(44100);
+    const QString path = writeFile(u"shortimage.acraw"_s, 44100, pcm);
+    Track track        = makeTrack(path, 44100, 1000);
+    makeCueTrack(track, 150, 225); // 2 s .. 3 s of a 1 s file
+    const ChecksumResult r = compute(track);
+    EXPECT_EQ(r.status, Status::Error);
+    EXPECT_EQ(r.errorString, u"Decoder ended before the track segment was complete"_s);
+}
+
+// A FLAC CUE track hashes only its segment, so the whole-file STREAMINFO
+// comparison does not apply: it uses the S16 hash.
+TEST_F(WorkerPathsTest, FlacCueTrackUsesTheS16Hash)
+{
+    const auto pcm     = makeStereoS16(44100 * 2);
+    const QString path = writeFile(u"flacimage.acraw"_s, 44100, pcm);
+    Track track        = flacTrack(path, 16);
+    makeCueTrack(track, 75, 150);
+    const ChecksumResult r = compute(track);
+    EXPECT_EQ(r.status, Status::New) << r.errorString.toStdString();
+    EXPECT_EQ(r.algorithm, u"MD5 (S16)"_s);
+    EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 44100, 44100));
 }
 
 } // namespace
