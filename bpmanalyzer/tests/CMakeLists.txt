@@ -22,7 +22,7 @@ function(bpmanalyzer_add_test name)
 endfunction()
 
 bpmanalyzer_add_test(test_resultsmodel resultsmodeltest.cpp)
-bpmanalyzer_add_test(test_dialog dialogtest.cpp)
+bpmanalyzer_add_test(test_dialog dialogtest.cpp testdecoder.h signalgen.h)
 bpmanalyzer_add_test(test_worker workertest.cpp testdecoder.h signalgen.h)
 bpmanalyzer_add_test(test_detectors detectortest.cpp signalgen.h)
 bpmanalyzer_add_test(test_queenmary queenmarytest.cpp signalgen.h)

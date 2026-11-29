@@ -47,33 +47,9 @@ using namespace Qt::StringLiterals;
 namespace Fooyin::BpmAnalyzer::TestSupport {
 namespace {
 
-//! Reader that claims metadata writing, so results are writable.
-class WritableTestReader : public AudioReader
-{
-public:
-    [[nodiscard]] QStringList extensions() const override
-    {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"bpmblock"_s};
-    }
-    [[nodiscard]] bool canReadCover() const override
-    {
-        return false;
-    }
-    [[nodiscard]] bool canWriteMetaData() const override
-    {
-        return true;
-    }
-    [[nodiscard]] bool readTrack(const AudioSource& /*source*/, Track& /*track*/) override
-    {
-        return true;
-    }
-};
-
 std::shared_ptr<AudioLoader> makeLoader()
 {
-    auto loader = makeTestLoader();
-    loader->addReader(u"WritableTestReader"_s, []() { return std::make_unique<WritableTestReader>(); });
-    return loader;
+    return makeWritableTestLoader();
 }
 
 QString dataPath(const QString& name)
