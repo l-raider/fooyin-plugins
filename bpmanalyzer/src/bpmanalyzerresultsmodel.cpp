@@ -119,8 +119,8 @@ Severity severityOf(const BpmResult& result)
     switch(stateOf(result)) {
         case BpmState::New:
         case BpmState::Unchanged: return Severity::Good;
-        case BpmState::Changed:
-        case BpmState::Error:     return Severity::Warning;
+        case BpmState::Changed:   return Severity::Warning;
+        case BpmState::Error:     return Severity::Critical;
         case BpmState::Skipped:   return Severity::Neutral;
     }
     std::unreachable();
