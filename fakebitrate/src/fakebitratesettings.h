@@ -85,7 +85,7 @@ struct FakeBitrateSettings
     int specMinDb{-120};
     int specMaxDb{0};
     bool specLogFrequency{false};
-    bool specEncoderLines{false};
+    bool specEncoderLines{true};
 
     FakeBitrateSettings();
 

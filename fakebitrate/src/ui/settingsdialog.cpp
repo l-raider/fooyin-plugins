@@ -55,6 +55,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     , m_tagField{new QLineEdit(this)}
     , m_tagFormat{new QLineEdit(this)}
     , m_skipTagged{new QCheckBox(tr("Skip tracks that already have the tag"), this)}
+    , m_encoderLines{new QCheckBox(tr("Spectrogram encoder lines"), this)}
 {
     setWindowTitle(tr("Fake Bitrate Detector Settings"));
     setModal(true);
@@ -111,6 +112,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     taggingForm->addRow(QString{}, tokens);
     taggingForm->addRow(m_skipTagged);
 
+    m_encoderLines->setToolTip(tr("Mark the cutoff frequencies of common MP3/AAC/Vorbis/Opus encoder settings on "
+                                  "spectrograms"));
+    auto* spectrogram     = new QGroupBox(tr("Spectrogram"), this);
+    auto* spectrogramForm = new QFormLayout(spectrogram);
+    spectrogramForm->addRow(m_encoderLines);
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults, this);
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
@@ -124,6 +131,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     layout->addWidget(analysis);
     layout->addWidget(performance);
     layout->addWidget(tagging);
+    layout->addWidget(spectrogram);
     layout->addStretch();
     layout->addWidget(buttons);
 
@@ -145,6 +153,7 @@ void SettingsDialog::setSettings(const FakeBitrateSettings& settings)
     m_tagField->setText(settings.tagField);
     m_tagFormat->setText(settings.tagFormat);
     m_skipTagged->setChecked(settings.skipTagged);
+    m_encoderLines->setChecked(settings.specEncoderLines);
     updateThreadLabel();
 }
 
@@ -163,13 +172,14 @@ FakeBitrateSettings SettingsDialog::currentSettings() const
     settings.tagField  = m_tagField->text().trimmed().isEmpty() ? FakeBitrateSettings{}.tagField : m_tagField->text().trimmed();
     settings.tagFormat = m_tagFormat->text().trimmed().isEmpty() ? FakeBitrateSettings{}.tagFormat : m_tagFormat->text().trimmed();
     settings.skipTagged = m_skipTagged->isChecked();
+    settings.specEncoderLines = m_encoderLines->isChecked();
     return settings;
 }
 
 void SettingsDialog::restoreDefaults()
 {
     FakeBitrateSettings defaults;
-    // Spectrogram preferences belong to the viewer; keep them.
+    // The viewer's other spectrogram preferences are not shown here; keep them.
     defaults.specFftSize      = m_loaded.specFftSize;
     defaults.specWindow       = m_loaded.specWindow;
     defaults.specPalette      = m_loaded.specPalette;
@@ -177,7 +187,6 @@ void SettingsDialog::restoreDefaults()
     defaults.specMinDb        = m_loaded.specMinDb;
     defaults.specMaxDb        = m_loaded.specMaxDb;
     defaults.specLogFrequency = m_loaded.specLogFrequency;
-    defaults.specEncoderLines = m_loaded.specEncoderLines;
     setSettings(defaults);
 }
 
