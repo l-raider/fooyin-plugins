@@ -196,24 +196,20 @@ TEST(AlgorithmSetting, CsvAndTooltipNameTheAlgorithm)
     EXPECT_FALSE(model.index(1, 0).data(Qt::ToolTipRole).toString().contains(u"SoundTouch"_s));
 }
 
-// Beat This! peaks at about 70 MB per analysis, so a scan with it is capped at
-// MaxBeatThisThreads; the lighter detectors use the configured count.
-TEST(AlgorithmSetting, BeatThisCapsTheThreadCount)
+// Every detector, Beat This! included, uses the configured thread count.
+TEST(AlgorithmSetting, EveryAlgorithmUsesTheConfiguredThreadCount)
 {
     BpmAnalyzerSettings settings;
     settings.concurrencyAuto  = false;
-    settings.concurrencyCount = MaxBeatThisThreads + 16;
-
-    settings.algorithm = BpmAlgorithm::BeatThis;
-    EXPECT_EQ(settings.threadCount(), MaxBeatThisThreads);
-    settings.concurrencyCount = 2;
-    EXPECT_EQ(settings.threadCount(), 2);
-
-    settings.concurrencyCount = MaxBeatThisThreads + 16;
-    for(const auto algorithm : {BpmAlgorithm::SoundTouch, BpmAlgorithm::QueenMary}) {
+    settings.concurrencyCount = 24;
+    for(const auto algorithm : {BpmAlgorithm::BeatThis, BpmAlgorithm::SoundTouch, BpmAlgorithm::QueenMary}) {
         settings.algorithm = algorithm;
-        EXPECT_EQ(settings.threadCount(), MaxBeatThisThreads + 16);
+        EXPECT_EQ(settings.threadCount(), 24);
     }
+
+    settings.concurrencyAuto = true;
+    settings.algorithm       = BpmAlgorithm::BeatThis;
+    EXPECT_EQ(settings.threadCount(), std::max(1, QThread::idealThreadCount()));
 }
 
 } // namespace
