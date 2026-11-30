@@ -111,7 +111,7 @@ TEST(ResultsModel, StatesAndSeverities)
         error,
     }};
     const QStringList texts{u"New"_s, u"Unchanged"_s, u"Changed"_s, u"Skipped"_s, u"Error"_s};
-    const std::array severities{Severity::Good, Severity::Good, Severity::Warning, Severity::Neutral, Severity::Warning};
+    const std::array severities{Severity::Good, Severity::Good, Severity::Warning, Severity::Neutral, Severity::Critical};
     for(int row{0}; row < 5; ++row) {
         EXPECT_EQ(cell(model, row, Column::Status).toString(), texts.at(row)) << row;
         EXPECT_EQ(cell(model, row, Column::Status, BpmAnalyzerResultsModel::SeverityRole).toInt(),
@@ -122,6 +122,8 @@ TEST(ResultsModel, StatesAndSeverities)
     }
     EXPECT_FALSE(cell(model, 0, Column::Status, Qt::ForegroundRole).isValid());
     EXPECT_EQ(cell(model, 2, Column::Status, Qt::ForegroundRole).value<QColor>(), severityColour(Severity::Warning));
+    // Errors are red, not the yellow of a changed BPM.
+    EXPECT_EQ(cell(model, 4, Column::Status, Qt::ForegroundRole).value<QColor>(), severityColour(Severity::Critical));
     EXPECT_EQ(cell(model, 2, Column::Status, Qt::ToolTipRole).toString(),
               u"The analysed BPM (128) differs from the stored tag (64)."_s);
     EXPECT_EQ(cell(model, 4, Column::Status, Qt::ToolTipRole).toString(), u"No decoder available"_s);
