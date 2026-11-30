@@ -46,6 +46,7 @@ TEST_F(SettingsTest, DefaultsWhenEmpty)
     EXPECT_TRUE(settings.checkCodecGrid);
     EXPECT_TRUE(settings.useLossprint);
     EXPECT_TRUE(settings.useLossprintLossy);
+    EXPECT_TRUE(settings.specEncoderLines);
     EXPECT_EQ(settings.tagField, u"LOSSLESS_CHECK"_s);
     EXPECT_EQ(settings.tagFormat, u"%summary%"_s);
 }
@@ -72,7 +73,7 @@ TEST_F(SettingsTest, RoundTrip)
     settings.specMinDb        = -100;
     settings.specMaxDb        = -10;
     settings.specLogFrequency = true;
-    settings.specEncoderLines = true;
+    settings.specEncoderLines = false;
     settings.save(m_settings);
 
     EXPECT_EQ(FakeBitrateSettings::load(m_settings), settings);

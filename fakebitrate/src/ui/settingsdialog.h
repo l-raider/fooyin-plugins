@@ -38,7 +38,7 @@ class SettingsDialog : public QDialog
 public:
     explicit SettingsDialog(QWidget* parent = nullptr);
 
-    //! Reads the widgets into a settings struct (spectrogram options are kept).
+    //! Reads the widgets into a settings struct (viewer-only spectrogram options are kept).
     [[nodiscard]] FakeBitrateSettings currentSettings() const;
     void setSettings(const FakeBitrateSettings& settings);
 
@@ -63,6 +63,7 @@ private:
     QLineEdit* m_tagField;
     QLineEdit* m_tagFormat;
     QCheckBox* m_skipTagged;
+    QCheckBox* m_encoderLines;
 };
 
 } // namespace Fooyin::FakeBitrate
