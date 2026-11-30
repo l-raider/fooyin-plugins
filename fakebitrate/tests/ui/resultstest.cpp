@@ -492,6 +492,7 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     stored.mode       = AnalysisMode::Sampled;
     stored.tagField   = u"MY_FIELD"_s;
     stored.specPalette = PaletteKind::Magma;
+    stored.specEncoderLines = false;
     stored.save();
 
     SettingsDialog dialog;
@@ -544,7 +545,16 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     checkLossy->setChecked(true);
     EXPECT_TRUE(lossprintLossy->isEnabled());
 
-    // Restore defaults keeps the spectrogram preferences.
+    auto* encoderLines = checkBox(u"Spectrogram encoder lines"_s);
+    ASSERT_NE(encoderLines, nullptr);
+    EXPECT_FALSE(encoderLines->isChecked());
+    EXPECT_FALSE(dialog.currentSettings().specEncoderLines);
+    encoderLines->setChecked(true);
+    EXPECT_TRUE(dialog.currentSettings().specEncoderLines);
+    encoderLines->setChecked(false);
+
+    // Restore defaults keeps the viewer's spectrogram preferences but resets
+    // the encoder lines, which this dialog shows.
     for(auto* button : dialog.findChildren<QPushButton*>()) {
         if(button->text().contains(u"Defaults"_s, Qt::CaseInsensitive)) {
             button->click();
@@ -552,6 +562,7 @@ TEST(SettingsDialogTest, RoundTripAndDefaults)
     }
     EXPECT_EQ(dialog.currentSettings().mode, AnalysisMode::Full);
     EXPECT_EQ(dialog.currentSettings().specPalette, PaletteKind::Magma);
+    EXPECT_TRUE(encoderLines->isChecked()) << "encoder lines are on by default";
 
     dialog.accept();
     EXPECT_EQ(FakeBitrateSettings::load().mode, AnalysisMode::Full);
