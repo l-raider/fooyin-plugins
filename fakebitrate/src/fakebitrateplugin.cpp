@@ -74,10 +74,8 @@ void FakeBitratePlugin::setupContextMenu()
         if(tracks.empty()) {
             return;
         }
-        MetadataWriter writer = [library = m_library](const TrackList& toWrite) {
-            return library->writeTrackMetadata(toWrite);
-        };
-        auto* dialog = new ResultsDialog(m_audioLoader, std::move(writer), tracks, Utils::getMainWindow());
+        auto* dialog = new ResultsDialog(m_audioLoader, makeMetadataWriter(*m_library), tracks,
+                                         Utils::getMainWindow());
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
         QTimer::singleShot(0, dialog, &ResultsDialog::startScan);

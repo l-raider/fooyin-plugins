@@ -151,7 +151,7 @@ set_property(
     SOURCE src/detectors/beatthis/model.cpp
     APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/models/beatthis/small0.onnx
 )
-target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(bpmanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/../common)
 target_link_libraries(
     bpmanalyzer_lib
     PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets SoundTouch::SoundTouch qmdsp

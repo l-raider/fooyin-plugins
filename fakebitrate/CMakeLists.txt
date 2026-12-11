@@ -151,7 +151,7 @@ add_library(
     src/ui/verdicttext.cpp
     src/ui/verdicttext.h
 )
-target_include_directories(fakebitrate_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(fakebitrate_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/../common)
 target_link_libraries(
     fakebitrate_lib
     PUBLIC

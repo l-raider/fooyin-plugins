@@ -37,16 +37,16 @@ void TagWriter::start(const TrackList& tracks, const QString& field, const QHash
     }
 
     m_queue.clear();
+    m_field = field;
     m_index = 0;
     m_summary = {};
 
-    for(Track track : tracks) {
+    for(const Track& track : tracks) {
         const QString key = track.uniqueFilepath();
         const auto value  = values.constFind(key);
         if(value == values.cend() || m_summary.values.contains(key)) {
             continue;
         }
-        track.replaceExtraTag(field, value.value());
         m_summary.values.insert(key, value.value());
         m_queue.push_back(track);
     }
@@ -84,12 +84,13 @@ void TagWriter::writeNext()
     }
 
     const Track& track = m_queue.at(m_index++);
-    WriteRequest request = m_writer({track});
+    const QString path = track.uniqueFilepath();
+    WriteRequest request = m_writer(track, m_field, m_summary.values.value(path));
     m_cancelRequest      = request.cancel;
 
     // `then` with a context delivers on this object's thread and is dropped
     // if the writer is destroyed first.
-    request.finished.then(this, [this, path = track.uniqueFilepath()](const WriteResult& result) {
+    request.finished.then(this, [this, path](const WriteResult& result) {
         m_cancelRequest = nullptr;
         if(result.state == WriteState::Cancelled) {
             m_summary.cancelled = true;

@@ -53,7 +53,7 @@ add_library(
     src/audiochecksumplugin_settings.cpp
 )
 set_target_properties(audiochecksum_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(audiochecksum_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(audiochecksum_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/../common)
 target_link_libraries(audiochecksum_lib PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets)
 
 create_fooyin_plugin(

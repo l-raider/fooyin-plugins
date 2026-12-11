@@ -19,6 +19,7 @@
 #pragma once
 
 #include "bpmanalyzerresult.h"
+#include "metadatawriter.h"
 
 #include <core/track.h>
 
@@ -38,10 +39,6 @@ class QProgressBar;
 class QPushButton;
 class QTableView;
 
-#include <core/library/musiclibrary.h>
-
-#include <functional>
-
 namespace Fooyin {
 class AudioLoader;
 } // namespace Fooyin
@@ -51,9 +48,6 @@ namespace Fooyin::BpmAnalyzer {
 class BpmAnalyzerFilterModel;
 class BpmAnalyzerResultsModel;
 class BpmAnalyzerScanner;
-
-//! Writes track metadata (MusicLibrary::writeTrackMetadata in production).
-using MetadataWriter = std::function<WriteRequest(const TrackList&)>;
 
 /*!
  * Non-modal dialog for analyzing and writing BPM values to selected tracks.

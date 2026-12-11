@@ -79,7 +79,9 @@ struct FakeLibrary
 
     MetadataWriter writer()
     {
-        return [this](const TrackList& tracks) {
+        return [this](Track track, const QString& field, const QString& value) {
+            track.replaceExtraTag(field, value);
+            const TrackList tracks{track};
             ++calls;
             chunks.push_back(tracks);
             QPromise<WriteResult> promise;

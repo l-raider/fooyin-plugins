@@ -249,7 +249,6 @@ void AudioChecksumResults::saveToTags()
         if(m_pathToHash.contains(path)) {
             continue;
         }
-        result.track.replaceExtraTag(m_writeField, result.computedHash);
         m_pathToHash.insert(path, result.computedHash);
         m_writeQueue.push_back(result.track);
     }
@@ -279,10 +278,11 @@ void AudioChecksumResults::writeNextTag()
     // Fooyin reports only aggregate counts. A one-track request identifies
     // which result to mark saved even if another track fails or work is cancelled.
     const Track& track = m_writeQueue.at(m_writeIndex++);
-    WriteRequest request = m_writer({track});
+    const QString path = track.uniqueFilepath();
+    WriteRequest request = m_writer(track, m_writeField, m_pathToHash.value(path));
     m_writeCancel = request.cancel;
 
-    request.finished.then(this, [this, path = track.uniqueFilepath()](const WriteResult& result) {
+    request.finished.then(this, [this, path](const WriteResult& result) {
         m_writeCancel = nullptr;
         if(result.state == WriteState::Cancelled) {
             m_writeCancelled = true;

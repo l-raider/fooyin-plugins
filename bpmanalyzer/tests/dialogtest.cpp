@@ -157,7 +157,9 @@ struct FakeWriter
 
     MetadataWriter writer()
     {
-        return [this](const TrackList& tracks) {
+        return [this](Track track, const QString& field, const QString& value) {
+            track.replaceExtraTag(field, value);
+            const TrackList tracks{track};
             const bool fail = std::cmp_equal(chunks.size(), failChunk);
             chunks.push_back(tracks);
             auto& promise = promises.emplace_back(std::make_unique<QPromise<WriteResult>>());

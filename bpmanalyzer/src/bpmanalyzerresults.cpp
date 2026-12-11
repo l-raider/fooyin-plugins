@@ -266,7 +266,6 @@ void BpmAnalyzerResults::saveToTags()
             continue;
         }
         const QString value = bpmTagValue(result);
-        result.track.replaceExtraTag(m_writeField, value);
         m_pathToBpm.insert(path, value);
         m_writeQueue.push_back(result.track);
     }
@@ -296,10 +295,11 @@ void BpmAnalyzerResults::writeNextTag()
     // Fooyin reports only aggregate counts. A one-track request identifies
     // which result to mark saved even if another track fails or work is cancelled.
     const Track& track = m_writeQueue.at(m_writeIndex++);
-    WriteRequest request = m_writer({track});
+    const QString path = track.uniqueFilepath();
+    WriteRequest request = m_writer(track, m_writeField, m_pathToBpm.value(path));
     m_writeCancel = request.cancel;
 
-    request.finished.then(this, [this, path = track.uniqueFilepath()](const WriteResult& result) {
+    request.finished.then(this, [this, path](const WriteResult& result) {
         m_writeCancel = nullptr;
         if(result.state == WriteState::Cancelled) {
             m_writeCancelled = true;

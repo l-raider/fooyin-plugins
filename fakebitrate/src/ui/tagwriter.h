@@ -18,7 +18,8 @@
 
 #pragma once
 
-#include <core/library/musiclibrary.h>
+#include "metadatawriter.h"
+
 #include <core/track.h>
 
 #include <QHash>
@@ -28,9 +29,6 @@
 #include <functional>
 
 namespace Fooyin::FakeBitrate {
-
-//! Writes track metadata (MusicLibrary::writeTrackMetadata in production).
-using MetadataWriter = std::function<WriteRequest(const TrackList&)>;
 
 struct TagWriteSummary
 {
@@ -70,6 +68,7 @@ private:
 
     MetadataWriter m_writer;
     TrackList m_queue;
+    QString m_field;
     qsizetype m_index{0};
     TagWriteSummary m_summary;
     std::function<void()> m_cancelRequest;
