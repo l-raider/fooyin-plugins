@@ -55,17 +55,17 @@ void AudioChecksumScanner::close()
     // the main thread causes a re-entrant / stale-callback crash.
 }
 
-void AudioChecksumScanner::scanTracks(const TrackList& tracks)
+void AudioChecksumScanner::scanTracks(const TrackList& tracks, const AudioChecksumSettings& settings)
 {
     m_token.reset();
 
-    m_threadPool.setMaxThreadCount(AudioChecksumSettings::load().threadCount());
+    m_threadPool.setMaxThreadCount(settings.threadCount());
 
     m_watcher.setFuture(QtConcurrent::mapped(
         &m_threadPool,
         tracks,
-        [this](const Track& track) -> ChecksumResult {
-            return m_worker->computeChecksum(track, m_token);
+        [this, settings](const Track& track) -> ChecksumResult {
+            return m_worker->computeChecksum(track, m_token, settings);
         }
     ));
 }

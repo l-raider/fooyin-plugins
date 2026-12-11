@@ -35,6 +35,7 @@
 #include <QFile>
 #include <QHeaderView>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -267,6 +268,28 @@ TEST_F(DialogFlowTest, FailedWritesAreReported)
     ASSERT_EQ(remaining.size(), 1);
     EXPECT_EQ(remaining.front().track.filepath(), fake.chunks.front().front().filepath());
     EXPECT_TRUE(button(dialog, u"&Save Checksums to Tags"_s)->isEnabled()) << "the failed track can be retried";
+}
+
+TEST_F(DialogFlowTest, SaveUsesTheTagFieldFromTheScan)
+{
+    const auto previous = AudioChecksumSettings::load();
+    const auto restore = qScopeGuard([&] { previous.save(); });
+    auto settings = previous;
+    settings.tagField = u"CHECKSUM_A"_s;
+    settings.save();
+
+    FakeWriter fake;
+    AudioChecksumResults dialog{fake.writer(), m_loader, {makeFile(u"a.acraw"_s)}};
+    scan(dialog);
+    settings.tagField = u"CHECKSUM_B"_s;
+    settings.save();
+
+    button(dialog, u"&Save Checksums to Tags"_s)->click();
+    ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
+    ASSERT_EQ(fake.chunks.size(), 1U);
+    const auto& written = fake.chunks.front().front();
+    EXPECT_FALSE(written.extraTag(u"CHECKSUM_A"_s).isEmpty());
+    EXPECT_TRUE(written.extraTag(u"CHECKSUM_B"_s).isEmpty());
 }
 
 TEST_F(DialogFlowTest, LargeSavesReportEveryTrack)

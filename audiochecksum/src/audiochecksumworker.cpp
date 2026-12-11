@@ -193,7 +193,8 @@ AudioChecksumWorker::AudioChecksumWorker(std::shared_ptr<AudioLoader> audioLoade
 { }
 
 ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
-                                                     CancellationToken& token) const
+                                                     CancellationToken& token,
+                                                     const AudioChecksumSettings& settings) const
 {
     ChecksumResult result;
     result.track = track;
@@ -203,8 +204,6 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
         result.errorString = QObject::tr("Remote streams cannot be verified");
         return result;
     }
-
-    const AudioChecksumSettings settings = AudioChecksumSettings::load();
 
     // CUE tracks and chapters share one container file: writing would put
     // every segment's checksum (and its title and number) into the same tags.

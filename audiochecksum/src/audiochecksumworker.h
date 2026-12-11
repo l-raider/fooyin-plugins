@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "audiochecksumdefs.h"
 #include "audiochecksumresult.h"
 
 #include <core/track.h>
@@ -45,8 +46,9 @@ class AudioChecksumWorker
 public:
     explicit AudioChecksumWorker(std::shared_ptr<AudioLoader> audioLoader);
 
-    [[nodiscard]] ChecksumResult computeChecksum(const Track& track,
-                                                 CancellationToken& token) const;
+    [[nodiscard]] ChecksumResult computeChecksum(
+        const Track& track, CancellationToken& token,
+        const AudioChecksumSettings& settings = AudioChecksumSettings::load()) const;
 
 private:
     std::shared_ptr<AudioLoader> m_audioLoader;

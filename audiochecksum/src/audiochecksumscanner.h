@@ -19,6 +19,7 @@
 #pragma once
 
 #include "audiochecksumcancellation.h"
+#include "audiochecksumdefs.h"
 #include "audiochecksumresult.h"
 
 #include <core/track.h>
@@ -55,7 +56,7 @@ public:
 
     void close();
 
-    void scanTracks(const TrackList& tracks);
+    void scanTracks(const TrackList& tracks, const AudioChecksumSettings& settings = AudioChecksumSettings::load());
 
 signals:
     void scanningTrack(const QString& filepath);

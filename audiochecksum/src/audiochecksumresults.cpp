@@ -182,12 +182,14 @@ void AudioChecksumResults::startScan()
     QObject::connect(m_scanner, &AudioChecksumScanner::trackScanned, this, &AudioChecksumResults::onTrackScanned);
     QObject::connect(m_scanner, &AudioChecksumScanner::scanFinished, this, &AudioChecksumResults::onScanFinished);
 
-    const int threads = AudioChecksumSettings::load().threadCount();
+    const auto settings = AudioChecksumSettings::load();
+    m_tagField = settings.tagField;
+    const int threads = settings.threadCount();
     m_progressBar->setRange(0, static_cast<int>(m_tracks.size()));
     m_progressBar->setValue(0);
     m_progressBar->setVisible(true);
     m_status->setText(tr("Checking %1 track(s) with %2 thread(s)…").arg(m_tracks.size()).arg(threads));
-    m_scanner->scanTracks(m_tracks);
+    m_scanner->scanTracks(m_tracks, settings);
     updateButtons();
 }
 
@@ -233,7 +235,6 @@ void AudioChecksumResults::saveToTags()
         return;
     }
 
-    m_writeField   = AudioChecksumSettings::load().tagField;
     m_writeSkipped = m_resultsModel->nonWritableCount();
 
     m_writeQueue.clear();
@@ -279,7 +280,7 @@ void AudioChecksumResults::writeNextTag()
     // which result to mark saved even if another track fails or work is cancelled.
     const Track& track = m_writeQueue.at(m_writeIndex++);
     const QString path = track.uniqueFilepath();
-    WriteRequest request = m_writer(track, m_writeField, m_pathToHash.value(path));
+    WriteRequest request = m_writer(track, m_tagField, m_pathToHash.value(path));
     m_writeCancel = request.cancel;
 
     request.finished.then(this, [this, path](const WriteResult& result) {
@@ -307,7 +308,7 @@ void AudioChecksumResults::finishTagWrite()
         const QString trackKey = track.uniqueFilepath();
         const auto it          = m_pathToHash.constFind(trackKey);
         if(it != m_pathToHash.cend() && m_savedPaths.contains(trackKey)) {
-            track.replaceExtraTag(m_writeField, it.value());
+            track.replaceExtraTag(m_tagField, it.value());
         }
     }
 
@@ -318,7 +319,7 @@ void AudioChecksumResults::finishTagWrite()
         text = tr("Tag write cancelled (%1 / %2 saved).").arg(m_savedPaths.size()).arg(m_writeTotal);
     }
     else if(m_writeFailed == 0) {
-        text = tr("Saved %1 tag(s) to %2.").arg(m_savedPaths.size()).arg(m_writeField);
+        text = tr("Saved %1 tag(s) to %2.").arg(m_savedPaths.size()).arg(m_tagField);
     }
     else {
         text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(m_savedPaths.size()).arg(m_writeTotal).arg(m_writeFailed);

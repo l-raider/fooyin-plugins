@@ -120,7 +120,7 @@ private:
 
     TrackList m_writeQueue;                  // tracks still to write (same order as before)
     qsizetype m_writeIndex{0};
-    QString m_writeField;                    // tag field being written
+    QString m_tagField;                    // tag field used by the latest scan
     QHash<QString, QString> m_pathToHash;    // uniqueFilepath -> value
     QSet<QString> m_savedPaths;
     int m_writeTotal{0};
