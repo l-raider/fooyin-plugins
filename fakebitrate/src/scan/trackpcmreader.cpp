@@ -137,9 +137,11 @@ struct TrackPcmReader::Private
      * stream ends. @p framesToSkip leading frames are discarded first.
      */
     std::expected<void, ReadFailure> readSpan(const BufferSink& onBuffer, uint64_t framesToSkip,
-                                              std::optional<uint64_t> framesRemaining, bool endIsError)
+                                              std::optional<uint64_t> framesRemaining, bool endIsError,
+                                              uint64_t endTolerance = 0)
     {
         AudioDecoder* decoder = loaded.decoder.get();
+        bool readFrames{false};
         while(!token.isCancelled()) {
             auto read = decoder->readAudio(ChunkBytes);
 
@@ -151,7 +153,8 @@ struct TrackPcmReader::Private
                     failure(read.error.isEmpty() ? QObject::tr("Decoder error") : read.error)};
             }
             if(read.status == AudioDecoder::ReadStatus::EndOfStream) {
-                if(endIsError && (framesToSkip > 0 || (framesRemaining && *framesRemaining > 0))) {
+                const uint64_t tolerance = readFrames ? endTolerance : 0;
+                if(endIsError && (framesToSkip > 0 || framesRemaining.value_or(0) > tolerance)) {
                     return std::unexpected{failure(QObject::tr("Decoder ended before the track segment was complete"))};
                 }
                 return {};
@@ -176,6 +179,7 @@ struct TrackPcmReader::Private
                 *framesRemaining -= static_cast<uint64_t>(buffer.frameCount());
             }
 
+            readFrames |= buffer.frameCount() > 0;
             onBuffer(buffer);
 
             if(framesRemaining && *framesRemaining == 0) {
@@ -274,6 +278,7 @@ std::expected<void, ReadFailure> TrackPcmReader::read(const BufferSink& onBuffer
     const uint64_t cueStartFrame = framesForTime(p->cueStart.value_or(0), sampleRate, SectorsPerSecond);
     uint64_t framesToSkip        = cueStartFrame;
     std::optional<uint64_t> framesRemaining;
+    uint64_t endTolerance{0};
 
     if(p->cueStart && p->cueEnd) {
         framesRemaining = framesForTime(*p->cueEnd, sampleRate, SectorsPerSecond) - cueStartFrame;
@@ -286,9 +291,13 @@ std::expected<void, ReadFailure> TrackPcmReader::read(const BufferSink& onBuffer
     }
     else if((track.isBoundedSegment() || baseMs > 0) && totalMs > 0 && !p->cueStart) {
         framesRemaining = framesForDuration(totalMs, sampleRate);
+        if(track.segmentType() == Track::SegmentType::Chapter) {
+            // Chapter endpoints are rounded to milliseconds by fooyin.
+            endTolerance = (static_cast<uint64_t>(sampleRate) + 999) / 1000;
+        }
     }
 
-    return p->readSpan(onBuffer, framesToSkip, framesRemaining, true);
+    return p->readSpan(onBuffer, framesToSkip, framesRemaining, true, endTolerance);
 }
 
 bool TrackPcmReader::usedSampling() const

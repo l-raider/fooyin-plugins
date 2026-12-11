@@ -210,6 +210,20 @@ TEST_F(WorkerTest, SegmentOffsetNeedsSeekableDecoder)
     EXPECT_FALSE(result.error.isEmpty());
 }
 
+TEST_F(WorkerTest, ChapterDurationMayRoundPastEndOfStream)
+{
+    const std::vector<int16_t> samples(Rate + 30, 100);
+    const auto path = m_dir.filePath(u"chapter.fbraw"_s);
+    ASSERT_TRUE(writeRawFile<int16_t>(path, Rate, 1, SampleFormat::S16, samples));
+
+    Track chapter = makeTrack(path, 1001);
+    chapter.setIsChapter(true);
+    EXPECT_EQ(analyse(chapter).status, TrackResult::Status::Analysed);
+
+    chapter.setDuration(1002);
+    EXPECT_EQ(analyse(chapter).status, TrackResult::Status::Error);
+}
+
 TEST_F(WorkerTest, CueSectorBounds)
 {
     const auto path = writeS16(u"cue.fbraw"_s, Gen::shapedNoise(Rate, 20.0, Gen::fullBand(), 50));
