@@ -61,12 +61,24 @@ fi
 CMAKE_EXTRA_ARGS=()
 
 if [[ -n "${FOOYIN_PREFIX}" ]]; then
-    CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${FOOYIN_PREFIX}")
+    CMAKE_EXTRA_ARGS+=("-UFooyin_DIR" "-DCMAKE_PREFIX_PATH=${FOOYIN_PREFIX}")
 else
     FOOYIN_SIBLING="${REPO_ROOT}/../fooyin"
     if [[ -f "${FOOYIN_SIBLING}/CMakeLists.txt" ]]; then
         echo "Found fooyin checkout at: ${FOOYIN_SIBLING}"
-        if [[ ! -d "${FOOYIN_SIBLING_BUILD}/install" ]]; then
+        FOOYIN_INSTALL="${FOOYIN_SIBLING_BUILD}/install"
+        source_version=$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' "${FOOYIN_SIBLING}/CMakeLists.txt")
+        sdk_current=false
+        for config in "${FOOYIN_INSTALL}"/lib*/cmake/fooyin/FooyinConfigVersion.cmake \
+                      "${FOOYIN_INSTALL}"/lib/*/cmake/fooyin/FooyinConfigVersion.cmake; do
+            if [[ -n "${source_version}" && -f "${config}" && -f "${config%Version.cmake}.cmake" ]] &&
+               sdk_version=$(sed -nE 's/^set\(PACKAGE_VERSION "([^"]+)"\)$/\1/p' "${config}") &&
+               [[ "${sdk_version}" == "${source_version}" ]]; then
+                sdk_current=true
+                break
+            fi
+        done
+        if [[ "${sdk_current}" != true ]]; then
             echo "Building fooyin (this may take a while)..."
             cmake -S "${FOOYIN_SIBLING}" -B "${FOOYIN_SIBLING_BUILD}" -G Ninja \
                   -DCMAKE_BUILD_TYPE=Release \
@@ -77,12 +89,12 @@ else
             cmake --build "${FOOYIN_SIBLING_BUILD}" -- -j"$(nproc)"
             cmake --install "${FOOYIN_SIBLING_BUILD}" --prefix "${FOOYIN_SIBLING_BUILD}/install"
         fi
-        CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${FOOYIN_SIBLING_BUILD}/install")
+        CMAKE_EXTRA_ARGS+=("-UFooyin_DIR" "-DCMAKE_PREFIX_PATH=${FOOYIN_SIBLING_BUILD}/install")
         echo "Using fooyin prefix: ${FOOYIN_SIBLING_BUILD}/install"
     else
         for try_prefix in /usr/local /usr; do
             if [[ -d "${try_prefix}/lib/cmake/fooyin" || -d "${try_prefix}/lib64/cmake/fooyin" ]]; then
-                CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=${try_prefix}")
+                CMAKE_EXTRA_ARGS+=("-UFooyin_DIR" "-DCMAKE_PREFIX_PATH=${try_prefix}")
                 echo "Found fooyin cmake config under: ${try_prefix}"
                 break
             fi
