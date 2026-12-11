@@ -160,10 +160,11 @@ TrackResult FakeBitrateWorker::analyse(const Track& track, const ScanOptions& op
     TrackResult result;
     result.track = track;
 
-    if(!track.isRemote()) {
-        result.writable = track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
-    }
-    if(!options.tagField.isEmpty()) {
+    // Segment results describe only part of the source. Inherited tags describe
+    // the whole source, and a metadata write may edit that shared source.
+    const bool wholeTrack = !track.isBoundedSegment();
+    result.writable = wholeTrack && !track.isRemote() && track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
+    if(wholeTrack && !options.tagField.isEmpty()) {
         const QStringList stored = track.extraTag(options.tagField);
         if(!stored.isEmpty()) {
             result.storedTag = stored.constFirst();

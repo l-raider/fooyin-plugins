@@ -166,6 +166,40 @@ TEST_F(WorkerTest, BoundedSegmentReadsOnlyItsRange)
     EXPECT_NEAR(result.analysis.analysedSeconds, 10.0, 0.05);
 }
 
+TEST_F(WorkerTest, SourceTagDoesNotSkipChaptersOrCueTracks)
+{
+    class WritableReader : public AudioReader
+    {
+    public:
+        QStringList extensions() const override { return {u"fbraw"_s}; }
+        bool canReadCover() const override { return false; }
+        bool canWriteMetaData() const override { return true; }
+        bool readTrack(const AudioSource&, Track&) override { return true; }
+    };
+    m_loader->addReader(u"WritableReader"_s, [] { return std::make_unique<WritableReader>(); });
+
+    const auto path = writeS16(u"shared.fbraw"_s, Gen::shapedNoise(Rate, 4.0, Gen::fullBand(), 48));
+    Track source = makeTrack(path, 4000);
+    ScanOptions options;
+    options.skipTagged = true;
+    options.tagField = u"LOSSLESS_CHECK"_s;
+    source.replaceExtraTag(options.tagField, u"Genuine"_s);
+    const auto sourceResult = analyse(source, options);
+    ASSERT_EQ(sourceResult.status, TrackResult::Status::Skipped);
+    ASSERT_TRUE(sourceResult.writable);
+
+    Track chapter = source;
+    chapter.setIsChapter(true);
+    Track cue = source;
+    cue.setCuePath(u"Embedded"_s);
+    for(const auto& segment : {chapter, cue}) {
+        const auto result = analyse(segment, options);
+        EXPECT_EQ(result.status, TrackResult::Status::Analysed) << result.error.toStdString();
+        EXPECT_TRUE(result.storedTag.isEmpty());
+        EXPECT_FALSE(result.writable);
+    }
+}
+
 TEST_F(WorkerTest, SegmentOffsetNeedsSeekableDecoder)
 {
     const auto path = writeS16(u"multi.fbrawns"_s, Gen::shapedNoise(Rate, 12.0, Gen::fullBand(), 49));
