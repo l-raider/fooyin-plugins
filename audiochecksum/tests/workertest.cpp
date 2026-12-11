@@ -228,6 +228,30 @@ TEST_F(WorkerPathsTest, Flac16HashesTheNativeSamples)
     EXPECT_EQ(r.computedHash, md5OfFrames(pcm, 0, 22050));
 }
 
+TEST_F(WorkerPathsTest, Flac8HashesSignedNativeSamplesFromEitherDecoderFormat)
+{
+    const std::vector<uint8_t> native{0x80, 0xff, 0, 0x7f};
+    const std::vector<int16_t> expanded{-32768, -256, 0, 32512};
+    const std::vector<uint8_t> offset{0, 127, 128, 255};
+    const auto signedPath = writeSamples(u"flac8signed.acraw"_s, SampleFormat::S16, expanded);
+    const auto unsignedPath = writeSamples(u"flac8unsigned.acraw"_s, SampleFormat::U8, offset);
+    const auto expected = md5OfBytes(native.data(), native.size());
+
+    for(const auto& path : {signedPath, unsignedPath}) {
+        const auto result = compute(flacTrack(path, 8));
+        EXPECT_EQ(result.algorithm, u"MD5 (FLAC)"_s);
+        EXPECT_EQ(result.computedHash, expected);
+    }
+
+    Track tagged = flacTrack(signedPath, 8);
+    const auto legacy = md5OfBytes(expanded.data(), expanded.size() * sizeof(expanded[0]));
+    tagged.replaceExtraTag(AudioChecksumSettings::load().tagField, legacy);
+    const auto result = compute(tagged);
+    EXPECT_EQ(result.status, Status::Match);
+    EXPECT_EQ(result.algorithm, u"MD5 (S16)"_s);
+    EXPECT_EQ(result.computedHash, legacy);
+}
+
 // 24-bit FLAC decodes to S24In32 shifted left by 8 (fooyin's FLAC decoder),
 // while the STREAMINFO MD5 covers packed 3-byte samples.
 TEST_F(WorkerPathsTest, Flac24HashesPackedThreeByteSamples)

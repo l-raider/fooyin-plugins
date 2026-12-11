@@ -34,6 +34,7 @@
 #include <QObject>
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <limits>
 #include <optional>
@@ -54,7 +55,7 @@ bool matchesNativeWidth(SampleFormat format, int bitDepth)
         case SampleFormat::U8:
             return bitDepth == 8;
         case SampleFormat::S16:
-            return bitDepth == 16;
+            return bitDepth == 8 || bitDepth == 16;
         case SampleFormat::S24In32:
             return bitDepth == 24;
         case SampleFormat::S32:
@@ -64,10 +65,31 @@ bool matchesNativeWidth(SampleFormat format, int bitDepth)
     }
 }
 
-bool addHashData(QCryptographicHash& hash, const AudioBuffer& buffer,
-                 bool useFlacCanonicalMd5, const AudioFormat& s16Format)
+bool addHashData(QCryptographicHash& hash, const AudioBuffer& buffer, int flacBitDepth, const AudioFormat& s16Format)
 {
-    if(useFlacCanonicalMd5) {
+    if(flacBitDepth == 8) {
+        const auto src = buffer.constData();
+        QByteArray packed(buffer.sampleCount(), Qt::Uninitialized);
+        auto* dst = reinterpret_cast<std::byte*>(packed.data());
+        if(buffer.format().sampleFormat() == SampleFormat::U8) {
+            // FLAC stores signed samples, whereas U8 PCM is offset by 128.
+            std::ranges::transform(src, dst, [](std::byte sample) { return sample ^ std::byte{0x80}; });
+        }
+        else if(buffer.format().sampleFormat() == SampleFormat::S16) {
+            // FFmpeg left-aligns signed 8-bit FLAC in its 16-bit output.
+            constexpr size_t HighByte = std::endian::native == std::endian::little ? 1 : 0;
+            for(qsizetype i{0}; i < packed.size(); ++i) {
+                dst[i] = src[static_cast<size_t>(i) * 2 + HighByte];
+            }
+        }
+        else {
+            return false;
+        }
+        hash.addData(packed);
+        return true;
+    }
+
+    if(flacBitDepth > 0) {
         if(buffer.format().sampleFormat() == SampleFormat::S24In32) {
             // 24-bit FLAC is decoded to 32-bit samples left-aligned
             // (shifted << 8), so in LE memory each 4-byte word is
@@ -290,6 +312,12 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
     s16Format.setSampleFormat(SampleFormat::S16);
 
     QCryptographicHash hash{QCryptographicHash::Md5};
+    // Existing 8-bit FLAC tags may contain the old expanded S16 checksum (or
+    // raw U8 checksum). Keep those references usable without changing new tags.
+    std::optional<QCryptographicHash> legacyHash;
+    if(useFlacCanonicalMd5 && track.bitDepth() == 8 && !storedValues.isEmpty() && !storedValues.first().isEmpty()) {
+        legacyHash.emplace(QCryptographicHash::Md5);
+    }
     constexpr size_t ChunkBytes = 65536;
 
     while(!token.isCancelled()) {
@@ -337,10 +365,14 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
             *framesRemaining -= static_cast<uint64_t>(buffer.frameCount());
         }
 
-        if(buffer.frameCount() > 0 && !addHashData(hash, buffer, useFlacCanonicalMd5, s16Format)) {
+        if(buffer.frameCount() > 0 && !addHashData(hash, buffer, useFlacCanonicalMd5 ? track.bitDepth() : 0, s16Format)) {
             result.status      = ChecksumResult::Status::Error;
-            result.errorString = QObject::tr("Could not convert decoded audio to 16-bit PCM");
+            result.errorString = QObject::tr("Could not pack decoded PCM for hashing");
             return result;
+        }
+        if(legacyHash) {
+            legacyHash->addData(QByteArrayView{reinterpret_cast<const char*>(buffer.data()),
+                                              static_cast<qsizetype>(buffer.byteCount())});
         }
         hashedFrames += static_cast<uint64_t>(buffer.frameCount());
 
@@ -359,6 +391,11 @@ ChecksumResult AudioChecksumWorker::computeChecksum(const Track& track,
     result.computedHash = QString::fromLatin1(hash.result().toHex());
 
     if(!result.storedHash.isEmpty()) {
+        if(result.computedHash != result.storedHash && legacyHash
+           && QString::fromLatin1(legacyHash->result().toHex()) == result.storedHash) {
+            result.computedHash = result.storedHash;
+            result.algorithm = fmt.sampleFormat() == SampleFormat::S16 ? u"MD5 (S16)"_s : u"MD5 (legacy U8)"_s;
+        }
         result.status = (result.computedHash == result.storedHash) ? ChecksumResult::Status::Match
                                                                    : ChecksumResult::Status::Mismatch;
     }

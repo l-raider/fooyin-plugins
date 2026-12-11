@@ -158,8 +158,10 @@ bytes/sample by **skipping byte 0** (the zero pad) and copying bytes 1–3
 of each 32-bit word. Copying bytes 0–2 instead produces a wrong MD5 even
 though it strips the right number of bytes.
 
-The FLAC-canonical path is only used when the decoded sample format matches
-the stream's native bit depth (`S16`↔16, `S24In32`↔24, `S32`↔32, `U8`↔8).
+The FLAC-canonical path handles `S16`↔16, `S24In32`↔24 and `S32`↔32.
+For 8-bit FLAC it extracts the signed high byte from FFmpeg's `S16` output
+or converts offset-binary `U8` to signed samples. Existing 8-bit checksum tags
+can also match the PCM representation hashed by previous plugin versions.
 Other depths (e.g. 20-bit FLAC, decoded as `S32`) fall back to the computed
 `MD5 (S16)` value and are not compared against STREAMINFO.
 
