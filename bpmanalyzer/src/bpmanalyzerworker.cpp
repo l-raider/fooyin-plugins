@@ -313,8 +313,9 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
                 }
             }
 
+            const auto analysisFramesLeft = static_cast<uint64_t>(maxFrames - framesProcessed);
+            buf = trimBuffer(buf, std::min(analysisFramesLeft, framesRemaining.value_or(analysisFramesLeft)));
             if(framesRemaining) {
-                buf = trimBuffer(buf, *framesRemaining);
                 *framesRemaining -= static_cast<uint64_t>(buf.frameCount());
             }
 

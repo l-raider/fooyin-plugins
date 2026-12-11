@@ -268,6 +268,21 @@ TEST(BpmReview, NoTempoIsAnError)
     EXPECT_TRUE(result.analyzedBpm.isEmpty());
 }
 
+TEST(BpmReview, AnalysisStopsAtTheConfiguredSampleLength)
+{
+    constexpr int Rate = 8000;
+    storeSettings(0, 1);
+
+    std::vector<float> samples(Rate, 0.0F);
+    appendClicks(samples, Rate, 8.0, 180.0);
+    const QString path = dataPath(u"analysis-length.fbraw"_s);
+    ASSERT_TRUE(writeMono(path, Rate, samples));
+
+    const auto result = analyse(makeLoader(), makeTrack(path, 9000));
+    EXPECT_EQ(result.status, BpmResult::Status::Error);
+    EXPECT_TRUE(result.analyzedBpm.isEmpty());
+}
+
 // ---------------------------------------------------------------------------
 // startScan() disables Save, but selecting a row mid-scan runs updateButtons(),
 // which re-enables Save (and Double/Halve) while the scan is still running.
