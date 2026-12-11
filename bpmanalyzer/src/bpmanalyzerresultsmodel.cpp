@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -47,7 +48,7 @@ QString scaleBpmString(const QString& bpmStr, float factor, int precision = 0)
 bool isSavable(const BpmResult& result)
 {
     return (result.status == BpmResult::Status::New || result.status == BpmResult::Status::Updated)
-        && !result.analyzedBpm.isEmpty() && result.analyzedBpm != result.storedBpm;
+        && !result.analyzedBpm.isEmpty() && bpmTagValue(result) != result.storedBpm;
 }
 
 QString stateDescription(const BpmResult& result)
@@ -56,8 +57,15 @@ QString stateDescription(const BpmResult& result)
         case BpmState::New:
             return BpmAnalyzerResultsModel::tr("No BPM tag is stored for this track yet.");
         case BpmState::Unchanged:
+            if(result.integerTag) {
+                return BpmAnalyzerResultsModel::tr("The whole BPM matches the stored tag.");
+            }
             return BpmAnalyzerResultsModel::tr("The analysed BPM matches the stored tag.");
         case BpmState::Changed:
+            if(result.integerTag) {
+                return BpmAnalyzerResultsModel::tr("The whole BPM (%1) differs from the stored tag (%2).")
+                    .arg(bpmTagValue(result), result.storedBpm);
+            }
             return BpmAnalyzerResultsModel::tr("The analysed BPM (%1) differs from the stored tag (%2).")
                 .arg(result.analyzedBpm, result.storedBpm);
         case BpmState::Skipped:
@@ -74,6 +82,10 @@ QString stateTooltip(const BpmResult& result)
     if(result.algorithm && result.status != BpmResult::Status::Error) {
         text += u'\n' + BpmAnalyzerResultsModel::tr("Detected by %1.").arg(algorithmName(*result.algorithm));
     }
+    if(result.integerTag && !result.analyzedBpm.isEmpty() && result.analyzedBpm != bpmTagValue(result)) {
+        text += u'\n' + BpmAnalyzerResultsModel::tr("This format stores BPM as a whole number (%1).")
+                           .arg(bpmTagValue(result));
+    }
     return text;
 }
 
@@ -87,6 +99,14 @@ double bpmSortKey(const QString& bpm)
 
 } // namespace
 
+QString bpmTagValue(const BpmResult& result)
+{
+    if(!result.integerTag || result.analyzedBpm.isEmpty()) {
+        return result.analyzedBpm;
+    }
+    return QString::number(std::round(result.analyzedBpm.toDouble()), 'f', 0);
+}
+
 BpmState stateOf(const BpmResult& result)
 {
     switch(result.status) {
@@ -99,7 +119,7 @@ BpmState stateOf(const BpmResult& result)
     if(result.storedBpm.isEmpty()) {
         return BpmState::New;
     }
-    return result.analyzedBpm == result.storedBpm ? BpmState::Unchanged : BpmState::Changed;
+    return bpmTagValue(result) == result.storedBpm ? BpmState::Unchanged : BpmState::Changed;
 }
 
 QString stateText(BpmState state)

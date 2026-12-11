@@ -30,6 +30,8 @@
 #include <core/engine/audioinput.h>
 #include <utils/scopeguard.h>
 
+#include <QMimeDatabase>
+
 #include <algorithm>
 #include <cmath>
 #include <exception>
@@ -161,6 +163,12 @@ BpmResult BpmAnalyzerWorker::computeBpm(const Track& track,
     // every segment's BPM (and its title and number) into the same tags.
     // isMetadataEditable() only rejects CUE tracks.
     result.writable = !track.isBoundedSegment() && track.isMetadataEditable(m_audioLoader->canWriteMetadata(track));
+    if(result.writable) {
+        // Fooyin's TagLib reader maps BPM to the integer tmpo atom in MP4.
+        const QString mime = QMimeDatabase{}.mimeTypeForFile(track.filepath()).name();
+        result.integerTag = mime == QLatin1StringView{"audio/mp4"} || mime == QLatin1StringView{"video/mp4"}
+                         || mime == QLatin1StringView{"audio/vnd.audible.aax"};
+    }
 
     // A segment inherits the container's tags (fooyin copies them into every
     // CUE track and chapter), so a BPM there belongs to the whole file.

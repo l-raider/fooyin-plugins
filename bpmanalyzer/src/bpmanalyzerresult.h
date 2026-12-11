@@ -45,6 +45,7 @@ struct BpmResult
     QString errorString;  ///< Populated when status == Error
     bool    writable{true};  ///< False when the source cannot store metadata
     bool    savedTag{false}; ///< The stored BPM was written in this session
+    bool    integerTag{false}; ///< The source stores BPM as an integer
     std::optional<BpmAlgorithm> algorithm; ///< The detector that analysed the track, unset when none ran
 };
 

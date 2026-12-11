@@ -42,6 +42,7 @@ enum class BpmState : uint8_t
 };
 
 [[nodiscard]] BpmState stateOf(const BpmResult& result);
+[[nodiscard]] QString bpmTagValue(const BpmResult& result);
 [[nodiscard]] QString stateText(BpmState state);
 //! New and Unchanged are good, Changed and Error warnings, Skipped not judged.
 [[nodiscard]] Severity severityOf(const BpmResult& result);

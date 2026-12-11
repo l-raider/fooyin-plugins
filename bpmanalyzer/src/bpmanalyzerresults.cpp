@@ -265,8 +265,9 @@ void BpmAnalyzerResults::saveToTags()
         if(m_pathToBpm.contains(path)) {
             continue;
         }
-        result.track.replaceExtraTag(m_writeField, result.analyzedBpm);
-        m_pathToBpm.insert(path, result.analyzedBpm);
+        const QString value = bpmTagValue(result);
+        result.track.replaceExtraTag(m_writeField, value);
+        m_pathToBpm.insert(path, value);
         m_writeQueue.push_back(result.track);
     }
 

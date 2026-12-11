@@ -83,6 +83,22 @@ TEST(ResultsModel, MarkSavedStoresTheValue)
     EXPECT_TRUE(model.resultsToSave().isEmpty());
 }
 
+TEST(ResultsModel, IntegerBpmTagsKeepTheAnalysedPrecision)
+{
+    auto result = makeResult(u"/m/tempo.m4a"_s, BpmResult::Status::New, u"127.50"_s);
+    result.integerTag = true;
+    BpmAnalyzerResultsModel model{{result}};
+    const auto path = result.track.uniqueFilepath();
+    ASSERT_EQ(model.resultsToSave().size(), 1);
+    const auto value = bpmTagValue(model.resultsToSave().front());
+    EXPECT_EQ(value, u"128"_s);
+    model.markSaved({path}, {{path, value}});
+    EXPECT_EQ(model.resultAt(0).analyzedBpm, u"127.50"_s);
+    EXPECT_EQ(model.resultAt(0).storedBpm, u"128"_s);
+    EXPECT_EQ(stateOf(model.resultAt(0)), BpmState::Unchanged);
+    EXPECT_TRUE(model.resultsToSave().isEmpty());
+}
+
 using Column = BpmAnalyzerResultsModel::Column;
 
 QVariant cell(const BpmAnalyzerResultsModel& model, int row, Column column, int role = Qt::DisplayRole)

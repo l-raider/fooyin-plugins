@@ -25,7 +25,7 @@ Configurable under **Settings → Plugins → "plugin name"**.
 
 - BPM scanner for selected tracks, accessible via **right-click → Utilities → BPM Analyzer…**.
 - Three tempo detectors, selectable under **Settings → Plugins → BPM Analyzer → Detection**: Beat This! (neural, the default), Queen Mary (qm-dsp) and SoundTouch.
-- Writes the result to the standard `BPM` tag.
+- Writes the result to the standard `BPM` tag. MP4 files store the nearest whole BPM in their native tempo field.
 - Results window in the same style as the Fake Bitrate Detector: status icons (new, unchanged, changed, skipped, error), a "changed or failed only" filter, double/halve for the selected rows and CSV export (with the detector that produced each value).
 - Configurable detector, analysis length, BPM precision and concurrency.
 
