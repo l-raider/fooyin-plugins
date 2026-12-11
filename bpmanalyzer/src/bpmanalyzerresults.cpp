@@ -55,10 +55,6 @@ namespace Fooyin::BpmAnalyzer {
 
 namespace {
 
-// Tracks per write request. Batching keeps per-item progress visible while
-// avoiding one whole-library metadata commit in fooyin per saved track.
-constexpr qsizetype WriteChunkSize = 16;
-
 QString formatSeconds(std::chrono::milliseconds elapsed)
 {
     return QString::number(static_cast<double>(elapsed.count()) / 1000.0, 'f', 1);
@@ -259,16 +255,18 @@ void BpmAnalyzerResults::saveToTags()
     m_writeQueue.clear();
     m_writeIndex = 0;
     m_savedPaths.clear();
-    m_processedPaths.clear();
     m_pathToBpm.clear();
-    m_writeSucceeded = 0;
     m_writeFailed    = 0;
     m_writeCancelled = false;
 
     m_writeQueue.reserve(toSave.size());
     for(auto& result : toSave) {
+        const QString path = result.track.uniqueFilepath();
+        if(m_pathToBpm.contains(path)) {
+            continue;
+        }
         result.track.replaceExtraTag(m_writeField, result.analyzedBpm);
-        m_pathToBpm.insert(result.track.uniqueFilepath(), result.analyzedBpm);
+        m_pathToBpm.insert(path, result.analyzedBpm);
         m_writeQueue.push_back(result.track);
     }
 
@@ -294,47 +292,26 @@ void BpmAnalyzerResults::writeNextTag()
         return;
     }
 
-    const qsizetype chunkEnd =
-        std::min(m_writeIndex + WriteChunkSize, static_cast<qsizetype>(m_writeQueue.size()));
-
-    m_writeInFlightChunk.clear();
-    m_writeInFlightChunk.reserve(static_cast<size_t>(chunkEnd - m_writeIndex));
-    for(qsizetype i{m_writeIndex}; i < chunkEnd; ++i)
-        m_writeInFlightChunk.push_back(m_writeQueue.at(i));
-    m_writeIndex = chunkEnd;
-
-    WriteRequest request = m_writer(m_writeInFlightChunk);
+    // Fooyin reports only aggregate counts. A one-track request identifies
+    // which result to mark saved even if another track fails or work is cancelled.
+    const Track& track = m_writeQueue.at(m_writeIndex++);
+    WriteRequest request = m_writer({track});
     m_writeCancel = request.cancel;
 
-    // Same pattern as fooyin's PropertiesWriteProgress (propertiesdialog.cpp:141):
-    // `then` with a context object delivers on the main thread and auto-disconnects
-    // if the dialog is destroyed.
-    request.finished.then(this, [this](const WriteResult& result) {
-        if(result.state == WriteState::Cancelled)
+    request.finished.then(this, [this, path = track.uniqueFilepath()](const WriteResult& result) {
+        m_writeCancel = nullptr;
+        if(result.state == WriteState::Cancelled) {
             m_writeCancelled = true;
-
-        m_writeSucceeded += result.succeeded;
-        m_writeFailed    += result.failed;
-
-        // The per-request result is authoritative; a chunk that completed with
-        // no failures was fully saved even if cancellation was requested while
-        // it was in flight.
-        const bool chunkSaved = result.failed == 0 && result.state == WriteState::Completed;
-        for(const Track& track : m_writeInFlightChunk) {
-            const QString path = track.uniqueFilepath();
-            m_processedPaths.insert(path);
-            if(chunkSaved)
-                m_savedPaths.insert(path);
+        }
+        if(result.succeeded > 0) {
+            m_savedPaths.insert(path);
+        }
+        else if(result.state == WriteState::Completed || result.failed > 0) {
+            ++m_writeFailed;
         }
 
-        m_progressBar->setValue(static_cast<int>(m_processedPaths.size()));
-        m_status->setText(tr("Writing tags %1 / %2…")
-                              .arg(static_cast<int>(m_processedPaths.size()))
-                              .arg(m_writeTotal));
-
-        // Queued hop avoids unbounded recursion when the future was already
-        // finished (currently-playing / active-source tracks return an
-        // immediately-completed request).
+        m_progressBar->setValue(static_cast<int>(m_writeIndex));
+        m_status->setText(tr("Writing tags %1 / %2…").arg(m_writeIndex).arg(m_writeTotal));
         QMetaObject::invokeMethod(this, &BpmAnalyzerResults::writeNextTag, Qt::QueuedConnection);
     });
 }
@@ -350,7 +327,7 @@ void BpmAnalyzerResults::finishTagWrite()
         }
     }
 
-    m_resultsModel->markSaved(m_savedPaths);
+    m_resultsModel->markSaved(m_savedPaths, m_pathToBpm);
 
     QString text;
     if(m_writeCancelled) {
@@ -360,7 +337,7 @@ void BpmAnalyzerResults::finishTagWrite()
         text = tr("Saved %1 tag(s) to %2.").arg(m_savedPaths.size()).arg(m_writeField);
     }
     else {
-        text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(m_writeSucceeded).arg(m_writeTotal).arg(m_writeFailed);
+        text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(m_savedPaths.size()).arg(m_writeTotal).arg(m_writeFailed);
     }
     if(m_writeSkipped > 0) {
         text += u' ' + tr("Skipped %1 read-only track(s).").arg(m_writeSkipped);

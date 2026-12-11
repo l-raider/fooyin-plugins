@@ -22,6 +22,7 @@
 #include "bpmanalyzerstyle.h"
 
 #include <QAbstractTableModel>
+#include <QHash>
 #include <QList>
 #include <QSet>
 #include <QSortFilterProxyModel>
@@ -88,7 +89,7 @@ public:
     //! Number of otherwise-savable results skipped because their source is not writable.
     [[nodiscard]] int nonWritableCount() const;
     //! Records the analysed BPM as stored after the tags have been written.
-    void markSaved(const QSet<QString>& filepaths);
+    void markSaved(const QSet<QString>& filepaths, const QHash<QString, QString>& values);
 
     [[nodiscard]] const QList<BpmResult>& results() const;
     [[nodiscard]] const BpmResult& resultAt(int row) const;

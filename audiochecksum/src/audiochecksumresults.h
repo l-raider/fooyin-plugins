@@ -126,14 +126,11 @@ private:
 
     TrackList m_writeQueue;                  // tracks still to write (same order as before)
     qsizetype m_writeIndex{0};
-    TrackList m_writeInFlightChunk;          // tracks of the write request in flight
     QString m_writeField;                    // tag field being written
     QHash<QString, QString> m_pathToHash;    // uniqueFilepath -> value
     QSet<QString> m_savedPaths;
-    QSet<QString> m_processedPaths;
     int m_writeTotal{0};
     int m_writeSkipped{0};
-    int m_writeSucceeded{0};
     int m_writeFailed{0};
     bool m_writeCancelled{false};
 

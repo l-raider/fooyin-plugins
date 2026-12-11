@@ -21,8 +21,6 @@
 #include <QFuture>
 #include <QMetaObject>
 
-#include <algorithm>
-
 namespace Fooyin::FakeBitrate {
 
 TagWriter::TagWriter(MetadataWriter writer, QObject* parent)
@@ -40,13 +38,12 @@ void TagWriter::start(const TrackList& tracks, const QString& field, const QHash
 
     m_queue.clear();
     m_index = 0;
-    m_processed.clear();
     m_summary = {};
 
     for(Track track : tracks) {
         const QString key = track.uniqueFilepath();
         const auto value  = values.constFind(key);
-        if(value == values.cend()) {
+        if(value == values.cend() || m_summary.values.contains(key)) {
             continue;
         }
         track.replaceExtraTag(field, value.value());
@@ -86,31 +83,25 @@ void TagWriter::writeNext()
         return;
     }
 
-    const qsizetype end = std::min(m_index + ChunkSize, static_cast<qsizetype>(m_queue.size()));
-    m_inFlight.assign(m_queue.begin() + m_index, m_queue.begin() + end);
-    m_index = end;
-
-    WriteRequest request = m_writer(m_inFlight);
+    const Track& track = m_queue.at(m_index++);
+    WriteRequest request = m_writer({track});
     m_cancelRequest      = request.cancel;
 
     // `then` with a context delivers on this object's thread and is dropped
     // if the writer is destroyed first.
-    request.finished.then(this, [this](const WriteResult& result) {
+    request.finished.then(this, [this, path = track.uniqueFilepath()](const WriteResult& result) {
+        m_cancelRequest = nullptr;
         if(result.state == WriteState::Cancelled) {
             m_summary.cancelled = true;
         }
-        m_summary.succeeded += result.succeeded;
-        m_summary.failed += result.failed;
-
-        const bool chunkSaved = result.failed == 0 && result.state == WriteState::Completed;
-        for(const Track& track : m_inFlight) {
-            const QString path = track.uniqueFilepath();
-            m_processed.insert(path);
-            if(chunkSaved) {
-                m_summary.savedPaths.insert(path);
-            }
+        if(result.succeeded > 0) {
+            m_summary.savedPaths.insert(path);
+            ++m_summary.succeeded;
         }
-        emit progress(static_cast<int>(m_processed.size()), m_summary.total);
+        else if(result.state == WriteState::Completed || result.failed > 0) {
+            ++m_summary.failed;
+        }
+        emit progress(static_cast<int>(m_index), m_summary.total);
 
         // Queued hop: requests for the active track may finish immediately.
         QMetaObject::invokeMethod(this, &TagWriter::writeNext, Qt::QueuedConnection);
@@ -125,7 +116,6 @@ void TagWriter::finish()
     m_running = false;
     m_cancelRequest = nullptr;
     m_queue.clear();
-    m_inFlight.clear();
     emit finished(m_summary);
 }
 

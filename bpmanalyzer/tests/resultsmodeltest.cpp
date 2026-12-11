@@ -76,7 +76,8 @@ TEST(ResultsModel, ScaleBpmKeepsThePrecision)
 TEST(ResultsModel, MarkSavedStoresTheValue)
 {
     BpmAnalyzerResultsModel model{{makeResult(u"/m/new.mp3"_s, BpmResult::Status::New)}};
-    model.markSaved({model.results().at(0).track.uniqueFilepath()});
+    const auto path = model.resultAt(0).track.uniqueFilepath();
+    model.markSaved({path}, {{path, u"128"_s}});
     EXPECT_EQ(model.results().at(0).storedBpm, u"128"_s);
     EXPECT_EQ(model.results().at(0).status, BpmResult::Status::Updated);
     EXPECT_TRUE(model.resultsToSave().isEmpty());
@@ -155,7 +156,8 @@ TEST(ResultsModel, ScalingUpdatesTheState)
 TEST(ResultsModel, SavedBpmIsItalic)
 {
     BpmAnalyzerResultsModel model{{makeResult(u"/m/a.mp3"_s, BpmResult::Status::New)}};
-    model.markSaved({model.resultAt(0).track.uniqueFilepath()});
+    const auto path = model.resultAt(0).track.uniqueFilepath();
+    model.markSaved({path}, {{path, u"128"_s}});
     EXPECT_TRUE(cell(model, 0, Column::StoredBpm, Qt::FontRole).value<QFont>().italic());
     EXPECT_EQ(cell(model, 0, Column::StoredBpm, Qt::ToolTipRole).toString(), u"Saved in this session"_s);
     EXPECT_EQ(cell(model, 0, Column::Status).toString(), u"Unchanged"_s);

@@ -249,10 +249,11 @@ TEST_F(DialogFlowTest, SavedBpmIsUnchangedOnTheNextScan)
     ASSERT_TRUE(saveButton->isEnabled());
 
     save(dialog);
-    ASSERT_EQ(fake.chunks.size(), 1U);
+    ASSERT_EQ(fake.chunks.size(), 2U);
     const QString field = QLatin1String{BpmTagField};
-    for(const Track& written : fake.chunks.front()) {
-        EXPECT_EQ(written.extraTag(field), QStringList{u"120"_s});
+    for(const auto& request : fake.chunks) {
+        ASSERT_EQ(request.size(), 1U);
+        EXPECT_EQ(request.front().extraTag(field), QStringList{u"120"_s});
     }
     EXPECT_EQ(dialog.statusText(), u"Saved 2 tag(s) to %1."_s.arg(field));
     EXPECT_FALSE(saveButton->isEnabled());
@@ -282,14 +283,18 @@ TEST_F(DialogFlowTest, FailedWritesAreReported)
 {
     FakeWriter fake;
     fake.failChunk = 0;
-    BpmAnalyzerResults dialog{fake.writer(), m_loader, {makeFile(u"a.fbraw"_s)}};
+    BpmAnalyzerResults dialog{fake.writer(), m_loader, {makeFile(u"a.fbraw"_s), makeFile(u"b.fbraw"_s)}};
     scan(dialog);
     save(dialog);
-    EXPECT_EQ(dialog.statusText(), u"Saved 0 / 1 tag(s); 1 failed."_s);
+    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed."_s);
+    ASSERT_EQ(fake.chunks.size(), 2U);
+    const auto remaining = dialog.model()->resultsToSave();
+    ASSERT_EQ(remaining.size(), 1);
+    EXPECT_EQ(remaining.front().track.filepath(), fake.chunks.front().front().filepath());
     EXPECT_TRUE(button(dialog, u"&Save BPM to Tags"_s)->isEnabled()) << "the failed track can be retried";
 }
 
-TEST_F(DialogFlowTest, LargeSavesAreChunked)
+TEST_F(DialogFlowTest, LargeSavesReportEveryTrack)
 {
     FakeWriter fake;
     BpmAnalyzerResults dialog{fake.writer(), m_loader, makeFiles(40, 6.0)};
@@ -304,7 +309,7 @@ TEST_F(DialogFlowTest, LargeSavesAreChunked)
     EXPECT_EQ(dialog.statusText(), u"Saved 40 tag(s) to %1."_s.arg(QLatin1String{BpmTagField}));
 }
 
-TEST_F(DialogFlowTest, CancellingASaveStopsAfterTheChunkInFlight)
+TEST_F(DialogFlowTest, CancellingASaveStopsAfterTheRequestInFlight)
 {
     FakeWriter fake;
     fake.deferred = true;

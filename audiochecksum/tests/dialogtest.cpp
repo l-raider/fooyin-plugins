@@ -236,10 +236,11 @@ TEST_F(DialogFlowTest, SavedChecksumsVerifyOnTheNextScan)
 
     button(dialog, u"&Save Checksums to Tags"_s)->click();
     ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
-    ASSERT_EQ(fake.chunks.size(), 1U);
-    ASSERT_EQ(fake.chunks.front().size(), 2U);
+    ASSERT_EQ(fake.chunks.size(), 2U);
     const QString field = QString::fromLatin1(DefaultTagFieldName);
-    for(const Track& written : fake.chunks.front()) {
+    for(const auto& request : fake.chunks) {
+        ASSERT_EQ(request.size(), 1U);
+        const Track& written = request.front();
         ASSERT_FALSE(written.extraTag(field).isEmpty());
         EXPECT_EQ(written.extraTag(field).constFirst().size(), 32);
     }
@@ -254,16 +255,19 @@ TEST_F(DialogFlowTest, FailedWritesAreReported)
 {
     FakeWriter fake;
     fake.failChunk = 0;
-    AudioChecksumResults dialog{fake.writer(), m_loader, {makeFile(u"a.acraw"_s)}};
+    AudioChecksumResults dialog{fake.writer(), m_loader, {makeFile(u"a.acraw"_s), makeFile(u"b.acraw"_s)}};
     scan(dialog);
     button(dialog, u"&Save Checksums to Tags"_s)->click();
     ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
-    EXPECT_EQ(dialog.statusText(), u"Saved 0 / 1 tag(s); 1 failed."_s);
+    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed."_s);
+    ASSERT_EQ(fake.chunks.size(), 2U);
+    const auto remaining = dialog.model()->resultsToSave();
+    ASSERT_EQ(remaining.size(), 1);
+    EXPECT_EQ(remaining.front().track.filepath(), fake.chunks.front().front().filepath());
     EXPECT_TRUE(button(dialog, u"&Save Checksums to Tags"_s)->isEnabled()) << "the failed track can be retried";
 }
 
-// Many tracks are written in chunks, one request at a time.
-TEST_F(DialogFlowTest, LargeSavesAreChunked)
+TEST_F(DialogFlowTest, LargeSavesReportEveryTrack)
 {
     FakeWriter fake;
     TrackList tracks;
@@ -283,7 +287,7 @@ TEST_F(DialogFlowTest, LargeSavesAreChunked)
     EXPECT_EQ(dialog.statusText(), u"Saved 40 tag(s) to %1."_s.arg(QString::fromLatin1(DefaultTagFieldName)));
 }
 
-TEST_F(DialogFlowTest, CancellingASaveStopsAfterTheChunkInFlight)
+TEST_F(DialogFlowTest, CancellingASaveStopsAfterTheRequestInFlight)
 {
     FakeWriter fake;
     fake.deferred = true;

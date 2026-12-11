@@ -242,7 +242,7 @@ TEST(Csv, WritesBomAndReportsErrors)
 
 // ---- Tag writer ----
 
-TEST(TagWriter, WritesInChunks)
+TEST(TagWriter, ReportsEveryTrack)
 {
     FakeLibrary library;
     TagWriter writer{library.writer()};
@@ -269,7 +269,7 @@ TEST(TagWriter, WritesInChunks)
     EXPECT_EQ(summary.succeeded, 40);
     EXPECT_EQ(summary.savedPaths.size(), 40);
     EXPECT_FALSE(summary.cancelled);
-    EXPECT_EQ(library.calls, 3);  // 16 + 16 + 8
+    EXPECT_EQ(library.calls, 40);
     EXPECT_EQ(library.chunks[0].front().extraTag(u"LOSSLESS_CHECK"_s).value(0), u"Genuine"_s);
     EXPECT_EQ(progress.last().at(0).toInt(), 40);
 }
@@ -291,6 +291,9 @@ TEST(TagWriter, FailuresAndCancellation)
     auto summary = finished.first().at(0).value<TagWriteSummary>();
     EXPECT_EQ(summary.failed, 16);
     EXPECT_EQ(summary.savedPaths.size(), 16);
+    for(size_t i{0}; i < tracks.size(); ++i) {
+        EXPECT_EQ(summary.savedPaths.contains(tracks[i].uniqueFilepath()), i % 2 == 0);
+    }
 
     FakeLibrary cancelling;
     cancelling.cancelState = true;
@@ -301,6 +304,7 @@ TEST(TagWriter, FailuresAndCancellation)
     ASSERT_TRUE(cancelledDone.wait(5000));
     summary = cancelledDone.first().at(0).value<TagWriteSummary>();
     EXPECT_TRUE(summary.cancelled);
+    EXPECT_TRUE(summary.savedPaths.contains(tracks.front().uniqueFilepath()));
     EXPECT_EQ(cancelling.calls, 1);
 
     TagWriter empty{cancelling.writer()};

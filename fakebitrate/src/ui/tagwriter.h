@@ -43,11 +43,9 @@ struct TagWriteSummary
 };
 
 /*!
- * Writes one tag field to many tracks in sequential chunks.
- *
- * Mirrors fooyin's PropertiesWriteProgress pattern (and bpmanalyzer): each
- * chunk's WriteRequest result drives the next chunk through a queued hop,
- * keeping progress visible without committing the whole library per track.
+ * Writes one tag field to many tracks with sequential requests. Fooyin
+ * reports aggregate counts, so each request contains one track to identify
+ * the exact paths saved when some writes fail or the operation is cancelled.
  * cancel() cancels the request in flight and stops the chain.
  */
 class TagWriter : public QObject
@@ -55,8 +53,6 @@ class TagWriter : public QObject
     Q_OBJECT
 
 public:
-    static constexpr qsizetype ChunkSize = 16;
-
     explicit TagWriter(MetadataWriter writer, QObject* parent = nullptr);
 
     //! @p values maps each track (by uniqueFilepath) to the value to write.
@@ -75,8 +71,6 @@ private:
     MetadataWriter m_writer;
     TrackList m_queue;
     qsizetype m_index{0};
-    TrackList m_inFlight;
-    QSet<QString> m_processed;
     TagWriteSummary m_summary;
     std::function<void()> m_cancelRequest;
     bool m_running{false};

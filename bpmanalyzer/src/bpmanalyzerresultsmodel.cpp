@@ -287,14 +287,15 @@ int BpmAnalyzerResultsModel::nonWritableCount() const
         std::ranges::count_if(m_results, [](const BpmResult& result) { return isSavable(result) && !result.writable; }));
 }
 
-void BpmAnalyzerResultsModel::markSaved(const QSet<QString>& filepaths)
+void BpmAnalyzerResultsModel::markSaved(const QSet<QString>& filepaths, const QHash<QString, QString>& values)
 {
     for(qsizetype row{0}; row < m_results.size(); ++row) {
         auto& result = m_results[row];
-        if(!filepaths.contains(result.track.uniqueFilepath()) || !isSavable(result)) {
+        const QString path = result.track.uniqueFilepath();
+        if(!filepaths.contains(path) || !isSavable(result)) {
             continue;
         }
-        result.storedBpm = result.analyzedBpm;
+        result.storedBpm = values.value(path);
         result.status    = BpmResult::Status::Updated;
         result.savedTag  = true;
         emit dataChanged(index(static_cast<int>(row), 0), index(static_cast<int>(row), columnCount() - 1));
