@@ -24,6 +24,11 @@ inline WriteRequest failedTagWrite()
 inline MetadataWriter makeMetadataWriter(MusicLibrary& library)
 {
     return [&library](const Track& scanned, const QString& field, const QString& value) {
+        // Built-in metadata fields are not written from extraTags(). An empty
+        // analysis value would make replaceExtraTag() remove an existing tag.
+        if(field.trimmed().isEmpty() || !Track::isExtraTag(field) || value.isEmpty()) {
+            return failedTagWrite();
+        }
         Track track = scanned;
         if(scanned.isInDatabase()) {
             Track current = library.trackForId(scanned.id());
