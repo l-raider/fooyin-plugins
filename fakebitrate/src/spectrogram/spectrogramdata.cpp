@@ -61,7 +61,7 @@ double SpectrogramData::nyquistHz() const
 
 SpectrogramData::View SpectrogramData::view() const
 {
-    return View{m_levels.data(), static_cast<std::size_t>(m_columns), static_cast<std::size_t>(m_bins)};
+    return View{m_levels.data(), static_cast<std::size_t>(m_bins)};
 }
 
 double SpectrogramData::dbAt(int column, int bin) const
