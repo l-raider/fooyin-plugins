@@ -135,6 +135,10 @@ create_fooyin_plugin(
             src/keyanalyzerplugin.cpp
 )
 
+# Key benchmark: runs a detector over files decoded by ffmpeg.
+add_executable(keyanalyzer_bench EXCLUDE_FROM_ALL tools/keyanalyzer_bench.cpp)
+target_link_libraries(keyanalyzer_bench PRIVATE keyanalyzer_lib)
+
 if(KEYANALYZER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
