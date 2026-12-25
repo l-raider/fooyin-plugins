@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds plugins for fooyin's Flatpak and installs them there.
+# Builds plugins for fooyin's Flatpak and installs them there. The plugin files
+# are also copied to each plugin's own build/ directory.
 #
 # A plugin loads only if it was built with the Qt version of the Flatpak or an
 # older one (6.x plugins do not run on an older 6.y), and the distribution's Qt
@@ -11,9 +12,11 @@
 #   build-flatpak/<version>/fooyin/     fooyin headers, libraries, CMake files
 #   build-flatpak/<version>/<plugin>/   build directory of each plugin
 #
-# Usage (the plugins' build.sh --install-flatpak calls this):
+# Usage (the plugins' build.sh calls this):
 #   tools/build-flatpak.sh [options] PLUGIN...
 #
+#   --no-install        only build
+#   --clean             rebuild the plugins from scratch
 #   --portable          run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   --debug             Debug build instead of Release
 #   --dest DIR          install into DIR instead of the Flatpak's plugin directory
@@ -30,17 +33,21 @@ DEST="${HOME}/.var/app/${APP}/.local/lib/fooyin/plugins"
 MARCH="x86-64-v3"
 BUILD_TYPE="Release"
 IGNORE_VERSION=false
+INSTALL=true
+CLEAN=false
 PLUGINS=()
 
 fail() { echo "Error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --no-install)     INSTALL=false ;;
+        --clean)          CLEAN=true ;;
         --portable)       MARCH="" ;;
         --debug)          BUILD_TYPE="Debug" ;;
         --dest)           DEST="$2"; shift ;;
         --ignore-version) IGNORE_VERSION=true ;;
-        --help|-h)        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)               fail "unknown option: $1" ;;
         *)                PLUGINS+=("$1") ;;
     esac
@@ -106,6 +113,7 @@ fi
 for plugin in "${PLUGINS[@]}"; do
     echo "Building ${plugin} with Qt ${qt_version}..."
     build="${WORK}/${plugin}"
+    [[ "${CLEAN}" == false ]] || rm -rf "${build}"
     in_sdk cmake -S "${REPO_ROOT}/${plugin}" -B "${build}" -G Ninja \
         -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" -DCMAKE_PREFIX_PATH="${FOOYIN_DEV}" \
         -D"${plugin^^}_BUILD_TESTS=OFF" -DFOOYIN_PLUGINS_MARCH="${MARCH}"
@@ -118,14 +126,27 @@ for plugin in "${PLUGINS[@]}"; do
     library="${WORK}/${plugin}/fyplugin_${plugin}.so"
     flatpak run --filesystem="${WORK}:ro" --env=LD_LIBRARY_PATH=/app/lib/fooyin:/app/lib \
         --command=python3 "${APP}" -c 'import ctypes, os, sys; ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW)' \
-        "${library}" || fail "${plugin} does not load in the Flatpak; nothing was installed."
+        "${library}" || fail "${plugin} does not load in the Flatpak; nothing was replaced."
 done
 
-mkdir -p "${DEST}"
+# Replace by renaming: a running fooyin keeps its old copy intact.
+place() {
+    mkdir -p "$2"
+    install -m 755 "${WORK}/$1/fyplugin_$1.so" "$2/.fyplugin_$1.so.new"
+    mv -f "$2/.fyplugin_$1.so.new" "$2/fyplugin_$1.so"
+}
+
 for plugin in "${PLUGINS[@]}"; do
-    # Replace by renaming: a running fooyin keeps its old copy intact.
-    install -m 755 "${WORK}/${plugin}/fyplugin_${plugin}.so" "${DEST}/.fyplugin_${plugin}.so.new"
-    mv -f "${DEST}/.fyplugin_${plugin}.so.new" "${DEST}/fyplugin_${plugin}.so"
-    echo "Installed ${DEST}/fyplugin_${plugin}.so"
+    place "${plugin}" "${REPO_ROOT}/${plugin}/build"
+    echo "Built ${REPO_ROOT}/${plugin}/build/fyplugin_${plugin}.so"
 done
-echo "Restart fooyin to load the new version."
+
+if [[ "${INSTALL}" == true ]]; then
+    for plugin in "${PLUGINS[@]}"; do
+        place "${plugin}" "${DEST}"
+        echo "Installed ${DEST}/fyplugin_${plugin}.so"
+    done
+    echo "Restart fooyin to load the new version."
+else
+    echo "To install, copy it to ${DEST}/ or run build.sh --install-flatpak."
+fi

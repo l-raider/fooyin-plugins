@@ -8,14 +8,14 @@
 #   Qt6 Test; the integration tests use ffmpeg when it is on PATH.
 #
 # Usage:
-#   ./build.sh                        # auto-detects fooyin install prefix
-#   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
+#   ./build.sh                        # for fooyin's Flatpak if installed, else auto-detects fooyin
+#   ./build.sh --prefix /usr/local    # for the fooyin installed there, not the Flatpak
 #   ./build.sh --test                 # build and run the test suite
 #   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
-#   ./build.sh --install-flatpak      # build with the Flatpak's Qt and install there (tools/build-flatpak.sh)
+#   ./build.sh --install-flatpak      # also install into the Flatpak's plugin directory
 #                                     # (~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins)
 #   ./build.sh --debug                # Debug build instead of Release
 #   ./build.sh --clean                # remove the build directory first
@@ -57,18 +57,21 @@ if [[ "${CLEAN:-false}" == true ]]; then
     rm -rf "${BUILD_DIR}"
 fi
 
-# ---- Flatpak: built with its own Qt, in a separate build directory ----
-install_flatpak() {
-    local options=()
-    [[ -n "${MARCH}" ]] || options+=(--portable)
-    [[ "${BUILD_TYPE}" != Debug || "${DO_COVERAGE}" == true ]] || options+=(--debug)
-    "${REPO_ROOT}/tools/build-flatpak.sh" "${options[@]}" fakebitrate
-}
-
-# Only the tests and --install need a build with the system's Qt.
-if [[ "${DO_INSTALL_FLATPAK}" == true && "${DO_TEST}" == false && "${DO_INSTALL}" == false ]]; then
-    install_flatpak
-    exit 0
+# ---- Flatpak: built with its own Qt (see tools/build-common.sh) ----
+source "${REPO_ROOT}/tools/build-common.sh"
+FOR_FLATPAK=false
+if targets_flatpak; then
+    FOR_FLATPAK=true
+    if [[ "${DO_TEST}" == false && "${DO_INSTALL}" == false ]]; then
+        build_for_flatpak fakebitrate
+        exit 0
+    fi
+fi
+# From here on the system's Qt is used. Next to a Flatpak, build/ holds the
+# plugin for that, so keep the two apart.
+if flatpak_installed && [[ "${DO_COVERAGE}" == false ]]; then
+    BUILD_DIR="${SCRIPT_DIR}/build-host"
+    [[ "${CLEAN:-false}" == false ]] || rm -rf "${BUILD_DIR}"
 fi
 
 # ---- Locate fooyin cmake config ----
@@ -150,6 +153,7 @@ if [[ "${DO_INSTALL}" == true ]]; then
     cmake --install "${BUILD_DIR}"
 fi
 
-if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
-    install_flatpak
+if [[ "${FOR_FLATPAK}" == true && ( "${DO_COVERAGE}" == false || "${DO_INSTALL_FLATPAK}" == true ) ]]; then
+    build_for_flatpak fakebitrate
+    exit 0
 fi

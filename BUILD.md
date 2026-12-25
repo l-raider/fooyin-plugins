@@ -64,6 +64,11 @@ cd fooyin-plugins/fakebitrate
 cmake --build build --target fakebitrate_bench   # accuracy benchmark CLI (uses ffmpeg)
 ```
 
+With the Flatpak installed, everything built with the system's Qt (`--test`,
+`--prefix`, `--install`) goes to `build-host/` instead; use that directory for
+`fakebitrate_bench` too. `--test` then also builds the plugin for the Flatpak in
+`build/`.
+
 The real-codec round-trip test and `fakebitrate_bench` use `ffmpeg` from
 `PATH`; the test is skipped when it is missing.
 
@@ -93,9 +98,10 @@ Run from inside `audiochecksum/`, `bpmanalyzer/` or `fakebitrate/`:
 
 | Option | Description |
 |---|---|
-| *(none)* | Auto-detects fooyin: `../fooyin` checkout → `/usr/local` → `/usr` |
-| `--prefix /path` | Use a specific fooyin install prefix |
-| `--install` | Install the plugin after building |
+| *(none)* | Builds for fooyin's Flatpak when it is installed (see [Building for the Flatpak](#building-for-the-flatpak)); otherwise auto-detects fooyin: `../fooyin` checkout → `/usr/local` → `/usr` |
+| `--prefix /path` | Build for the fooyin installed there, not for the Flatpak |
+| `--install` | Install the plugin on the system after building |
+| `--install-flatpak` | Build for the Flatpak and install into its plugin directory |
 | `--debug` | Build in Debug mode (default: Release) |
 | `--clean` | Delete the `build/` directory before configuring |
 | `--help` | Show usage summary |
@@ -193,13 +199,13 @@ A plugin only loads if it was built with the Flatpak's Qt version or an older
 one. Distributions often ship a newer Qt (e.g. 6.12 when the Flatpak has 6.11);
 fooyin then refuses the plugin with "couldn't be loaded: Unknown error".
 
-`./build.sh --install-flatpak` avoids this: it builds in the KDE SDK that
-belongs to the installed Flatpak and follows it to newer versions. It needs the
+When the fooyin Flatpak is installed, `./build.sh` therefore builds in the KDE
+SDK that belongs to it and follows it to newer versions. It needs the
 fooyin Flatpak and a fooyin checkout of the same version in `../fooyin`. The SDK
 is downloaded when it is missing (over 1 GB). The first run also builds fooyin's
 development files, which takes a few minutes. The plugins share both, in
 `build-flatpak/`. To build several plugins at once:
 
 ```bash
-tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate
+tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate   # also installs; --no-install only builds
 ```
