@@ -107,6 +107,16 @@ add_library(
     src/keyanalyzerscanner.cpp
     src/keyanalyzerstyle.h
     src/keyanalyzerstyle.cpp
+    src/keytagwriter.h
+    src/keytagwriter.cpp
+    src/keyanalyzerresultsmodel.h
+    src/keyanalyzerresultsmodel.cpp
+    src/keyanalyzercsv.h
+    src/keyanalyzercsv.cpp
+    src/keyanalyzerresults.h
+    src/keyanalyzerresults.cpp
+    src/keyanalyzerplugin_settings.h
+    src/keyanalyzerplugin_settings.cpp
     src/detectors/keydetector.h
     src/detectors/keydetector.cpp
     src/detectors/keyfinderdetector.h

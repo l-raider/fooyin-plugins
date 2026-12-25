@@ -28,6 +28,12 @@ using namespace Qt::StringLiterals;
 
 namespace Fooyin::KeyAnalyzer {
 
+QString trackIdentity(const Track& track)
+{
+    // uniqueFilepath() tells CUE tracks and chapters apart, but not subsongs.
+    return track.uniqueFilepath() + u'|' + QString::number(track.subsong());
+}
+
 KeyTags keyTagsOf(const Track& track)
 {
     if(track.isBoundedSegment()) {

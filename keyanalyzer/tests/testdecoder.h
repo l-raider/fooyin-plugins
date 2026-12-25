@@ -21,7 +21,7 @@
 // A minimal fooyin decoder for tests: files contain a 16-byte header
 // ("FBRW", sample rate, channels, SampleFormat) followed by interleaved PCM.
 //
-//   *.fbraw    seekable
+//   *.fbraw    seekable, as are *.flac and *.mp3 for tests that depend on the format
 //   *.fbrawns  not seekable
 //   *.fberr    returns a decode error after the first buffer
 //   *.keyblock blocks every read until the decoder is aborted
@@ -68,7 +68,7 @@ public:
 
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool isSeekable() const override
     {
@@ -90,7 +90,7 @@ public:
         m_format = AudioFormat{static_cast<SampleFormat>(fields[2]), static_cast<int>(fields[0]),
                                static_cast<int>(fields[1])};
         const QString suffix = QFileInfo{source.filepath}.suffix();
-        m_seekable           = suffix == u"fbraw"_s;
+        m_seekable           = suffix != u"fbrawns"_s;
         m_failAfterFirst     = suffix == u"fberr"_s;
         m_block              = suffix == u"keyblock"_s;
         return m_format;
@@ -161,7 +161,7 @@ class WritableTestReader : public AudioReader
 public:
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool canReadCover() const override
     {

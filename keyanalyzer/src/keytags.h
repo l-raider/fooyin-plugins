@@ -49,6 +49,9 @@ struct KeyTags
     friend bool operator==(const KeyTags&, const KeyTags&) = default;
 };
 
+//! Identifies the audio of @p track: equal for a second copy of it in a playlist or an updated library record.
+[[nodiscard]] QString trackIdentity(const Track& track);
+
 /*!
  * The key fields of @p track. Empty for CUE tracks and chapters: fooyin copies
  * the container's tags into them, so a key there belongs to the whole file.
