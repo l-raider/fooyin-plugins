@@ -96,6 +96,17 @@ add_library(
     keyanalyzer_lib STATIC
     src/musicalkey.h
     src/musicalkey.cpp
+    src/keytags.h
+    src/keytags.cpp
+    src/keyanalyzerdefs.h
+    src/keyanalyzerresult.h
+    src/keyanalyzercancellation.h
+    src/keyanalyzerworker.h
+    src/keyanalyzerworker.cpp
+    src/keyanalyzerscanner.h
+    src/keyanalyzerscanner.cpp
+    src/keyanalyzerstyle.h
+    src/keyanalyzerstyle.cpp
     src/detectors/keydetector.h
     src/detectors/keydetector.cpp
     src/detectors/keyfinderdetector.h
