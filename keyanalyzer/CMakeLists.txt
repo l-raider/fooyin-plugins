@@ -56,8 +56,35 @@ unset(CMAKE_POLICY_DEFAULT_CMP0077)
 # libkeyfinder does not link.
 find_library(FFTW3_THREADS_LIBRARY NAMES fftw3_threads REQUIRED)
 
+# ---------------------------------------------------------------------------
+# qm-dsp (Queen Mary DSP library, GPL-2.0-or-later) from the BPM Analyzer's
+# submodule: only the key detector with what it includes.
+# ---------------------------------------------------------------------------
+set(QMDSP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../bpmanalyzer/3rdparty/qm-dsp)
+if(NOT EXISTS "${QMDSP_DIR}/dsp/keydetection/GetKeyMode.cpp")
+    message(FATAL_ERROR
+        "qm-dsp submodule (bpmanalyzer/3rdparty/qm-dsp) is not initialised.\n"
+        "Run:  git submodule update --init --recursive")
+endif()
+add_library(
+    qmdsp STATIC EXCLUDE_FROM_ALL
+    ${QMDSP_DIR}/base/Pitch.cpp
+    ${QMDSP_DIR}/dsp/chromagram/Chromagram.cpp
+    ${QMDSP_DIR}/dsp/chromagram/ConstantQ.cpp
+    ${QMDSP_DIR}/dsp/keydetection/GetKeyMode.cpp
+    ${QMDSP_DIR}/dsp/rateconversion/Decimator.cpp
+    ${QMDSP_DIR}/dsp/transforms/FFT.cpp
+    ${QMDSP_DIR}/maths/MathUtilities.cpp
+    ${QMDSP_DIR}/ext/kissfft/kiss_fft.c
+    ${QMDSP_DIR}/ext/kissfft/tools/kiss_fftr.c
+)
+target_include_directories(qmdsp SYSTEM PUBLIC ${QMDSP_DIR})
+target_include_directories(qmdsp PRIVATE ${QMDSP_DIR}/ext/kissfft ${QMDSP_DIR}/ext/kissfft/tools)
+# qm-dsp's own build uses double-precision kissfft.
+target_compile_definitions(qmdsp PRIVATE kiss_fft_scalar=double)
+
 if(KEYANALYZER_COVERAGE)
-    # Only the plugin's own code and tests; libkeyfinder (above) stays
+    # Only the plugin's own code and tests; libkeyfinder and qm-dsp (above) stay
     # optimised and uninstrumented. Atomic counters: scans are multithreaded.
     add_compile_options(--coverage -fprofile-update=atomic -O0 -g)
     add_link_options(--coverage)
@@ -69,8 +96,14 @@ add_library(
     keyanalyzer_lib STATIC
     src/musicalkey.h
     src/musicalkey.cpp
+    src/detectors/keydetector.h
+    src/detectors/keydetector.cpp
+    src/detectors/keyfinderdetector.h
+    src/detectors/keyfinderdetector.cpp
     src/detectors/keyfindersetup.h
     src/detectors/keyfindersetup.cpp
+    src/detectors/queenmarykeydetector.h
+    src/detectors/queenmarykeydetector.cpp
 )
 set_target_properties(keyanalyzer_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -80,7 +113,7 @@ target_include_directories(keyanalyzer_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_include_directories(keyanalyzer_lib SYSTEM PUBLIC ${KEYFINDER_DIR}/src)
 target_link_libraries(
     keyanalyzer_lib
-    PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets keyfinder ${FFTW3_THREADS_LIBRARY}
+    PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Widgets keyfinder ${FFTW3_THREADS_LIBRARY} qmdsp
 )
 
 create_fooyin_plugin(
