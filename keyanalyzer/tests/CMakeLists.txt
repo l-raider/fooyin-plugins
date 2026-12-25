@@ -21,6 +21,7 @@ function(keyanalyzer_add_test name)
     )
 endfunction()
 
+keyanalyzer_add_test(test_musicalkey musicalkeytest.cpp)
 keyanalyzer_add_test(test_keyfindersetup keyfindersetuptest.cpp)
 
 # The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older).

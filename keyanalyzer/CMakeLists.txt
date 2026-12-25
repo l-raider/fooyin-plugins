@@ -67,6 +67,8 @@ endif()
 # exercise the classes outside the plugin module.
 add_library(
     keyanalyzer_lib STATIC
+    src/musicalkey.h
+    src/musicalkey.cpp
     src/detectors/keyfindersetup.h
     src/detectors/keyfindersetup.cpp
 )
