@@ -2,9 +2,11 @@
 
 #include <core/library/musiclibrary.h>
 
+#include <QCoreApplication>
 #include <QPromise>
 
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace Fooyin {
@@ -19,6 +21,32 @@ inline WriteRequest failedTagWrite()
     promise.addResult(WriteResult{.failed = 1});
     promise.finish();
     return {.cancel = {}, .finished = promise.future()};
+}
+
+//! Advice for the status line when tag writes failed; fooyin reports no reasons.
+inline QString failedTagWriteHint()
+{
+    return QCoreApplication::translate(
+        "MetadataWriter",
+        "If you removed this tag earlier, use \"Reload tags from files\" on the track and save again.");
+}
+
+/*!
+ * @p track with @p field set to @p value, or nullopt when fooyin would not
+ * store it.
+ *
+ * Removing a tag leaves a marker in Track::removedTags() that outlives the
+ * write and that setting the tag again does not clear. Fooyin's tag writer
+ * applies removals after new values, so it would erase the value and still
+ * report success. Only reloading the track from its file drops the marker.
+ */
+inline std::optional<Track> withAnalysisTag(Track track, const QString& field, const QString& value)
+{
+    if(track.removedTags().contains(field, Qt::CaseInsensitive)) {
+        return {};
+    }
+    track.replaceExtraTag(field, value);
+    return track;
 }
 
 inline MetadataWriter makeMetadataWriter(MusicLibrary& library)
@@ -45,8 +73,11 @@ inline MetadataWriter makeMetadataWriter(MusicLibrary& library)
                 return failedTagWrite();
             }
         }
-        track.replaceExtraTag(field, value);
-        return library.writeTrackMetadata({track});
+        const auto tagged = withAnalysisTag(std::move(track), field, value);
+        if(!tagged) {
+            return failedTagWrite();
+        }
+        return library.writeTrackMetadata({*tagged});
     };
 }
 

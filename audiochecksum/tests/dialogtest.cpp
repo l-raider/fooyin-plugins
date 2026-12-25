@@ -262,7 +262,7 @@ TEST_F(DialogFlowTest, FailedWritesAreReported)
     scan(dialog);
     button(dialog, u"&Save Checksums to Tags"_s)->click();
     ASSERT_TRUE(QTest::qWaitFor([&dialog] { return !dialog.isSaving(); }, 5000));
-    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed."_s);
+    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed. "_s + failedTagWriteHint());
     ASSERT_EQ(fake.chunks.size(), 2U);
     const auto remaining = dialog.model()->resultsToSave();
     ASSERT_EQ(remaining.size(), 1);

@@ -477,6 +477,7 @@ void ResultsDialog::onSaveFinished(const TagWriteSummary& summary)
     }
     else {
         text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(summary.succeeded).arg(summary.total).arg(summary.failed);
+        text += u' ' + failedTagWriteHint();
     }
     if(skipped > 0) {
         text += u' ' + tr("Skipped %1 read-only track(s).").arg(skipped);
