@@ -4,3 +4,6 @@
 [submodule "bpmanalyzer/3rdparty/qm-dsp"]
 	path = bpmanalyzer/3rdparty/qm-dsp
 	url = https://github.com/c4dm/qm-dsp.git
+[submodule "keyanalyzer/3rdparty/libkeyfinder"]
+	path = keyanalyzer/3rdparty/libkeyfinder
+	url = https://github.com/mixxxdj/libkeyfinder.git

@@ -1,0 +1,40 @@
+/*
+ * Fooyin Key Analyzer Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <core/plugins/coreplugin.h>
+#include <core/plugins/plugin.h>
+
+#include <QObject>
+
+namespace Fooyin::KeyAnalyzer {
+
+class KeyAnalyzerPlugin : public QObject,
+                          public Plugin,
+                          public CorePlugin
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOOYIN_PLUGIN_IID FILE "keyanalyzer.json")
+    Q_INTERFACES(Fooyin::Plugin Fooyin::CorePlugin)
+
+public:
+    void initialise(const CorePluginContext& context) override;
+};
+
+} // namespace Fooyin::KeyAnalyzer
