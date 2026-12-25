@@ -185,4 +185,21 @@ fooyin loads plugins from (checked in order):
 The Flatpak build (`org.fooyin.fooyin`) instead searches
 `~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins/` (the list is printed as
 "Plugin search paths" when fooyin starts from a terminal).
-`fakebitrate/build.sh --install-flatpak` installs there.
+`./build.sh --install-flatpak` installs there.
+
+### Building for the Flatpak
+
+A plugin only loads if it was built with the Flatpak's Qt version or an older
+one. Distributions often ship a newer Qt (e.g. 6.12 when the Flatpak has 6.11);
+fooyin then refuses the plugin with "couldn't be loaded: Unknown error".
+
+`./build.sh --install-flatpak` avoids this: it builds in the KDE SDK that
+belongs to the installed Flatpak and follows it to newer versions. It needs the
+fooyin Flatpak and a fooyin checkout of the same version in `../fooyin`. The SDK
+is downloaded when it is missing (over 1 GB). The first run also builds fooyin's
+development files, which takes a few minutes. The plugins share both, in
+`build-flatpak/`. To build several plugins at once:
+
+```bash
+tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate
+```

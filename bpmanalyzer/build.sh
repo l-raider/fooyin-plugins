@@ -21,7 +21,7 @@
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
-#   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
+#   ./build.sh --install-flatpak      # build with the Flatpak's Qt and install there (tools/build-flatpak.sh)
 #   ./build.sh --debug                # Debug build instead of Release
 
 set -euo pipefail
@@ -100,6 +100,20 @@ if [[ ! -f "${SCRIPT_DIR}/3rdparty/soundtouch/CMakeLists.txt" ]] || \
     echo "Initialising SoundTouch and qm-dsp submodules..."
     git -C "${REPO_ROOT}" submodule update --init --recursive \
         -- "bpmanalyzer/3rdparty/soundtouch" "bpmanalyzer/3rdparty/qm-dsp"
+fi
+
+# ---- Flatpak: built with its own Qt, in a separate build directory ----
+install_flatpak() {
+    local options=()
+    [[ -n "${MARCH}" ]] || options+=(--portable)
+    [[ "${BUILD_TYPE}" != Debug || "${DO_COVERAGE}" == true ]] || options+=(--debug)
+    "${REPO_ROOT}/tools/build-flatpak.sh" "${options[@]}" bpmanalyzer
+}
+
+# Only the tests and --install need a build with the system's Qt.
+if [[ "${DO_INSTALL_FLATPAK}" == true && "${DO_TEST}" == false && "${DO_INSTALL}" == false ]]; then
+    install_flatpak
+    exit 0
 fi
 
 # ---- Locate fooyin cmake config ----
@@ -198,18 +212,10 @@ if [[ "${DO_INSTALL}" == true ]]; then
 fi
 
 if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
-    FLATPAK_PLUGIN_DIR="${HOME}/.local/lib/fooyin/plugins"
-    echo ""
-    echo "Installing plugin into Flatpak sandbox..."
-    mkdir -p "${FLATPAK_PLUGIN_DIR}"
-    find "${BUILD_DIR}" -maxdepth 2 \( -name "*.so" -o -name "*.dylib" -o -name "*.dll" \) \
-        | while read -r so; do
-            cp -v "${so}" "${FLATPAK_PLUGIN_DIR}/"
-        done
-    echo "Installed to: ${FLATPAK_PLUGIN_DIR}"
+    install_flatpak
 fi
 
 echo ""
 echo "To load in fooyin, copy the .so to your plugin directory:"
-echo "  ~/.local/lib/fooyin/plugins/                                           (user install, also Flatpak)"
+echo "  ~/.local/lib/fooyin/plugins/                                           (user install; for the Flatpak use --install-flatpak)"
 echo "  /usr/local/lib/fooyin/plugins/                                         (system install)"

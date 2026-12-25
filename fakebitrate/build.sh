@@ -15,7 +15,7 @@
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
-#   ./build.sh --install-flatpak      # install into the Flatpak app's plugin dir
+#   ./build.sh --install-flatpak      # build with the Flatpak's Qt and install there (tools/build-flatpak.sh)
 #                                     # (~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins)
 #   ./build.sh --debug                # Debug build instead of Release
 #   ./build.sh --clean                # remove the build directory first
@@ -55,6 +55,20 @@ done
 if [[ "${CLEAN:-false}" == true ]]; then
     echo "Removing build directory: ${BUILD_DIR}"
     rm -rf "${BUILD_DIR}"
+fi
+
+# ---- Flatpak: built with its own Qt, in a separate build directory ----
+install_flatpak() {
+    local options=()
+    [[ -n "${MARCH}" ]] || options+=(--portable)
+    [[ "${BUILD_TYPE}" != Debug || "${DO_COVERAGE}" == true ]] || options+=(--debug)
+    "${REPO_ROOT}/tools/build-flatpak.sh" "${options[@]}" fakebitrate
+}
+
+# Only the tests and --install need a build with the system's Qt.
+if [[ "${DO_INSTALL_FLATPAK}" == true && "${DO_TEST}" == false && "${DO_INSTALL}" == false ]]; then
+    install_flatpak
+    exit 0
 fi
 
 # ---- Locate fooyin cmake config ----
@@ -137,10 +151,5 @@ if [[ "${DO_INSTALL}" == true ]]; then
 fi
 
 if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
-    # The Flatpak build searches its own app data dir (see "Plugin search
-    # paths" in fooyin's log), not the host's ~/.local/lib/fooyin/plugins.
-    FLATPAK_PLUGIN_DIR="${HOME}/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins"
-    mkdir -p "${FLATPAK_PLUGIN_DIR}"
-    find "${BUILD_DIR}" -maxdepth 1 -name "fyplugin_*.so" -exec cp -v {} "${FLATPAK_PLUGIN_DIR}/" \;
-    echo "Installed to: ${FLATPAK_PLUGIN_DIR}"
+    install_flatpak
 fi
