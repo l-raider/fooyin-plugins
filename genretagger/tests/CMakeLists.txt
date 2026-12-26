@@ -25,6 +25,8 @@ function(genretagger_add_test name)
 endfunction()
 
 genretagger_add_test(test_onnxmodel onnxmodeltest.cpp)
+genretagger_add_test(test_genres genrestest.cpp)
+genretagger_add_test(test_fieldchange fieldchangetest.cpp)
 
 # The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older), and
 # without ONNX Runtime. Not under coverage: --coverage -O0 links symbols the

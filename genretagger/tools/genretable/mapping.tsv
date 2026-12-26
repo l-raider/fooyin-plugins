@@ -1,0 +1,129 @@
+# Discogs styles whose MusicBrainz genre is chosen by hand. All others have the same name there, apart from spelling.
+# "-": no genre. The last two columns are used instead when the track sounds more like house or like techno.
+# Discogs label	genre	if house	if techno
+Blues---East Coast Blues	Blues
+Blues---Harmonica Blues	Blues
+Blues---Memphis Blues	Blues
+Blues---Modern Electric Blues	Electric Blues
+Blues---Rhythm & Blues	R&B
+Brass & Military---Marches	March
+Brass & Military---Military	-
+Brass & Military---Pipe & Drum	Pipe Band Music
+Children's---Educational	Children's Music
+Children's---Nursery Rhymes	Children's Music
+Children's---Story	Children's Music
+Classical---Choral	Classical
+Classical---Contemporary	Contemporary Classical
+Classical---Early	Classical
+Classical---Impressionist	Impressionism
+Classical---Modern	Modern Classical
+Classical---Neo-Classical	Neoclassicism
+Classical---Neo-Romantic	Neoromanticism
+Classical---Post-Modern	Classical
+Classical---Romantic	Romantic Classical
+Classical---Twelve-tone	Serialism
+Electronic---Abstract	Electronic
+Electronic---Acid	Electronic	Acid House	Acid Techno
+Electronic---Beatdown	House
+Electronic---Bleep	Bleep Techno
+Electronic---Future Jazz	Nu Jazz
+Electronic---Ghetto	Electronic	Ghetto House	Ghettotech
+Electronic---Hardcore	Hardcore Techno
+Electronic---Jazzdance	Acid Jazz
+Electronic---Minimal	Electronic	Microhouse	Minimal Techno
+Electronic---Rhythmic Noise	Power Noise
+Electronic---Tribal	Electronic	Tribal House	Techno
+Folk, World, & Country---Aboriginal	Folk
+Folk, World, & Country---African	-
+Folk, World, & Country---Andean Music	Folk
+Folk, World, & Country---Appalachian Music	Appalachian Folk
+Folk, World, & Country---Basque Music	Folk
+Folk, World, & Country---Carnatic	Carnatic Classical
+Folk, World, & Country---Catalan Music	Folk
+Folk, World, & Country---Cretan	Folk
+Folk, World, & Country---Hawaiian	Folk
+Folk, World, & Country---Hillbilly	Country
+Folk, World, & Country---Hindustani	Hindustani Classical
+Folk, World, & Country---Laïkó	Laiko
+Folk, World, & Country---Mizrahi	Muzika Mizrahit
+Folk, World, & Country---Nordic	Folk
+Folk, World, & Country---Népzene	Hungarian Folk
+Folk, World, & Country---Ottoman Classical	Turkish Classical
+Folk, World, & Country---Overtone Singing	Folk
+Folk, World, & Country---Pacific	Folk
+Folk, World, & Country---Romani	Folk
+Folk, World, & Country---Sea Shanties	Sea Shanty
+Folk, World, & Country---Volksmusik	Folk
+Funk / Soul---Bayou Funk	Funk
+Funk / Soul---Rhythm & Blues	R&B
+Funk / Soul---Swingbeat	New Jack Swing
+Hip Hop---Bass Music	Hip Hop
+Hip Hop---Beatbox	Beatboxing
+Hip Hop---Conscious	Conscious Hip Hop
+Hip Hop---Cut-up/DJ	Turntablism
+Hip Hop---DJ Battle Tool	Battle Record
+Hip Hop---Favela Funk	Funk Carioca
+Hip Hop---Gangsta	Gangsta Rap
+Hip Hop---Instrumental	Instrumental Hip Hop
+Hip Hop---Jazzy Hip-Hop	Jazz Rap
+Hip Hop---RnB/Swing	Contemporary R&B
+Hip Hop---Screw	Chopped and Screwed
+Hip Hop---Thug Rap	Hip Hop
+Jazz---Bop	Bebop
+Jazz---Fusion	Jazz Fusion
+Jazz---Modal	Modal Jazz
+Jazz---Space-Age	Space Age Pop
+Latin---Afro-Cuban	Latin
+Latin---Beguine	Biguine
+Latin---Cha-Cha	Chachachá
+Latin---Conjunto	Latin
+Latin---Cubano	Latin
+Latin---Danzon	Danzón
+Latin---Gaita	Latin
+Latin---Jibaro	Latin
+Latin---Marimba	Latin
+Latin---Nueva Cancion	Nueva Canción
+Latin---Quechua	Latin
+Latin---Son	Son Cubano
+Latin---Sonero	Latin
+Non-Music---Audiobook	-
+Non-Music---Dialogue	-
+Non-Music---Education	-
+Non-Music---Erotic	-
+Non-Music---Health-Fitness	-
+Non-Music---Monolog	Spoken Word
+Non-Music---Movie Effects	Sound Effects
+Non-Music---Political	-
+Non-Music---Promotional	-
+Non-Music---Public Broadcast	-
+Non-Music---Radioplay	Audio Drama
+Non-Music---Religious	-
+Non-Music---Special Effects	Sound Effects
+Non-Music---Technical	-
+Non-Music---Therapy	-
+Pop---Bollywood	Filmi
+Pop---Bubblegum	Bubblegum Pop
+Pop---Chanson	Pop
+Pop---Ethno-pop	Pop
+Pop---Karaoke	-
+Pop---Light Music	Easy Listening
+Pop---Novelty	Pop
+Pop---Parody	Comedy
+Pop---Vocal	Pop
+Reggae---Reggae Gospel	Gospel Reggae
+Rock---Acoustic	Acoustic Rock
+Rock---Beat	Beat Music
+Rock---Crust	Crust Punk
+Rock---Ethereal	Ethereal Wave
+Rock---Goth Rock	Gothic Rock
+Rock---Hardcore	Hardcore Punk
+Rock---Horror Rock	Rock
+Rock---K-Rock	Rock
+Rock---NDW	Neue Deutsche Welle
+Rock---Parody	Comedy Rock
+Rock---Prog Rock	Progressive Rock
+Rock---Thrash	Thrash Metal
+Rock---Twist	Rock
+Stage & Screen---Score	-
+Stage & Screen---Soundtrack	-
+Stage & Screen---Theme	-

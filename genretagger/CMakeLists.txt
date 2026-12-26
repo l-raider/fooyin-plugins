@@ -72,10 +72,19 @@ endif()
 # exercise the classes outside the plugin module.
 add_library(
     genretagger_lib STATIC
+    src/genre/genres.h
+    src/genre/genres.cpp
+    src/genre/genretable.h
+    src/genre/genretable.cpp
     src/onnx/onnxmodel.h
     src/onnx/onnxmodel.cpp
     src/onnx/onnxruntimelibrary.h
     src/onnx/onnxruntimelibrary.cpp
+    src/rules/fieldchange.h
+    src/rules/fieldchange.cpp
+    src/rules/moods.h
+    src/rules/moods.cpp
+    src/rules/scoredname.h
 )
 set_target_properties(genretagger_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
