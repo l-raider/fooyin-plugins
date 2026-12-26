@@ -36,6 +36,10 @@ cd fooyin-plugins/audiochecksum
 The compiled plugin module is placed in `audiochecksum/build/`
 (`fyplugin_audiochecksum.so`).
 
+To build all plugins one after the other, run `./build-all.sh` in the repository's
+root. It passes its options on to every `build.sh` and leaves out the deprecated
+`shortcutextender`.
+
 `bpmanalyzer` also needs its SoundTouch and qm-dsp submodules
 (`bpmanalyzer/3rdparty/`); `build.sh` initialises them automatically when
 missing (or run `git submodule update --init --recursive`):
