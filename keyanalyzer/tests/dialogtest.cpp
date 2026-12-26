@@ -289,12 +289,15 @@ TEST_F(DialogTest, FailedSavesCanBeRetriedWithTheCurrentRecord)
 {
     const Track track = addFile(u"a.flac"_s);
     const auto dialog = makeDialog({track});
+    dialog->show();
     scan(*dialog);
     library.fail = true;
     save(*dialog);
     EXPECT_EQ(stateOf(dialog->model()->resultAt(0)), KeyState::NotSaved);
     EXPECT_TRUE(dialog->statusText().startsWith(u"Saved the key to 0 file(s). 1 not saved"_s));
     EXPECT_TRUE(dialog->model()->resultAt(0).stored.isEmpty());
+    const QAbstractItemView* view = dialog->view();
+    EXPECT_GE(dialog->view()->columnWidth(0), view->sizeHintForColumn(0)) << "wide enough for the longer status";
     ASSERT_TRUE(saveButton(*dialog)->isEnabled());
 
     library.fail = false;

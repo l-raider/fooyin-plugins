@@ -515,7 +515,20 @@ void KeyAnalyzerResults::updateSummary()
         }
     }
     m_saveInfo->setText(info);
+    if(!m_scanning && !m_saving) {
+        fitStatusColumn();
+    }
     updateButtons();
+}
+
+void KeyAnalyzerResults::fitStatusColumn()
+{
+    constexpr int Column = std::to_underlying(KeyAnalyzerResultsModel::Column::Status);
+    // Through the base class: QTableView makes the function protected.
+    const QAbstractItemView* view = m_resultsView;
+    if(const int needed = view->sizeHintForColumn(Column); needed > m_resultsView->columnWidth(Column)) {
+        m_resultsView->setColumnWidth(Column, needed);
+    }
 }
 
 void KeyAnalyzerResults::updateButtons()

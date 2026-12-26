@@ -107,6 +107,8 @@ private:
     void setHeadline(const QString& headline);
     //! Recomputes what Save would write, and everything that depends on the results.
     void updateSummary();
+    //! Widens the status column when a save or an edit brought a longer text.
+    void fitStatusColumn();
     void updateButtons();
     void replaceTrack(const Track& track);
     [[nodiscard]] QList<int> selectedSourceRows() const;
