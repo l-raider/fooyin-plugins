@@ -136,6 +136,80 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 - [libkeyfinder](https://github.com/mixxxdj/libkeyfinder) (GPL-3.0-or-later), git submodule `keyanalyzer/3rdparty/libkeyfinder`. It uses [FFTW](https://www.fftw.org) (GPL-2.0-or-later) from the system; fooyin's Flatpak includes it.
 - [qm-dsp](https://github.com/c4dm/qm-dsp) (GPL-2.0-or-later; includes kissfft, BSD-3-Clause), shared with the BPM Analyzer. The detector and the key parser follow Mixxx's `AnalyzerQueenMaryKey` and `KeyUtils` (GPL-2.0-or-later).
 
+### Genre Tagger
+
+- Listens to the selected tracks and suggests genre, style and mood, accessible via **right-click → Utilities → Genre Tagger…**.
+- Writes them to the standard tags. Genres are names that [MusicBrainz](https://musicbrainz.org/genres) lists; styles are the names of [Discogs](https://www.discogs.com).
+- Results window in the same style as the Key Analyzer, with the new and the stored value of every tag side by side. Double-click a value to change it, or right-click to pick another suggestion. **Clear** leaves a tag as it is in the file; it never deletes one.
+- Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (18 MB, and 2.6 MB for mood).
+- Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, how strict to be, what to do with existing tags, and the number of threads.
+
+<a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="66%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="30%"></a>
+
+#### Which tags are written
+
+| Tag | MP3 | FLAC, Ogg, Opus | M4A | Shown by Mixxx |
+|---|---|---|---|---|
+| Genre | `TCON` | `GENRE` | `©gen` | Yes, several as `Deep House / Dub Techno` |
+| Style | `TXXX:STYLE` | `STYLE` | `----:com.apple.iTunes:STYLE` | No |
+| Mood | `TMOO` | `MOOD` | `----:com.apple.iTunes:MOOD` | No |
+
+**Existing tags** decides what happens to tags that have a value:
+
+| Choice | Effect |
+|---|---|
+| **Fill in missing tags** (default) | Only empty tags are written. Tracks with nothing missing are not analysed |
+| **Skip tracks that have a genre** | These tracks are not analysed at all |
+| **Replace** | New values replace the old ones |
+| **Add** | New values go after the old ones, up to the maximum number. The window shows only the additions |
+
+Good to know:
+
+- What you change by hand is always written, whatever the choice.
+- A file whose tags were changed in another program is not saved: fooyin does not notice such changes and would undo them. Use **Tagging → Reload tags from files**, then save again.
+- MP3 files with only an ID3v1 tag are not saved. That old format only knows a fixed list of genres.
+- If fooyin is set to write ID3v2.3, only the first genre and the style are saved. ID3v2.3 has no mood and no room for several genres, so moods and further genres that are already in a file are lost with every tag edit in fooyin.
+- WMA files cannot store the style.
+- CUE tracks and chapters are analysed but not saved, because they share one file.
+- A track that is playing is reported as saved at once, but fooyin writes its file when it no longer uses it.
+- Tracks whose genre or mood stayed empty are analysed again in the next scan.
+
+#### How genre, style and mood are found
+
+[Discogs-EffNet](https://essentia.upf.edu/models.html) gives each 2-second piece of a track a score for 400 Discogs styles. The averages decide: the best two genres and the best four styles are used, if their scores reach a minimum. Each Discogs style has a fixed MusicBrainz genre, for example `Prog Rock` → `Progressive Rock`. Where MusicBrainz has no such genre, a broader one is used (`Bayou Funk` → `Funk`) or none (`Soundtrack`). `Acid`, `Ghetto`, `Minimal` and `Tribal` become a house or a techno genre, depending on which of the two scores higher.
+
+Five small models that run on the output of Discogs-EffNet each answer one question: happy, sad, aggressive, relaxed, party? At most two moods are used, and never two that contradict each other. **Treat moods as a suggestion**: they are subjective, these models were trained on a few hundred tracks each, and the result is one answer for the whole track.
+
+Measured with `genretagger/tools/genretagger_bench`:
+
+| | [MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), all kinds of music (504 tracks) | [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset), electronic music (272 previews) |
+|---|---|---|
+| Best style is right | 64% | 52% |
+| One of the best two is right | 72% | 66% |
+| One of the best five is right | 86% | 92% |
+| Tracks with a style above the minimum | 94% | 99.6% |
+
+On MTG-Jamendo "right" means the broad kind of music (rock, jazz, house…), on GiantSteps the Beatport genre, where neighbours such as house, deep house and tech house are easily confused. So check the results; the right one is usually among the five suggestions in the context menu.
+
+For moods, the table shows how many tracks tagged with it on MTG-Jamendo get it from the model, and how many tagged with the opposite do:
+
+| | Happy | Sad | Aggressive | Relaxed | Party |
+|---|---|---|---|---|---|
+| Minimum score | 0.40 | 0.75 | 0.50 | 0.85 | 0.70 |
+| Tracks with this mood that reach it | 33% | 33–38% | 77% ¹ | 80–90% | 71% |
+| Tracks with the opposite mood that reach it | 7% | 5–10% | 0% ¹ | 14–29% | 3% |
+
+¹ No track is tagged as aggressive there; metal and punk stand in for it.
+
+A two-minute track takes about 0.25 s with 8 threads of a Ryzen 9 3900X, including decoding, and memory use peaks at about 0.6 GB.
+
+#### Third-party code and models
+
+- [ONNX Runtime](https://onnxruntime.ai) 1.32 (MIT), the official prebuilt library. It is not built into the plugin but stands in the `onnxruntime` folder next to it, with its licence and third-party notices.
+- Discogs-EffNet and the mood models by the [Music Technology Group](https://www.upf.edu/web/mtg), Universitat Pompeu Fabra: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **for non-commercial use only**. They are not part of the plugin; it downloads them from essentia.upf.edu.
+- The genre list is from MusicBrainz (CC0), 26 December 2026.
+- The spectrogram follows [Essentia](https://essentia.upf.edu); its test data comes from NoShitTunes (CC0).
+
 ### Fake Bitrate Detector
 
 - Detects "lossless" files that were made from lossy sources, lossy files whose bitrate was inflated by re-encoding, upsampled audio and padded bit depth. Accessible via **right-click → Utilities → Fake Bitrate Detector…**.

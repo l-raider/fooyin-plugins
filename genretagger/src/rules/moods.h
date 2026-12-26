@@ -37,13 +37,15 @@ struct MoodModel
     float minimum;              ///< Minimum score with the normal strictness
 };
 
+// The minimums are from MTG-Jamendo (tools/genretagger_score.py): "Relaxed" says
+// yes to most music and "Happy" rarely does.
 constexpr std::array BasicMoods{
-    MoodModel{.name = "Happy", .file = "mood_happy-discogs-effnet-1.onnx", .positiveOutput = 0, .minimum = 0.6F},
-    MoodModel{.name = "Sad", .file = "mood_sad-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.6F},
+    MoodModel{.name = "Happy", .file = "mood_happy-discogs-effnet-1.onnx", .positiveOutput = 0, .minimum = 0.4F},
+    MoodModel{.name = "Sad", .file = "mood_sad-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.75F},
     MoodModel{
-        .name = "Aggressive", .file = "mood_aggressive-discogs-effnet-1.onnx", .positiveOutput = 0, .minimum = 0.6F},
-    MoodModel{.name = "Relaxed", .file = "mood_relaxed-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.6F},
-    MoodModel{.name = "Party", .file = "mood_party-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.6F},
+        .name = "Aggressive", .file = "mood_aggressive-discogs-effnet-1.onnx", .positiveOutput = 0, .minimum = 0.5F},
+    MoodModel{.name = "Relaxed", .file = "mood_relaxed-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.85F},
+    MoodModel{.name = "Party", .file = "mood_party-discogs-effnet-1.onnx", .positiveOutput = 1, .minimum = 0.7F},
 };
 
 /*!

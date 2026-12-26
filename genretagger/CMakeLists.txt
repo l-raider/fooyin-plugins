@@ -159,6 +159,10 @@ add_custom_target(
     VERBATIM
 )
 
+# Benchmark: prints the model scores of files decoded by ffmpeg.
+add_executable(genretagger_bench EXCLUDE_FROM_ALL tools/genretagger_bench.cpp)
+target_link_libraries(genretagger_bench PRIVATE genretagger_lib)
+
 if(GENRETAGGER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
