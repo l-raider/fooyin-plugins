@@ -24,6 +24,7 @@
 //   *.fbraw    seekable, as are *.flac and *.mp3 for tests that depend on the format
 //   *.fbrawns  not seekable
 //   *.fberr    returns a decode error after the first buffer
+//   *.wma      ends with the error "End of file", as fooyin's FFmpeg decoder does for WMA
 //   *.block blocks every read until the decoder is aborted
 
 #include <core/engine/audiobuffer.h>
@@ -68,7 +69,7 @@ public:
 
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"block"_s, u"flac"_s, u"mp3"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"wma"_s, u"block"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool isSeekable() const override
     {
@@ -92,6 +93,7 @@ public:
         const QString suffix = QFileInfo{source.filepath}.suffix();
         m_seekable           = suffix != u"fbrawns"_s;
         m_failAfterFirst     = suffix == u"fberr"_s;
+        m_endsWithError      = suffix == u"wma"_s;
         m_block              = suffix == u"block"_s;
         return m_format;
     }
@@ -118,7 +120,11 @@ public:
         if(m_failAfterFirst && m_buffersRead > 0) {
             return ReadResult::errorResult(u"Simulated decoder failure"_s);
         }
-        return AudioDecoder::readAudio(bytes);
+        ReadResult result = AudioDecoder::readAudio(bytes);
+        if(m_endsWithError && result.status == ReadStatus::EndOfStream) {
+            return ReadResult::errorResult(u"End of file"_s);
+        }
+        return result;
     }
 
     AudioBuffer readBuffer(size_t bytes) override
@@ -142,6 +148,7 @@ private:
     AudioFormat m_format;
     bool m_seekable{true};
     bool m_failAfterFirst{false};
+    bool m_endsWithError{false};
     bool m_block{false};
     uint64_t m_position{0};
     int m_buffersRead{0};
@@ -161,7 +168,7 @@ class WritableTestReader : public AudioReader
 public:
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"block"_s, u"flac"_s, u"mp3"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"wma"_s, u"block"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool canReadCover() const override
     {

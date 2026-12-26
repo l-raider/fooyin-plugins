@@ -271,6 +271,11 @@ GenreResult GenreTaggerWorker::analyse(const Track& track, const GenreTaggerSett
             if(token.isCancelled()) {
                 break; // an aborted read can also end in an error
             }
+            if(read.status == AudioDecoder::ReadStatus::Error && framesAnalysed > 0
+               && read.error == QLatin1String{"End of file"}) {
+                // Fooyin 0.16.2 reports the normal end of WMA files like this.
+                read.status = AudioDecoder::ReadStatus::EndOfStream;
+            }
             if(read.status == AudioDecoder::ReadStatus::Error) {
                 return failed(read.error.isEmpty() ? QObject::tr("Decoder error") : read.error);
             }

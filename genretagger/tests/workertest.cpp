@@ -186,6 +186,14 @@ TEST_F(WorkerTest, SegmentsAreAnalysedWithinTheirBoundsForViewingOnly)
     EXPECT_NEAR(patchesOf(chapter), expectedPatches(8.0), 1);
 }
 
+TEST_F(WorkerTest, WmaFilesEndWithAnErrorInFooyin)
+{
+    const auto result = analyse(makeTrack(write(u"a.wma"_s, noise(Rate, 5.0)), 5000));
+    EXPECT_EQ(result.status, GenreResult::Status::Analysed) << result.errorString.toStdString();
+    EXPECT_FALSE(result.suggestions[Field::Genre].isEmpty());
+    EXPECT_FALSE(result.usable[Field::Style]);
+}
+
 TEST_F(WorkerTest, ReportsErrors)
 {
     auto remote = analyse(Track{u"http://example.invalid/stream.mp3"_s});
