@@ -92,6 +92,9 @@ def report_styles(tracks):
             bins[low][0] += 1
             bins[low][1] += hit
     total = len(tracks)
+    if not total:
+        print("No tracks with matching style annotations")
+        return
     print(f"{total} tracks: best style right {first / total:.1%}, one of the best two {second / total:.1%}, "
           f"of the best five {top5 / total:.1%}")
     print("score of a style (best four)   number   right")
@@ -111,6 +114,9 @@ def report_moods(tracks):
         yes_tags, no_tags = MOOD_TAGS[mood]
         yes = sorted(s[m] for s, tags in tracks if tags & yes_tags and not tags & no_tags)
         no = sorted(s[m] for s, tags in tracks if tags & no_tags and not tags & yes_tags)
+        if not yes or not no:
+            print(f"\n{mood}: {len(yes)} tracks with it, {len(no)} with the opposite, AUC unavailable")
+            continue
         every = [s[m] for s, _ in tracks]
         auc = sum((a > b) + 0.5 * (a == b) for a in yes for b in no) / (len(yes) * len(no))
         print(f"\n{mood}: {len(yes)} tracks with it, {len(no)} with the opposite, AUC {auc:.2f}")
