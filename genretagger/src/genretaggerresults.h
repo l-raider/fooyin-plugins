@@ -160,6 +160,7 @@ private:
     QPushButton* m_closeButton;
 
     PerField<bool> m_fields; //!< The tags of the last scan
+    ExistingTags m_existingTags{ExistingTags::FillIn};
     QPointer<QMessageBox> m_question;
     QList<ModelPack> m_awaitedModels;       //!< Being downloaded for a scan
     GenreTaggerSettings m_settingsAfterDownload;

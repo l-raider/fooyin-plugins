@@ -287,7 +287,11 @@ void GenreTaggerResults::setOverwrite(Field field, bool overwrite)
     settings.overwrite[field]    = overwrite;
     settings.save();
 
-    // What has been analysed follows at once.
+    // Other windows can change the defaults independently of this scan.
+    settings.existingTags = m_existingTags;
+    for(const Field current : AllFields) {
+        settings.overwrite[current] = m_overwrite[current]->isChecked();
+    }
     const auto existing = settings.existingTagsMode();
     m_resultsModel->setExistingTags(existing);
     const auto skipped = std::ranges::count_if(m_resultsModel->results(), [&existing](const GenreResult& result) {
@@ -388,6 +392,7 @@ void GenreTaggerResults::onModelDownloadFinished(ModelPack pack, const QString& 
 void GenreTaggerResults::beginScan(const GenreTaggerSettings& settings)
 {
     m_scanning = true;
+    m_existingTags = settings.existingTags;
     m_done     = 0;
     m_changedDuringScan.clear();
     m_resultsModel->setResults({});

@@ -241,6 +241,18 @@ TEST_F(DialogTest, OverwriteCanBeSwitchedInTheWindow)
     EXPECT_EQ(library.records[2].extraTag(u"STYLE"_s), QStringList{u"Rock"_s});
 }
 
+TEST_F(DialogTest, OverwriteUsesTheSwitchesOfThisScan)
+{
+    const auto dialog = makeDialog({addFile(u"a.mp3"_s, {{u"Rock"_s}, {}, {}})});
+    scan(*dialog);
+    GenreTaggerSettings{.overwrite = {true, false, false}}.save();
+    dialog->findChild<QCheckBox*>(u"moodOverwrite"_s)->click();
+    EXPECT_FALSE(dialog->findChild<QCheckBox*>(u"genreOverwrite"_s)->isChecked());
+    EXPECT_EQ(cell(*dialog, 0, Column::Genre), QString{});
+    save(*dialog);
+    EXPECT_EQ(library.records[1].genres(), QStringList{u"Rock"_s});
+}
+
 TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
 {
     GenreTaggerSettings{.fields = {true, false, true}}.save();
