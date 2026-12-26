@@ -154,12 +154,12 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 | Style | `TXXX:STYLE` | `STYLE` | `----:com.apple.iTunes:STYLE` | No |
 | Mood | `TMOO` | `MOOD` | `----:com.apple.iTunes:MOOD` | No |
 
-Turn on **Overwrite existing tags**, in the results window or in the settings, to replace tags that have a value. The table shows the old and the new values before you save. When it is off, the settings offer three ways to treat such tags:
+**Overwrite existing** replaces tags that have a value. Genre, style and mood each have their own switch, in the results window and in the settings. The table shows the old and the new values before you save. For the tags you do not overwrite, the settings offer three choices:
 
 | Choice | Effect |
 |---|---|
 | **Fill in missing tags** (default) | Only empty tags are written. Tracks with nothing missing are not analysed |
-| **Skip tracks that have a genre** | These tracks are not analysed at all |
+| **Skip tracks that have a genre** | These tracks are not analysed at all, unless a tag is overwritten |
 | **Add** | New values go after the old ones, up to the maximum number. The window shows only the additions |
 
 Good to know:

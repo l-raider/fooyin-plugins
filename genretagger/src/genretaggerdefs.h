@@ -39,9 +39,10 @@ constexpr PerField<const char*> SettingWriteField{"GenreTagger/WriteGenre", "Gen
                                                   "GenreTagger/WriteMood"};
 constexpr PerField<const char*> SettingLimit{"GenreTagger/MaximumGenres", "GenreTagger/MaximumStyles",
                                              "GenreTagger/MaximumMoods"};
+constexpr PerField<const char*> SettingOverwrite{"GenreTagger/OverwriteGenre", "GenreTagger/OverwriteStyle",
+                                                 "GenreTagger/OverwriteMood"};
 constexpr auto SettingStyleMinimum     = "GenreTagger/MinimumStyleScore";
 constexpr auto SettingMoodMinimum      = "GenreTagger/MinimumMoodScore"; ///< Followed by the name of the mood
-constexpr auto SettingOverwrite        = "GenreTagger/OverwriteExisting";
 constexpr auto SettingExistingTags     = "GenreTagger/ExistingTags";
 constexpr auto SettingConcurrencyAuto  = "GenreTagger/ConcurrencyAuto";
 constexpr auto SettingConcurrencyCount = "GenreTagger/ConcurrencyCount";
@@ -80,7 +81,7 @@ struct GenreTaggerSettings
     PerField<int> limits{DefaultLimit};      ///< The most values per tag
     float styleMinimum{StyleMinimum};        ///< Lowest score for a genre or style to be used
     MoodMinimums moodMinimums{defaultMoodMinimums()};
-    bool overwrite{false};                           ///< Replace existing tags, whatever existingTags says
+    PerField<bool> overwrite;                        ///< Replace existing tags, whatever existingTags says
     ExistingTags existingTags{ExistingTags::FillIn}; ///< Never Replace; see existingTagsMode()
     bool concurrencyAuto{true};
     int concurrencyCount{maximumThreadCount()};
@@ -97,6 +98,7 @@ struct GenreTaggerSettings
             result.fields[field] = value(SettingWriteField[field], true).toBool();
             result.limits[field]
                 = std::clamp(value(SettingLimit[field], DefaultLimit[field]).toInt(), 1, MaximumLimit[field]);
+            result.overwrite[field] = value(SettingOverwrite[field], false).toBool();
         }
         const auto minimum = [&value](const QByteArray& key, float fallback) {
             bool ok{false};
@@ -109,7 +111,6 @@ struct GenreTaggerSettings
         for(size_t i{0}; i < BasicMoods.size(); ++i) {
             result.moodMinimums.at(i) = minimum(moodMinimumKey(i), BasicMoods.at(i).minimum);
         }
-        result.overwrite   = value(SettingOverwrite, false).toBool();
         const int existing = value(SettingExistingTags, 0).toInt();
         if(existing == static_cast<int>(ExistingTags::SkipWithGenre)
            || existing == static_cast<int>(ExistingTags::Add)) {
@@ -127,12 +128,12 @@ struct GenreTaggerSettings
         for(const Field field : AllFields) {
             settings.setValue(QLatin1String{SettingWriteField[field]}, fields[field]);
             settings.setValue(QLatin1String{SettingLimit[field]}, limits[field]);
+            settings.setValue(QLatin1String{SettingOverwrite[field]}, overwrite[field]);
         }
         settings.setValue(QLatin1String{SettingStyleMinimum}, styleMinimum);
         for(size_t i{0}; i < BasicMoods.size(); ++i) {
             settings.setValue(QLatin1String{moodMinimumKey(i)}, moodMinimums.at(i));
         }
-        settings.setValue(QLatin1String{SettingOverwrite}, overwrite);
         settings.setValue(QLatin1String{SettingExistingTags}, static_cast<int>(existingTags));
         settings.setValue(QLatin1String{SettingConcurrencyAuto}, concurrencyAuto);
         settings.setValue(QLatin1String{SettingConcurrencyCount}, concurrencyCount);
@@ -145,9 +146,13 @@ struct GenreTaggerSettings
     }
 
     //! What a scan does with tags that are there already.
-    [[nodiscard]] ExistingTags existingTagsMode() const
+    [[nodiscard]] PerField<ExistingTags> existingTagsMode() const
     {
-        return overwrite ? ExistingTags::Replace : existingTags;
+        PerField<ExistingTags> mode;
+        for(const Field field : AllFields) {
+            mode[field] = overwrite[field] ? ExistingTags::Replace : existingTags;
+        }
+        return mode;
     }
 
     static QByteArray moodMinimumKey(size_t mood)

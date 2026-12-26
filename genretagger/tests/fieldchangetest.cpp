@@ -141,23 +141,29 @@ TEST(FieldChange, MoodsDoNotContradictEachOther)
 
 TEST(NeedsNoAnalysis, DependsOnTheMissingFields)
 {
+    const auto every = [](ExistingTags existing) { return PerField<ExistingTags>{existing, existing, existing}; };
     const PerField<bool> all{true, true, true};
     const PerField<QStringList> none;
     const PerField<QStringList> genreOnly{{u"House"_s}, {}, {}};
     const PerField<QStringList> full{{u"House"_s}, {u"House"_s}, {u"Happy"_s}};
 
-    EXPECT_FALSE(needsNoAnalysis(none, all, ExistingTags::FillIn));
-    EXPECT_FALSE(needsNoAnalysis(genreOnly, all, ExistingTags::FillIn));
-    EXPECT_TRUE(needsNoAnalysis(full, all, ExistingTags::FillIn));
-    EXPECT_TRUE(needsNoAnalysis(genreOnly, {true, false, false}, ExistingTags::FillIn)) << "others are switched off";
+    EXPECT_FALSE(needsNoAnalysis(none, all, every(ExistingTags::FillIn)));
+    EXPECT_FALSE(needsNoAnalysis(genreOnly, all, every(ExistingTags::FillIn)));
+    EXPECT_TRUE(needsNoAnalysis(full, all, every(ExistingTags::FillIn)));
+    EXPECT_TRUE(needsNoAnalysis(genreOnly, {true, false, false}, every(ExistingTags::FillIn))) << "others are switched off";
 
-    EXPECT_TRUE(needsNoAnalysis(genreOnly, all, ExistingTags::SkipWithGenre));
-    EXPECT_FALSE(needsNoAnalysis(none, all, ExistingTags::SkipWithGenre));
-    EXPECT_FALSE(needsNoAnalysis(genreOnly, {false, true, true}, ExistingTags::SkipWithGenre))
+    EXPECT_TRUE(needsNoAnalysis(genreOnly, all, every(ExistingTags::SkipWithGenre)));
+    EXPECT_FALSE(needsNoAnalysis(none, all, every(ExistingTags::SkipWithGenre)));
+    EXPECT_FALSE(needsNoAnalysis(genreOnly, {false, true, true}, every(ExistingTags::SkipWithGenre)))
         << "without genre it acts as FillIn";
 
-    EXPECT_FALSE(needsNoAnalysis(full, all, ExistingTags::Replace));
-    EXPECT_FALSE(needsNoAnalysis(full, all, ExistingTags::Add));
+    EXPECT_FALSE(needsNoAnalysis(full, all, every(ExistingTags::Replace)));
+    EXPECT_FALSE(needsNoAnalysis(full, all, every(ExistingTags::Add)));
+
+    const PerField<ExistingTags> replacesStyle{ExistingTags::SkipWithGenre, ExistingTags::Replace,
+                                               ExistingTags::SkipWithGenre};
+    EXPECT_FALSE(needsNoAnalysis(full, all, replacesStyle)) << "one of the tags is enough";
+    EXPECT_TRUE(needsNoAnalysis(full, {true, false, true}, replacesStyle));
 }
 
 TEST(Values, AreSplitAndJoined)

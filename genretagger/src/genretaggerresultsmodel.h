@@ -112,7 +112,7 @@ public:
     void toggleValue(int sourceRow, Field field, const QString& name);
 
     //! Applies another choice for existing tags to all rows. Edits stay.
-    void setExistingTags(ExistingTags existing);
+    void setExistingTags(const PerField<ExistingTags>& existing);
 
     //! The files Save would write.
     [[nodiscard]] SavePlan savePlan() const;

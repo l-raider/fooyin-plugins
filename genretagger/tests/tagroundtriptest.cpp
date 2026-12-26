@@ -104,7 +104,7 @@ protected:
     {
         GenreResult result;
         result.track        = record;
-        result.existingTags = existing;
+        result.existingTags = {existing, existing, existing};
         result.limits       = {5, 5, 5};
         result.usable       = {true, true, true};
         for(const Field field : AllFields) {

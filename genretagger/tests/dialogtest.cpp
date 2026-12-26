@@ -217,23 +217,28 @@ TEST_F(DialogTest, OverwriteCanBeSwitchedInTheWindow)
     EXPECT_EQ(cell(*dialog, 1 - row, Column::Status), u"Skipped"_s);
     EXPECT_EQ(cell(*dialog, row, Column::Genre), QString{});
 
-    auto* overwrite = dialog->findChild<QCheckBox*>(u"overwrite"_s);
-    ASSERT_TRUE(overwrite && !overwrite->isChecked());
-    overwrite->click();
-    EXPECT_TRUE(GenreTaggerSettings::load().overwrite);
+    auto* genre = dialog->findChild<QCheckBox*>(u"genreOverwrite"_s);
+    auto* mood  = dialog->findChild<QCheckBox*>(u"moodOverwrite"_s);
+    ASSERT_TRUE(genre && mood && !genre->isChecked() && !mood->isChecked());
+    genre->click();
+    EXPECT_EQ(GenreTaggerSettings::load().overwrite, (PerField<bool>{true, false, false}));
     EXPECT_EQ(cell(*dialog, row, Column::Genre), u"Deep House; House"_s) << "at once, without another scan";
     EXPECT_EQ(cell(*dialog, row, Column::Status), u"Changed"_s);
     EXPECT_TRUE(dialog->statusText().contains(u"1 skipped track(s)"_s)) << dialog->statusText().toStdString();
-    overwrite->click();
+    genre->click();
     EXPECT_EQ(cell(*dialog, row, Column::Genre), QString{});
 
     // Changed in the settings instead
-    GenreTaggerSettings{.overwrite = true}.save();
+    GenreTaggerSettings{.overwrite = {false, false, true}}.save();
     scan(*dialog);
-    EXPECT_TRUE(overwrite->isChecked());
+    EXPECT_FALSE(genre->isChecked());
+    EXPECT_TRUE(mood->isChecked());
     save(*dialog);
-    EXPECT_EQ(library.records[1].genres(), (QStringList{u"Deep House"_s, u"House"_s}));
-    EXPECT_EQ(library.records[2].genres(), (QStringList{u"Deep House"_s, u"House"_s}));
+    for(const int id : {1, 2}) {
+        EXPECT_EQ(library.records[id].genres(), QStringList{u"Rock"_s}) << "only the mood is overwritten";
+        EXPECT_EQ(library.records[id].extraTag(u"MOOD"_s), (QStringList{u"Happy"_s, u"Party"_s}));
+    }
+    EXPECT_EQ(library.records[2].extraTag(u"STYLE"_s), QStringList{u"Rock"_s});
 }
 
 TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
@@ -242,6 +247,8 @@ TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
     const auto dialog = makeDialog({addFile(u"a.mp3"_s)});
     scan(*dialog);
     const auto hidden = [&dialog](Column column) { return dialog->view()->isColumnHidden(std::to_underlying(column)); };
+    EXPECT_TRUE(dialog->findChild<QCheckBox*>(u"styleOverwrite"_s)->isHidden());
+    EXPECT_FALSE(dialog->findChild<QCheckBox*>(u"moodOverwrite"_s)->isHidden());
     EXPECT_FALSE(hidden(Column::Genre));
     EXPECT_TRUE(hidden(Column::Style));
     EXPECT_TRUE(hidden(Column::StoredStyle));

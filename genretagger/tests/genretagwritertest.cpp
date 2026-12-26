@@ -104,7 +104,7 @@ TEST_F(PrepareWriteTest, AGenreTypedAfterTheScanIsKept)
 
 TEST_F(PrepareWriteTest, AddUsesTheTagsAtSavingTime)
 {
-    m_result.existingTags = ExistingTags::Add;
+    m_result.existingTags = {ExistingTags::Add, ExistingTags::Add, ExistingTags::Add};
     both([](Track& track) {
         track.setGenres({u"My Favourites"_s});
         track.replaceExtraTag(u"MOOD"_s, u"Sad"_s);
@@ -120,7 +120,7 @@ TEST_F(PrepareWriteTest, UnusedAndEmptyFieldsAreNotTouched)
     m_result.usable[Field::Style] = false;
     m_result.edits[Field::Mood]   = QStringList{};
     both([](Track& track) { track.replaceExtraTag(u"MOOD"_s, u"Dark"_s); });
-    m_result.existingTags = ExistingTags::Replace;
+    m_result.existingTags = {ExistingTags::Replace, ExistingTags::Replace, ExistingTags::Replace};
     const auto prepared   = prepare();
     ASSERT_TRUE(prepared.track);
     EXPECT_FALSE(prepared.track->hasExtraTag(u"STYLE"_s));

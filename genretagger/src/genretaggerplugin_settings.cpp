@@ -64,7 +64,6 @@ QLabel* wrappedLabel(const QString& text, QWidget* parent)
 GenreTaggerSettingsDialog::GenreTaggerSettingsDialog(ModelStore* models, QWidget* parent)
     : QDialog{parent}
     , m_models{models}
-    , m_overwrite{new QCheckBox(tr("Overwrite existing tags"), this)}
     , m_existingTags{new QComboBox(this)}
     , m_autoConcurrency{new QCheckBox(tr("Auto (use all CPU cores)"), this)}
     , m_concurrencySlider{new QSlider(Qt::Horizontal, this)}
@@ -189,7 +188,7 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
 
     auto* group  = new QGroupBox(tr("Detection"), this);
     auto* layout = new QGridLayout(group);
-    layout->setColumnStretch(1, 1);
+    layout->setColumnStretch(2, 1);
 
     static constexpr PerField<const char*> Names{QT_TR_NOOP("Genre"), QT_TR_NOOP("Style"), QT_TR_NOOP("Mood")};
     static constexpr PerField<const char*> Hints{
@@ -211,19 +210,21 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
         limit->setValue(settings.limits[field]);
         limit->setPrefix(tr("at most "));
         limit->setEnabled(box->isChecked());
+        auto* overwrite = new QCheckBox(tr("Overwrite existing"), this);
+        overwrite->setObjectName(id + u"Overwrite"_s);
+        overwrite->setToolTip(tr("New values replace the old ones. The table shows both before saving."));
+        overwrite->setChecked(settings.overwrite[field]);
+        overwrite->setEnabled(box->isChecked());
         QObject::connect(box, &QCheckBox::toggled, limit, &QSpinBox::setEnabled);
-        m_fields[field] = box;
-        m_limits[field] = limit;
+        QObject::connect(box, &QCheckBox::toggled, overwrite, &QCheckBox::setEnabled);
+        m_fields[field]    = box;
+        m_limits[field]    = limit;
+        m_overwrite[field] = overwrite;
         layout->addWidget(box, line, 0);
         layout->addWidget(limit, line, 1, Qt::AlignLeft);
+        layout->addWidget(overwrite, line, 2, Qt::AlignLeft);
         ++line;
     }
-
-    m_overwrite->setObjectName(u"overwrite"_s);
-    m_overwrite->setChecked(settings.overwrite);
-    m_overwrite->setToolTip(tr("New values replace the old ones. The table shows both before saving."));
-    layout->addWidget(m_overwrite, line, 0, 1, 2);
-    ++line;
 
     m_existingTags->setObjectName(u"existingTags"_s);
     const auto addChoice = [this](const QString& text, ExistingTags choice, const QString& hint) {
@@ -233,14 +234,26 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
     addChoice(tr("Fill in missing tags"), ExistingTags::FillIn,
               tr("Tags with a value are left alone. Tracks with nothing missing are not analysed."));
     addChoice(tr("Skip tracks that have a genre"), ExistingTags::SkipWithGenre,
-              tr("These tracks are not analysed, even if the style or mood is missing."));
+              tr("These tracks are not analysed, even if the style or mood is missing. "
+                 "Overwriting any tag turns this off."));
     addChoice(tr("Add"), ExistingTags::Add, tr("New values go after the old ones, up to the limits above."));
     m_existingTags->setCurrentIndex(
         std::max(0, m_existingTags->findData(static_cast<int>(settings.existingTags))));
-    m_existingTags->setEnabled(!settings.overwrite);
-    QObject::connect(m_overwrite, &QCheckBox::toggled, m_existingTags, &QComboBox::setDisabled);
-    layout->addWidget(new QLabel(tr("Otherwise:"), this), line, 0);
-    layout->addWidget(m_existingTags, line, 1);
+    // Without effect when every tag to fill is overwritten
+    const auto updateExistingTags = [this]() {
+        m_existingTags->setEnabled(std::ranges::any_of(AllFields, [this](Field field) {
+            return m_fields[field]->isChecked() && !m_overwrite[field]->isChecked();
+        }));
+    };
+    updateExistingTags();
+    for(const Field field : AllFields) {
+        QObject::connect(m_fields[field], &QCheckBox::toggled, this, updateExistingTags);
+        QObject::connect(m_overwrite[field], &QCheckBox::toggled, this, updateExistingTags);
+    }
+    auto* existingRow = new QHBoxLayout;
+    existingRow->addWidget(new QLabel(tr("When not overwriting:"), this));
+    existingRow->addWidget(m_existingTags, 1);
+    layout->addLayout(existingRow, line, 0, 1, 3);
     return group;
 }
 
@@ -357,14 +370,14 @@ void GenreTaggerSettingsDialog::accept()
 {
     GenreTaggerSettings settings;
     for(const Field field : AllFields) {
-        settings.fields[field] = m_fields[field]->isChecked();
-        settings.limits[field] = m_limits[field]->value();
+        settings.fields[field]    = m_fields[field]->isChecked();
+        settings.limits[field]    = m_limits[field]->value();
+        settings.overwrite[field] = m_overwrite[field]->isChecked();
     }
     settings.styleMinimum = static_cast<float>(m_styleMinimum->value());
     for(size_t i{0}; i < BasicMoods.size(); ++i) {
         settings.moodMinimums.at(i) = static_cast<float>(m_moodMinimums.at(i)->value());
     }
-    settings.overwrite        = m_overwrite->isChecked();
     settings.existingTags     = static_cast<ExistingTags>(m_existingTags->currentData().toInt());
     settings.concurrencyAuto  = m_autoConcurrency->isChecked();
     settings.concurrencyCount = m_concurrencySlider->value();

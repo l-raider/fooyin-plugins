@@ -86,12 +86,15 @@ FieldChange fieldChange(Field field, const ScoredNames& suggestions, const std::
     return change;
 }
 
-bool needsNoAnalysis(const PerField<QStringList>& stored, const PerField<bool>& wanted, ExistingTags existing)
+bool needsNoAnalysis(const PerField<QStringList>& stored, const PerField<bool>& wanted,
+                     const PerField<ExistingTags>& existing)
 {
-    if(existing == ExistingTags::Replace || existing == ExistingTags::Add) {
+    if(std::ranges::any_of(AllFields, [&](Field field) {
+           return wanted[field] && (existing[field] == ExistingTags::Replace || existing[field] == ExistingTags::Add);
+       })) {
         return false;
     }
-    if(existing == ExistingTags::SkipWithGenre && wanted[Field::Genre] && !stored[Field::Genre].isEmpty()) {
+    if(existing[Field::Genre] == ExistingTags::SkipWithGenre && wanted[Field::Genre] && !stored[Field::Genre].isEmpty()) {
         return true;
     }
     return std::ranges::none_of(AllFields,

@@ -170,7 +170,10 @@ TEST_F(WorkerTest, SkipsTracksWithNothingToFillIn)
     const auto skipped = analyse(track);
     EXPECT_EQ(skipped.status, GenreResult::Status::Skipped);
     EXPECT_EQ(skipped.stored, (PerField<QStringList>{{u"Rock"_s}, {u"Rock"_s}, {u"Happy"_s}}));
-    EXPECT_EQ(analyse(track, {.overwrite = true}).status, GenreResult::Status::Analysed);
+    EXPECT_EQ(analyse(track, {.overwrite = {false, true, false}}).status, GenreResult::Status::Analysed);
+    EXPECT_EQ(analyse(track, {.fields = {true, false, true}, .overwrite = {false, true, false}}).status,
+              GenreResult::Status::Skipped)
+        << "style is switched off";
 }
 
 TEST_F(WorkerTest, SegmentsAreAnalysedWithinTheirBoundsForViewingOnly)

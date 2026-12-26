@@ -95,9 +95,12 @@ struct FieldChange
                                       const std::optional<QStringList>& edit, const QStringList& stored,
                                       ExistingTags existing, int limit);
 
-//! True when a track with @p stored tags needs no analysis. Only the @p wanted fields count.
+/*!
+ * True when a track with @p stored tags needs no analysis. Only the @p wanted
+ * fields count. Replacing or adding to one of them wins over SkipWithGenre.
+ */
 [[nodiscard]] bool needsNoAnalysis(const PerField<QStringList>& stored, const PerField<bool>& wanted,
-                                   ExistingTags existing);
+                                   const PerField<ExistingTags>& existing);
 
 //! Equal apart from the order.
 [[nodiscard]] bool sameValues(QStringList a, QStringList b);

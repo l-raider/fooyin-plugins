@@ -25,7 +25,7 @@ FieldChange changeOf(const GenreResult& result, Field field, const QStringList& 
     if(!result.usable[field] || result.status != GenreResult::Status::Analysed) {
         return {.shown = {}, .value = stored, .writes = false};
     }
-    return fieldChange(field, result.suggestions[field], result.edits[field], stored, result.existingTags,
+    return fieldChange(field, result.suggestions[field], result.edits[field], stored, result.existingTags[field],
                        result.limits[field]);
 }
 

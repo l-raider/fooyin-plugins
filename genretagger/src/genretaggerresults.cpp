@@ -92,7 +92,8 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     , m_saveInfo{new QLabel(this)}
     , m_progressBar{new QProgressBar(this)}
     , m_analyzeButton{new QPushButton(tr("&Analyze"), this)}
-    , m_overwrite{new QCheckBox(tr("&Overwrite existing tags"), this)}
+    , m_overwrite{new QCheckBox(tr("&Genre"), this), new QCheckBox(tr("S&tyle"), this),
+                  new QCheckBox(tr("&Mood"), this)}
     , m_filter{new QComboBox(this)}
     , m_exportButton{new QPushButton(tr("Export to &CSV…"), this)}
     , m_saveButton{new QPushButton(tr("&Save to Tags"), this)}
@@ -120,9 +121,16 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     m_resultsView->horizontalHeader()->setStretchLastSection(true);
     m_resultsView->sortByColumn(std::to_underlying(GenreTaggerResultsModel::Column::Status), Qt::DescendingOrder);
 
-    m_overwrite->setObjectName(u"overwrite"_s);
-    m_overwrite->setChecked(GenreTaggerSettings::load().overwrite);
-    m_overwrite->setToolTip(tr("New values replace the stored ones when you save. The same switch is in the settings."));
+    const GenreTaggerSettings settings = GenreTaggerSettings::load();
+    static constexpr PerField<const char*> OverwriteNames{"genreOverwrite", "styleOverwrite", "moodOverwrite"};
+    for(const Field field : AllFields) {
+        m_overwrite[field]->setObjectName(QString::fromLatin1(OverwriteNames[field]));
+        m_overwrite[field]->setChecked(settings.overwrite[field]);
+        m_overwrite[field]->setToolTip(
+            tr("New values replace the stored ones when you save. The same switch is in the settings."));
+        QObject::connect(m_overwrite[field], &QCheckBox::toggled, this,
+                         [this, field](bool overwrite) { setOverwrite(field, overwrite); });
+    }
     m_filter->addItem(tr("Show: All"));
     m_filter->addItem(tr("Show: Changed or failed only"));
     m_saveButton->setToolTip(tr("Saves all new and changed tags, including those hidden by the filter. A track that is "
@@ -143,7 +151,10 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
 
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(m_analyzeButton);
-    buttons->addWidget(m_overwrite);
+    buttons->addWidget(new QLabel(tr("Overwrite existing:"), this));
+    for(const Field field : AllFields) {
+        buttons->addWidget(m_overwrite[field]);
+    }
     buttons->addWidget(m_filter);
     buttons->addStretch();
     buttons->addWidget(m_exportButton);
@@ -161,7 +172,6 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     QObject::connect(m_saveButton, &QPushButton::clicked, this, &GenreTaggerResults::saveToTags);
     QObject::connect(m_cancelButton, &QPushButton::clicked, this, &GenreTaggerResults::cancelActive);
     QObject::connect(m_closeButton, &QPushButton::clicked, this, &QDialog::close);
-    QObject::connect(m_overwrite, &QCheckBox::toggled, this, &GenreTaggerResults::setOverwrite);
     QObject::connect(m_filter, &QComboBox::currentIndexChanged, this, [this](int index) {
         m_proxyModel->setChangedOnly(index == 1);
         updateSummary();
@@ -172,7 +182,7 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     QObject::connect(m_models, &ModelStore::packChanged, this, &GenreTaggerResults::updateDownloadProgress);
 
     setupContextMenu();
-    showFields(GenreTaggerSettings::load().fields);
+    showFields(settings.fields);
     setHeadline(tr("%1 track(s) selected.").arg(m_tracks.size()));
     resize(sizeHint());
 }
@@ -242,10 +252,10 @@ void GenreTaggerResults::startScan()
 
     // Read once: display, export and saving use what the scan was started with.
     const GenreTaggerSettings settings = GenreTaggerSettings::load();
-    {
+    for(const Field field : AllFields) {
         // The settings may have been changed while this window was open.
-        const QSignalBlocker blocker{m_overwrite};
-        m_overwrite->setChecked(settings.overwrite);
+        const QSignalBlocker blocker{m_overwrite[field]};
+        m_overwrite[field]->setChecked(settings.overwrite[field]);
     }
     if(std::ranges::none_of(AllFields, [&settings](Field field) { return settings.fields[field]; })) {
         setHeadline(tr("Genre, style and mood are all switched off in the settings."));
@@ -271,15 +281,19 @@ void GenreTaggerResults::startScan()
     }
 }
 
-void GenreTaggerResults::setOverwrite(bool overwrite)
+void GenreTaggerResults::setOverwrite(Field field, bool overwrite)
 {
     GenreTaggerSettings settings = GenreTaggerSettings::load();
-    settings.overwrite           = overwrite;
+    settings.overwrite[field]    = overwrite;
     settings.save();
 
     // What has been analysed follows at once.
-    m_resultsModel->setExistingTags(settings.existingTagsMode());
-    const auto skipped = std::ranges::count(m_resultsModel->results(), GenreResult::Status::Skipped, &GenreResult::status);
+    const auto existing = settings.existingTagsMode();
+    m_resultsModel->setExistingTags(existing);
+    const auto skipped = std::ranges::count_if(m_resultsModel->results(), [&existing](const GenreResult& result) {
+        return result.status == GenreResult::Status::Skipped
+            && !needsNoAnalysis(result.stored, result.usable, existing);
+    });
     if(overwrite && skipped > 0) {
         setHeadline(tr("Click Analyze again to include the %1 skipped track(s)").arg(skipped));
     }
@@ -400,6 +414,7 @@ void GenreTaggerResults::showFields(const PerField<bool>& fields)
     for(const Field field : AllFields) {
         m_resultsView->setColumnHidden(GenreTaggerResultsModel::valueColumn(field), !fields[field]);
         m_resultsView->setColumnHidden(GenreTaggerResultsModel::storedColumn(field), !fields[field]);
+        m_overwrite[field]->setVisible(fields[field]);
     }
 }
 
@@ -724,7 +739,9 @@ void GenreTaggerResults::updateButtons()
 {
     const bool busy = m_scanning || m_saving || isDownloading();
     m_analyzeButton->setEnabled(!busy);
-    m_overwrite->setEnabled(!busy);
+    for(const Field field : AllFields) {
+        m_overwrite[field]->setEnabled(!busy);
+    }
     m_cancelButton->setEnabled(m_scanning || isDownloading() || (m_saving && !m_writeCancelled));
     m_saveButton->setEnabled(!busy && !m_savePlan.rows.isEmpty());
     m_exportButton->setEnabled(!busy && m_resultsModel->rowCount() > 0);

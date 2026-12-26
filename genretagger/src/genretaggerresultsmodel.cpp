@@ -98,7 +98,7 @@ QString valueTooltip(const GenreResult& result, Field field)
                                              : GenreTaggerResultsModel::tr("This file type cannot store a style.");
     }
     QStringList lines;
-    if(result.existingTags == ExistingTags::Add) {
+    if(result.existingTags[field] == ExistingTags::Add) {
         lines.append(GenreTaggerResultsModel::tr("After saving: %1").arg(joinValues(result.changes[field].value)));
     }
     if(!result.suggestions[field].isEmpty()) {
@@ -205,7 +205,7 @@ void updateChanges(GenreResult& result)
         FieldChange change = changeOf(result, field, result.stored[field]);
         // Keep showing what was just saved. "Fill in" would show nothing for a field that has a value now.
         if(change.shown.isEmpty() && result.saved[field] && !result.edits[field]
-           && result.existingTags != ExistingTags::Add) {
+           && result.existingTags[field] != ExistingTags::Add) {
             change.shown = result.stored[field];
         }
         result.changes[field] = std::move(change);
@@ -420,7 +420,7 @@ void GenreTaggerResultsModel::toggleValue(int sourceRow, Field field, const QStr
     editField(sourceRow, field, values);
 }
 
-void GenreTaggerResultsModel::setExistingTags(ExistingTags existing)
+void GenreTaggerResultsModel::setExistingTags(const PerField<ExistingTags>& existing)
 {
     if(m_results.isEmpty()) {
         return;
@@ -480,10 +480,10 @@ void GenreTaggerResultsModel::markSaved(const PreparedWrite& written)
                 continue;
             }
             const auto& values = written.values[field];
-            if(values && result.existingTags == ExistingTags::Replace) {
+            if(values && result.existingTags[field] == ExistingTags::Replace) {
                 result.edits[field] = values;
             }
-            else if(values && result.existingTags != ExistingTags::Add) {
+            else if(values && result.existingTags[field] != ExistingTags::Add) {
                 result.edits[field].reset(); // From now on this is an existing tag like any other.
             }
             else if(result.changes[field].writes) {

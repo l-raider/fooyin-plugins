@@ -50,7 +50,7 @@ GenreResult result(const QString& path, const PerField<QStringList>& stored = {}
     GenreResult result;
     result.track        = Track{path};
     result.stored       = stored;
-    result.existingTags = existing;
+    result.existingTags = {existing, existing, existing};
     result.usable       = {true, true, true};
     result.limits       = {2, 4, 2};
     result.suggestions  = {clear({u"Deep House"_s, u"House"_s}), clear({u"Deep House"_s}), clear({u"Happy"_s})};
@@ -116,6 +116,17 @@ TEST(ResultsModel, AddShowsOnlyTheAdditions)
     const GenreTaggerResultsModel model{{result(u"/a.flac"_s, {{u"My Favourites"_s}, {}, {}}, ExistingTags::Add)}};
     EXPECT_EQ(text(model, 0, Column::Genre), u"Deep House"_s);
     EXPECT_TRUE(text(model, 0, Column::Genre, Qt::ToolTipRole).contains(u"My Favourites; Deep House"_s));
+}
+
+TEST(ResultsModel, EveryTagHasItsOwnChoiceForExistingValues)
+{
+    GenreTaggerResultsModel model{{result(u"/a.flac"_s, All)}};
+    model.setExistingTags({ExistingTags::FillIn, ExistingTags::Replace, ExistingTags::Add});
+    EXPECT_TRUE(text(model, 0, Column::Genre).isEmpty());
+    const auto& changes = model.resultAt(0).changes;
+    EXPECT_FALSE(changes[Field::Genre].writes);
+    EXPECT_EQ(changes[Field::Style].value, QStringList{u"Deep House"_s});
+    EXPECT_EQ(changes[Field::Mood].value, (QStringList{u"Dark"_s, u"Happy"_s}));
 }
 
 TEST(ResultsModel, TypedGenresHaveToBeInMusicBrainz)

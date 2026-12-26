@@ -55,7 +55,7 @@ TEST(Settings, Defaults)
     EXPECT_EQ(settings.limits, (PerField<int>{2, 4, 2}));
     EXPECT_FLOAT_EQ(settings.styleMinimum, 0.1F);
     EXPECT_EQ(settings.moodMinimums, (MoodMinimums{0.4F, 0.75F, 0.5F, 0.85F, 0.7F}));
-    EXPECT_FALSE(settings.overwrite);
+    EXPECT_EQ(settings.overwrite, (PerField<bool>{false, false, false}));
     EXPECT_EQ(settings.existingTags, ExistingTags::FillIn);
     EXPECT_TRUE(settings.concurrencyAuto);
     EXPECT_EQ(settings.threadCount(), maximumThreadCount());
@@ -67,7 +67,7 @@ TEST(Settings, RoundTrip)
                                        .limits           = {1, 7, 5},
                                        .styleMinimum     = 0.25F,
                                        .moodMinimums     = {0.1F, 0.2F, 0.3F, 0.4F, 0.99F},
-                                       .overwrite        = true,
+                                       .overwrite        = {false, true, false},
                                        .existingTags     = ExistingTags::Add,
                                        .concurrencyAuto  = false,
                                        .concurrencyCount = 1};
@@ -77,7 +77,9 @@ TEST(Settings, RoundTrip)
     EXPECT_EQ(loaded.limits, settings.limits);
     EXPECT_FLOAT_EQ(loaded.styleMinimum, 0.25F);
     EXPECT_EQ(loaded.moodMinimums, settings.moodMinimums);
-    EXPECT_EQ(loaded.existingTagsMode(), ExistingTags::Replace);
+    EXPECT_EQ(loaded.overwrite, settings.overwrite);
+    EXPECT_EQ(loaded.existingTagsMode(),
+              (PerField<ExistingTags>{ExistingTags::Add, ExistingTags::Replace, ExistingTags::Add}));
     EXPECT_EQ(loaded.existingTags, ExistingTags::Add);
     EXPECT_FALSE(loaded.concurrencyAuto);
     EXPECT_EQ(loaded.threadCount(), 1);
@@ -119,7 +121,7 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     GenreTaggerSettings{.fields           = {true, false, true},
                         .limits           = {3, 5, 1},
                         .styleMinimum     = 0.3F,
-                        .overwrite        = true,
+                        .overwrite        = {true, false, true},
                         .existingTags     = ExistingTags::Add,
                         .concurrencyAuto  = true,
                         .concurrencyCount = maximumThreadCount()}
@@ -132,11 +134,14 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     auto* moodLimit  = dialog.findChild<QSpinBox*>(u"moodLimit"_s);
     auto* minimum    = dialog.findChild<QDoubleSpinBox*>(u"minimumStyle"_s);
     auto* sadMinimum = dialog.findChild<QDoubleSpinBox*>(u"minimumSad"_s);
-    auto* overwrite  = dialog.findChild<QCheckBox*>(u"overwrite"_s);
+    auto* genreOverwrite = dialog.findChild<QCheckBox*>(u"genreOverwrite"_s);
+    auto* styleOverwrite = dialog.findChild<QCheckBox*>(u"styleOverwrite"_s);
+    auto* moodOverwrite  = dialog.findChild<QCheckBox*>(u"moodOverwrite"_s);
     auto* existing   = dialog.findChild<QComboBox*>(u"existingTags"_s);
     auto* automatic  = dialog.findChild<QCheckBox*>(u"concurrencyAuto"_s);
     auto* threads    = dialog.findChild<QSlider*>(u"concurrencyCount"_s);
-    ASSERT_TRUE(genre && style && styleLimit && moodLimit && minimum && sadMinimum && overwrite && existing && automatic && threads);
+    ASSERT_TRUE(genre && style && styleLimit && moodLimit && minimum && sadMinimum && existing && automatic && threads);
+    ASSERT_TRUE(genreOverwrite && styleOverwrite && moodOverwrite);
 
     EXPECT_TRUE(genre->isChecked());
     EXPECT_FALSE(style->isChecked());
@@ -145,20 +150,26 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     EXPECT_EQ(moodLimit->value(), 1);
     EXPECT_NEAR(minimum->value(), 0.3, 1e-6);
     EXPECT_NEAR(sadMinimum->value(), 0.75, 1e-6);
-    EXPECT_TRUE(overwrite->isChecked());
+    EXPECT_TRUE(genreOverwrite->isChecked());
+    EXPECT_FALSE(styleOverwrite->isChecked());
+    EXPECT_FALSE(styleOverwrite->isEnabled()) << "style is switched off";
+    EXPECT_TRUE(moodOverwrite->isChecked());
     EXPECT_EQ(existing->currentText(), u"Add"_s);
-    EXPECT_FALSE(existing->isEnabled());
+    EXPECT_FALSE(existing->isEnabled()) << "every tag to fill is overwritten";
     EXPECT_TRUE(automatic->isChecked());
     EXPECT_FALSE(threads->isEnabled());
 
     genre->setChecked(false);
     style->setChecked(true);
     EXPECT_TRUE(styleLimit->isEnabled());
+    EXPECT_TRUE(existing->isEnabled());
+    styleOverwrite->setChecked(true);
+    EXPECT_FALSE(existing->isEnabled());
     styleLimit->setValue(6);
     dialog.findChild<QPushButton*>(u"minimumDefaults"_s)->click();
     EXPECT_NEAR(minimum->value(), 0.1, 1e-6);
     sadMinimum->setValue(0.6);
-    overwrite->setChecked(false);
+    moodOverwrite->setChecked(false);
     EXPECT_TRUE(existing->isEnabled());
     existing->setCurrentIndex(existing->findData(static_cast<int>(ExistingTags::SkipWithGenre)));
     automatic->setChecked(false);
@@ -171,7 +182,7 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     EXPECT_EQ(saved.limits, (PerField<int>{3, 6, 1}));
     EXPECT_FLOAT_EQ(saved.styleMinimum, 0.1F);
     EXPECT_EQ(saved.moodMinimums, (MoodMinimums{0.4F, 0.6F, 0.5F, 0.85F, 0.7F}));
-    EXPECT_FALSE(saved.overwrite);
+    EXPECT_EQ(saved.overwrite, (PerField<bool>{true, true, false}));
     EXPECT_EQ(saved.existingTags, ExistingTags::SkipWithGenre);
     EXPECT_FALSE(saved.concurrencyAuto);
     EXPECT_EQ(saved.concurrencyCount, 1);
