@@ -208,6 +208,17 @@ TEST_P(TagRoundTripTest, RatingsAndPlayCountsAreNoChangeByAnotherProgram)
     EXPECT_TRUE(prepared.track) << prepared.error.toStdString();
 }
 
+// Fooyin stores these in M4A files in a way that reads back differently.
+TEST_P(TagRoundTripTest, CanBeSavedAgainAndAgain)
+{
+    edit(m_path, {{"TRACKNUMBER", {u"3"_s}}, {"DISCNUMBER", {u"1"_s}}, {"PERFORMER", {u"One"_s, u"Two"_s}}});
+    Track record = read();
+    for(const QString& genre : {u"Techno"_s, u"House"_s, u"Trance"_s, u"Disco"_s}) {
+        const auto prepared = save(record, {{genre}, {}, {}});
+        ASSERT_TRUE(prepared.track) << genre.toStdString() << ": " << prepared.error.toStdString();
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(Formats, TagRoundTripTest, ::testing::Values("mp3", "flac", "opus", "ogg", "m4a"),
                          [](const ::testing::TestParamInfo<const char*>& info) { return std::string{info.param}; });
 

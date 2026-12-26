@@ -18,6 +18,8 @@
 
 #include "genretags.h"
 
+#include <core/constants.h>
+
 #include <QFileInfo>
 
 #include <algorithm>
@@ -30,10 +32,15 @@ namespace Fooyin::GenreTagger {
 
 namespace {
 
-//! The extra tags without rating and play count. In M4A files fooyin can read its own ones as extra tags.
+/*!
+ * The extra tags without rating and play count, and without the track and disc
+ * number, which are compared on their own. In M4A files fooyin can read what
+ * it wrote itself back as such extra tags.
+ */
 std::map<QString, QStringList> comparedExtraTags(const Track& track)
 {
-    static const QStringList Ignored{u"FMPS_RATING"_s, u"RATING"_s, u"FMPS_PLAYCOUNT"_s, u"PLAYCOUNT"_s};
+    static const QStringList Ignored{u"FMPS_RATING"_s, u"RATING"_s, u"FMPS_PLAYCOUNT"_s, u"PLAYCOUNT"_s,
+                                     u"TRACK"_s,       u"DISC"_s};
     std::map<QString, QStringList> tags;
     for(const auto& [name, values] : track.extraTags()) {
         if(!Ignored.contains(name)) {
@@ -54,6 +61,12 @@ bool sameExtraTags(const Track& file, const Track& record)
 bool sameReplayGain(bool inFile, float file, float record)
 {
     return !inFile || std::abs(file - record) < 0.011F;
+}
+
+//! Fooyin joins several performers into one value when it writes M4A files.
+QStringList performersOf(const Track& track)
+{
+    return track.performer().split(QLatin1String{Constants::UnitSeparator});
 }
 
 } // namespace
@@ -88,7 +101,7 @@ bool sameTags(const Track& file, const Track& record)
         && file.trackTotal() == record.trackTotal() && file.discNumber() == record.discNumber()
         && file.discTotal() == record.discTotal() && sameValues(file.artists(), record.artists())
         && sameValues(file.albumArtists(), record.albumArtists()) && sameValues(file.genres(), record.genres())
-        && sameValues(file.composers(), record.composers()) && sameValues(file.performers(), record.performers())
+        && sameValues(file.composers(), record.composers()) && sameValues(performersOf(file), performersOf(record))
         && sameReplayGain(file.hasTrackGain(), file.rgTrackGain(), record.rgTrackGain())
         && sameReplayGain(file.hasTrackPeak(), file.rgTrackPeak(), record.rgTrackPeak())
         && sameReplayGain(file.hasAlbumGain(), file.rgAlbumGain(), record.rgAlbumGain())
