@@ -253,6 +253,18 @@ TEST(ResultsModel, AGenreChangedElsewhereAfterOverwritingIsLeftAlone)
     EXPECT_TRUE(model.savePlan().rows.isEmpty());
 }
 
+TEST(ResultsModel, OverwritingLeavesSavedValuesAlone)
+{
+    for(const bool cut : {false, true}) {
+        GenreTaggerResultsModel model{{result(u"/a.mp3"_s)}};
+        model.editField(0, Field::Genre, {u"Trance"_s});
+        model.markSaved(cut ? written(model, QStringList{u"Deep House"_s}) : written(model));
+        model.setExistingTags({ExistingTags::Replace, ExistingTags::Replace, ExistingTags::Replace});
+        EXPECT_EQ(text(model, 0, Column::Genre), cut ? u"Deep House"_s : u"Trance"_s);
+        EXPECT_TRUE(model.savePlan().rows.isEmpty());
+    }
+}
+
 TEST(ResultsModel, FilterHidesWhatNeedsNoAttention)
 {
     auto failed   = result(u"/c.flac"_s);

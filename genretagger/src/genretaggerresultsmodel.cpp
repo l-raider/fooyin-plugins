@@ -484,11 +484,8 @@ void GenreTaggerResultsModel::markSaved(const PreparedWrite& written)
                 continue;
             }
             const auto& values = written.values[field];
-            if(values && result.existingTags[field] == ExistingTags::Replace) {
-                result.edits[field] = values;
-            }
-            else if(values && result.existingTags[field] != ExistingTags::Add) {
-                result.edits[field].reset(); // From now on this is an existing tag like any other.
+            if(values && result.existingTags[field] != ExistingTags::Add) {
+                result.edits[field] = values; // Stays, also when overwriting is switched on later.
             }
             else if(result.changes[field].writes) {
                 result.edits[field] = QStringList{}; // Do not offer more, nor what could not be stored.
