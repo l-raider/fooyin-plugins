@@ -127,7 +127,7 @@ Measured with `keyanalyzer/tools/keyanalyzer_bench` on [GiantSteps Key](https://
 | MIREX score, first 30 s only | 61.0% | 49.0% |
 | CPU per two-minute preview, without decoding | 0.18 s | 0.09 s |
 
-A shorter analysis length therefore costs accuracy, probably more on full tracks, whose intros often lack the harmony. Memory use does not grow with the length of a track.
+A shorter analysis length therefore costs accuracy, probably more on full tracks, whose intros often lack the harmony. Memory use hardly grows with the length of a track (about 2 MB per hour with libkeyfinder).
 
 Both detectors name a key for anything audible, so results for drums, noise or speech are guesses. Tracks with less than one second above −70 dBFS are reported as errors, and so are sample rates below 8 kHz (libkeyfinder) or 22.05 kHz (Queen Mary).
 
