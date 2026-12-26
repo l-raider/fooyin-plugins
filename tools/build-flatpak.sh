@@ -120,6 +120,9 @@ for plugin in "${PLUGINS[@]}"; do
     in_sdk cmake --build "${build}"
 done
 
+# The Genre Tagger needs the onnxruntime folder next to it.
+has_onnxruntime() { [[ -d "${WORK}/$1/onnxruntime" ]]; }
+
 # Load each plugin in the Flatpak itself before replacing an installed one:
 # fooyin only logs "Unknown error" for a plugin it cannot load.
 for plugin in "${PLUGINS[@]}"; do
@@ -127,13 +130,38 @@ for plugin in "${PLUGINS[@]}"; do
     flatpak run --filesystem="${WORK}:ro" --env=LD_LIBRARY_PATH=/app/lib/fooyin:/app/lib \
         --command=python3 "${APP}" -c 'import ctypes, os, sys; ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW)' \
         "${library}" || fail "${plugin} does not load in the Flatpak; nothing was replaced."
+    if has_onnxruntime "${plugin}"; then
+        flatpak run --filesystem="${WORK}:ro" --command=python3 "${APP}" \
+            -c 'import ctypes, os, sys; ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW).OrtGetApiBase' \
+            "${WORK}/${plugin}/onnxruntime/libonnxruntime.so" ||
+            fail "ONNX Runtime does not load in the Flatpak; nothing was replaced."
+    fi
 done
 
 # Replace by renaming: a running fooyin keeps its old copy intact.
+place_file() {
+    install -m "$1" "$2" "$3/.$(basename "$2").new"
+    mv -f "$3/.$(basename "$2").new" "$3/$(basename "$2")"
+}
 place() {
     mkdir -p "$2"
-    install -m 755 "${WORK}/$1/fyplugin_$1.so" "$2/.fyplugin_$1.so.new"
-    mv -f "$2/.fyplugin_$1.so.new" "$2/fyplugin_$1.so"
+    if has_onnxruntime "$1"; then
+        mkdir -p "$2/onnxruntime"
+        place_file 755 "${WORK}/$1/onnxruntime/libonnxruntime.so" "$2/onnxruntime"
+        place_file 644 "${WORK}/$1/onnxruntime/LICENSE" "$2/onnxruntime"
+        place_file 644 "${WORK}/$1/onnxruntime/ThirdPartyNotices.txt" "$2/onnxruntime"
+    fi
+    place_file 755 "${WORK}/$1/fyplugin_$1.so" "$2"
+}
+
+# Where a plugin is installed. One that consists of several files gets the
+# folder fooyin's own installer would use, so that fooyin can remove all of it.
+install_dir() {
+    if has_onnxruntime "$1"; then
+        echo "${DEST}/l-raider.$1"
+    else
+        echo "${DEST}"
+    fi
 }
 
 for plugin in "${PLUGINS[@]}"; do
@@ -143,10 +171,10 @@ done
 
 if [[ "${INSTALL}" == true ]]; then
     for plugin in "${PLUGINS[@]}"; do
-        place "${plugin}" "${DEST}"
-        echo "Installed ${DEST}/fyplugin_${plugin}.so"
+        place "${plugin}" "$(install_dir "${plugin}")"
+        echo "Installed $(install_dir "${plugin}")/fyplugin_${plugin}.so"
     done
     echo "Restart fooyin to load the new version."
 else
-    echo "To install, copy it to ${DEST}/ or run build.sh --install-flatpak."
+    echo "To install, run build.sh --install-flatpak."
 fi
