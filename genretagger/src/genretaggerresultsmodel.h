@@ -108,6 +108,8 @@ public:
 
     //! Sets the new values of @p field by hand, in all rows of the same file. Empty: do not write the field.
     void editField(int sourceRow, Field field, const QStringList& values);
+    //! The same for many rows, reported by a single edited().
+    void editRows(const QList<int>& sourceRows, Field field, const QStringList& values);
     //! Adds @p name to the new values of @p field, or takes it out.
     void toggleValue(int sourceRow, Field field, const QString& name);
 

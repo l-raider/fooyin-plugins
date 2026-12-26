@@ -286,6 +286,18 @@ TEST(ResultsModel, OverwritingReplacesWhatSuggestionsWereAddedTo)
     EXPECT_TRUE(text(cleared, 0, Column::Genre).isEmpty()) << "cleared by hand";
 }
 
+TEST(ResultsModel, EditingManyRowsIsReportedOnce)
+{
+    GenreTaggerResultsModel model{{result(u"/a.flac"_s), result(u"/b.flac"_s), result(u"/c.flac"_s)}};
+    int reported{0};
+    QObject::connect(&model, &GenreTaggerResultsModel::edited, &model, [&reported]() { ++reported; });
+    model.editRows({0, 2}, Field::Mood, {});
+    EXPECT_EQ(reported, 1);
+    EXPECT_TRUE(text(model, 0, Column::Mood).isEmpty());
+    EXPECT_EQ(text(model, 1, Column::Mood), u"Happy"_s);
+    EXPECT_TRUE(text(model, 2, Column::Mood).isEmpty());
+}
+
 TEST(ResultsModel, FilterHidesWhatNeedsNoAttention)
 {
     auto failed   = result(u"/c.flac"_s);

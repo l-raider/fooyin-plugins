@@ -852,11 +852,9 @@ void GenreTaggerResults::addFieldMenu(QMenu& menu, Field field, const QList<int>
     }
     auto* clear = fieldMenu->addAction(tr("Clear (Do Not Write)"));
     QObject::connect(clear, &QAction::triggered, m_resultsModel, [this, rows, field, editable]() {
-        for(const int row : rows) {
-            if(editable(row)) {
-                m_resultsModel->editField(row, field, {});
-            }
-        }
+        QList<int> cleared;
+        std::ranges::copy_if(rows, std::back_inserter(cleared), editable);
+        m_resultsModel->editRows(cleared, field, {});
     });
 }
 

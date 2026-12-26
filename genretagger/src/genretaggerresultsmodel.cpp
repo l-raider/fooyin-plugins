@@ -400,15 +400,22 @@ void GenreTaggerResultsModel::appendResult(GenreResult result)
 
 void GenreTaggerResultsModel::editField(int sourceRow, Field field, const QStringList& values)
 {
-    // A copy: the row is updated below.
-    const Track track = m_results.at(sourceRow).track;
-    updateRows(track, [field, &values](GenreResult& result) {
-        if(result.status == GenreResult::Status::Analysed && result.usable[field]) {
-            result.edits[field] = values;
-            result.added[field] = false;
-            result.saveError.clear();
-        }
-    });
+    editRows({sourceRow}, field, values);
+}
+
+void GenreTaggerResultsModel::editRows(const QList<int>& sourceRows, Field field, const QStringList& values)
+{
+    for(const int row : sourceRows) {
+        // A copy: the row is updated below.
+        const Track track = m_results.at(row).track;
+        updateRows(track, [field, &values](GenreResult& result) {
+            if(result.status == GenreResult::Status::Analysed && result.usable[field]) {
+                result.edits[field] = values;
+                result.added[field] = false;
+                result.saveError.clear();
+            }
+        });
+    }
     emit edited();
 }
 
