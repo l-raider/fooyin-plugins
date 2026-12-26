@@ -405,6 +405,7 @@ void GenreTaggerResultsModel::editField(int sourceRow, Field field, const QStrin
     updateRows(track, [field, &values](GenreResult& result) {
         if(result.status == GenreResult::Status::Analysed && result.usable[field]) {
             result.edits[field] = values;
+            result.added[field] = false;
             result.saveError.clear();
         }
     });
@@ -427,6 +428,12 @@ void GenreTaggerResultsModel::setExistingTags(const PerField<ExistingTags>& exis
     }
     for(GenreResult& result : m_results) {
         result.existingTags = existing;
+        for(const Field field : AllFields) {
+            if(result.added[field] && existing[field] == ExistingTags::Replace) {
+                result.edits[field].reset();
+                result.added[field] = false;
+            }
+        }
         updateChanges(result);
     }
     emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
@@ -488,6 +495,7 @@ void GenreTaggerResultsModel::markSaved(const PreparedWrite& written)
                 result.edits[field] = values; // Stays, also when overwriting is switched on later.
             }
             else if(result.changes[field].writes) {
+                result.added[field] = values && !result.edits[field];
                 result.edits[field] = QStringList{}; // Do not offer more, nor what could not be stored.
             }
             result.saved[field] = result.saved[field] || values.has_value();

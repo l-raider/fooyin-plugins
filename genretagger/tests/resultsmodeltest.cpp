@@ -265,6 +265,27 @@ TEST(ResultsModel, OverwritingLeavesSavedValuesAlone)
     }
 }
 
+TEST(ResultsModel, OverwritingReplacesWhatSuggestionsWereAddedTo)
+{
+    constexpr PerField<ExistingTags> Replace{ExistingTags::Replace, ExistingTags::Replace, ExistingTags::Replace};
+    for(const bool typed : {false, true}) {
+        GenreTaggerResultsModel model{{result(u"/a.mp3"_s, {{u"Rock"_s}, {}, {}}, ExistingTags::Add)}};
+        if(typed) {
+            model.editField(0, Field::Genre, {u"Trance"_s});
+        }
+        model.markSaved(written(model));
+        EXPECT_TRUE(model.savePlan().rows.isEmpty());
+        model.setExistingTags(Replace);
+        EXPECT_EQ(text(model, 0, Column::Genre), typed ? QString{} : u"Deep House; House"_s);
+    }
+
+    GenreTaggerResultsModel cleared{{result(u"/a.mp3"_s, {{u"Rock"_s}, {}, {}}, ExistingTags::Add)}};
+    cleared.markSaved(written(cleared));
+    cleared.editField(0, Field::Genre, {});
+    cleared.setExistingTags(Replace);
+    EXPECT_TRUE(text(cleared, 0, Column::Genre).isEmpty()) << "cleared by hand";
+}
+
 TEST(ResultsModel, FilterHidesWhatNeedsNoAttention)
 {
     auto failed   = result(u"/c.flac"_s);

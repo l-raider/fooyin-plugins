@@ -46,6 +46,7 @@ struct GenreResult
     PerField<QStringList> stored;                ///< What the file has now
     PerField<bool> usable;                       ///< False when switched off, without its model, or not storable
     PerField<bool> saved;                        ///< The stored values were written in this session
+    PerField<bool> added;                        ///< Suggestions were added and saved; the empty edit is not the user's
     PerField<ExistingTags> existingTags;         ///< From the scan, or the switches in the window
     PerField<int> limits;
     QString errorString;                         ///< Populated when status == Error
