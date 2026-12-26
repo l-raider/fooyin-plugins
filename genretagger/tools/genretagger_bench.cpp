@@ -60,7 +60,9 @@ std::pair<int, int> probe(const QString& path)
     QProcess ffprobe;
     ffprobe.start(u"ffprobe"_s, {u"-v"_s, u"error"_s, u"-select_streams"_s, u"a:0"_s, u"-show_entries"_s,
                                  u"stream=sample_rate,channels"_s, u"-of"_s, u"csv=p=0"_s, path});
-    ffprobe.waitForFinished(-1);
+    if(!ffprobe.waitForFinished(-1) || ffprobe.exitStatus() != QProcess::NormalExit || ffprobe.exitCode() != 0) {
+        return {};
+    }
     const QStringList fields
         = QString::fromUtf8(ffprobe.readAllStandardOutput()).split(u'\n').constFirst().split(u',');
     return {fields.value(0).toInt(), fields.value(1).toInt()};
@@ -86,7 +88,10 @@ QJsonObject analyse(const QString& path, Classifier& classifier)
     QProcess ffmpeg;
     // At the native rate and channel count: mixing and resampling are the plugin's.
     ffmpeg.start(u"ffmpeg"_s, {u"-v"_s, u"error"_s, u"-nostdin"_s, u"-i"_s, path, u"-map"_s, u"0:a:0"_s, u"-f"_s, u"f32le"_s, u"-"_s});
-    ffmpeg.waitForStarted();
+    if(!ffmpeg.waitForStarted()) {
+        result[u"error"_s] = ffmpeg.errorString();
+        return result;
+    }
 
     ScoreAverage average;
     std::vector<float> patches;
@@ -110,6 +115,10 @@ QJsonObject analyse(const QString& path, Classifier& classifier)
         extractor.addSamples(samples, channels);
     }
     ffmpeg.waitForFinished(-1);
+    if(ffmpeg.exitStatus() != QProcess::NormalExit || ffmpeg.exitCode() != 0 || !pending.isEmpty()) {
+        result[u"error"_s] = u"audio decoding failed"_s;
+        return result;
+    }
     extractor.finish();
     classify();
     if(!average.hasSound()) {
