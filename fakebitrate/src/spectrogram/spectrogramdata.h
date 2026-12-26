@@ -22,8 +22,8 @@
 
 #include <core/engine/dsp/realfft.h>
 
+#include <cstddef>
 #include <cstdint>
-#include <mdspan>
 #include <span>
 #include <vector>
 
@@ -50,7 +50,18 @@ public:
     static constexpr double MinDb = -180.0;
     static constexpr double MaxDb = 10.0;
 
-    using View = std::mdspan<const uint8_t, std::dextents<std::size_t, 2>>;
+    //! Unchecked [column, bin] access. Not std::mdspan, which needs GCC 16:
+    //! fooyin's Flatpak SDK has GCC 15.
+    struct View
+    {
+        const uint8_t* levels;
+        std::size_t bins;
+
+        [[nodiscard]] uint8_t operator[](std::size_t column, std::size_t bin) const
+        {
+            return levels[column * bins + bin];
+        }
+    };
 
     SpectrogramData() = default;
     SpectrogramData(int sampleRate, int fftSize, int columns, double durationSeconds);

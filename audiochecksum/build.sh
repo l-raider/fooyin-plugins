@@ -12,14 +12,14 @@
 #     cmake --install /tmp/fooyin-build
 #
 # Usage:
-#   ./build.sh                        # auto-detects fooyin install prefix
-#   ./build.sh --prefix /usr/local    # explicit fooyin install prefix
+#   ./build.sh                        # for fooyin's Flatpak if installed, else auto-detects fooyin
+#   ./build.sh --prefix /usr/local    # for the fooyin installed there, not the Flatpak
 #   ./build.sh --test                 # build and run the test suite (needs GoogleTest and Qt6 Test)
 #   ./build.sh --coverage             # Debug + gcov build, run tests, print coverage
 #   ./build.sh --no-tests             # do not build the tests
 #   ./build.sh --portable             # run on any x86-64 CPU (default: x86-64-v3, AVX2)
 #   ./build.sh --install              # also install plugin after building
-#   ./build.sh --install-flatpak      # install into the Flatpak user plugin dir
+#   ./build.sh --install-flatpak      # also install into the Flatpak's plugin directory
 #   ./build.sh --debug                # Debug build instead of Release
 
 set -euo pipefail
@@ -79,6 +79,7 @@ while [[ $# -gt 0 ]]; do
         --clean)
             echo "Removing build directory: ${BUILD_DIR}"
             rm -rf "${BUILD_DIR}"
+            CLEAN=true
             shift
             ;;
         --help|-h)
@@ -91,6 +92,23 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# ---- Flatpak: built with its own Qt (see tools/build-common.sh) ----
+source "${REPO_ROOT}/tools/build-common.sh"
+FOR_FLATPAK=false
+if targets_flatpak; then
+    FOR_FLATPAK=true
+    if [[ "${DO_TEST}" == false && "${DO_INSTALL}" == false ]]; then
+        build_for_flatpak audiochecksum
+        exit 0
+    fi
+fi
+# From here on the system's Qt is used. Next to a Flatpak, build/ holds the
+# plugin for that, so keep the two apart.
+if flatpak_installed && [[ "${DO_COVERAGE}" == false ]]; then
+    BUILD_DIR="${SCRIPT_DIR}/build-host"
+    [[ "${CLEAN:-false}" == false ]] || rm -rf "${BUILD_DIR}"
+fi
 
 # ---- Locate fooyin cmake config ----
 CMAKE_EXTRA_ARGS=()
@@ -187,19 +205,12 @@ if [[ "${DO_INSTALL}" == true ]]; then
     echo "Done."
 fi
 
-if [[ "${DO_INSTALL_FLATPAK}" == true ]]; then
-    FLATPAK_PLUGIN_DIR="${HOME}/.local/lib/fooyin/plugins"
-    echo ""
-    echo "Installing plugin into Flatpak sandbox..."
-    mkdir -p "${FLATPAK_PLUGIN_DIR}"
-    find "${BUILD_DIR}" -maxdepth 2 \( -name "*.so" -o -name "*.dylib" -o -name "*.dll" \) \
-        | while read -r so; do
-            cp -v "${so}" "${FLATPAK_PLUGIN_DIR}/"
-        done
-    echo "Installed to: ${FLATPAK_PLUGIN_DIR}"
+if [[ "${FOR_FLATPAK}" == true && ( "${DO_COVERAGE}" == false || "${DO_INSTALL_FLATPAK}" == true ) ]]; then
+    build_for_flatpak audiochecksum
+    exit 0
 fi
 
 echo ""
 echo "To load in fooyin, copy the .so to your plugin directory:"
-echo "  ~/.local/lib/fooyin/plugins/                                           (user install, also Flatpak)"
+echo "  ~/.local/lib/fooyin/plugins/                                           (user install; for the Flatpak use --install-flatpak)"
 echo "  /usr/local/lib/fooyin/plugins/                                         (system install)"

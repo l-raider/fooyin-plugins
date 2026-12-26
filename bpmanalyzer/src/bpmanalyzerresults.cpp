@@ -339,6 +339,7 @@ void BpmAnalyzerResults::finishTagWrite()
     }
     else {
         text = tr("Saved %1 / %2 tag(s); %3 failed.").arg(m_savedPaths.size()).arg(m_writeTotal).arg(m_writeFailed);
+        text += u' ' + failedTagWriteHint();
     }
     if(m_writeSkipped > 0) {
         text += u' ' + tr("Skipped %1 read-only track(s).").arg(m_writeSkipped);

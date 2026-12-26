@@ -7,12 +7,13 @@
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
+- FFTW3 development files with the threads library (Key Analyzer only): `fftw-devel` / `libfftw3-dev`
 - taglib-devel ffmpeg-devel (needed to build fooyin itself)
 
 ### Debian/Ubuntu dependencies
 
 ```bash
-sudo apt install cmake ninja-build g++ qt6-base-dev libqt6svg6-dev
+sudo apt install cmake ninja-build g++ qt6-base-dev libqt6svg6-dev libfftw3-dev
 ```
 
 ---
@@ -43,6 +44,9 @@ cd fooyin-plugins/bpmanalyzer
 ./build.sh
 ```
 
+`keyanalyzer` needs its libkeyfinder submodule (`keyanalyzer/3rdparty/`) and
+shares `bpmanalyzer/3rdparty/qm-dsp`; its `build.sh` initialises both.
+
 ### CPU level
 
 The plugins are built for **x86-64-v3** (AVX2, FMA, BMI2: Intel Haswell /
@@ -53,7 +57,7 @@ error on older CPUs; build those with `./build.sh --portable` (or
 `cmake/PluginArch.cmake` and also passes `-ffp-contract=off`, so results stay
 bit-identical to a portable build.
 
-All three plugins build their tests by default (needs `gtest-devel` /
+All plugins build their tests by default (needs `gtest-devel` /
 `libgtest-dev` and Qt6 Test). Every `build.sh` takes `--test` (build and run
 the suite with ctest), `--coverage` (Debug + gcov build in `build-coverage/`,
 runs the tests and writes a gcovr report to `build-coverage/coverage/index.html`;
@@ -63,6 +67,24 @@ needs `gcovr`) and `--no-tests` (plugin only). Extra `fakebitrate` options:
 cd fooyin-plugins/fakebitrate
 cmake --build build --target fakebitrate_bench   # accuracy benchmark CLI (uses ffmpeg)
 ```
+
+The Key Analyzer's benchmark needs `ffmpeg` and a folder of annotated files such
+as [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset):
+
+```bash
+cd fooyin-plugins/keyanalyzer
+cmake --build build --target keyanalyzer_bench
+build/keyanalyzer_bench --algorithm keyfinder --threads 4 audio/*.mp3 > keyfinder.tsv
+tools/keyanalyzer_score.py annotations/key keyfinder.tsv
+```
+
+Its tag round-trip tests write files with fooyin's own tag writer. They are only
+built when TagLib's development files and the fooyin source in `../fooyin` are found.
+
+With the Flatpak installed, everything built with the system's Qt (`--test`,
+`--prefix`, `--install`) goes to `build-host/` instead; use that directory for
+the benchmarks too. `--test` then also builds the plugin for the Flatpak in
+`build/`.
 
 The real-codec round-trip test and `fakebitrate_bench` use `ffmpeg` from
 `PATH`; the test is skipped when it is missing.
@@ -89,13 +111,14 @@ cd audiochecksum
 
 ## Build script options
 
-Run from inside `audiochecksum/`, `bpmanalyzer/` or `fakebitrate/`:
+Run from inside `audiochecksum/`, `bpmanalyzer/`, `fakebitrate/` or `keyanalyzer/`:
 
 | Option | Description |
 |---|---|
-| *(none)* | Auto-detects fooyin: `../fooyin` checkout → `/usr/local` → `/usr` |
-| `--prefix /path` | Use a specific fooyin install prefix |
-| `--install` | Install the plugin after building |
+| *(none)* | Builds for fooyin's Flatpak when it is installed (see [Building for the Flatpak](#building-for-the-flatpak)); otherwise auto-detects fooyin: `../fooyin` checkout → `/usr/local` → `/usr` |
+| `--prefix /path` | Build for the fooyin installed there, not for the Flatpak |
+| `--install` | Install the plugin on the system after building |
+| `--install-flatpak` | Build for the Flatpak and install into its plugin directory |
 | `--debug` | Build in Debug mode (default: Release) |
 | `--clean` | Delete the `build/` directory before configuring |
 | `--help` | Show usage summary |
@@ -175,6 +198,7 @@ After a successful build the plugin modules are at:
 audiochecksum/build/fyplugin_audiochecksum.so
 bpmanalyzer/build/fyplugin_bpmanalyzer.so
 fakebitrate/build/fyplugin_fakebitrate.so
+keyanalyzer/build/fyplugin_keyanalyzer.so
 ```
 
 fooyin loads plugins from (checked in order):
@@ -185,4 +209,21 @@ fooyin loads plugins from (checked in order):
 The Flatpak build (`org.fooyin.fooyin`) instead searches
 `~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins/` (the list is printed as
 "Plugin search paths" when fooyin starts from a terminal).
-`fakebitrate/build.sh --install-flatpak` installs there.
+`./build.sh --install-flatpak` installs there.
+
+### Building for the Flatpak
+
+A plugin only loads if it was built with the Flatpak's Qt version or an older
+one. Distributions often ship a newer Qt (e.g. 6.12 when the Flatpak has 6.11);
+fooyin then refuses the plugin with "couldn't be loaded: Unknown error".
+
+When the fooyin Flatpak is installed, `./build.sh` therefore builds in the KDE
+SDK that belongs to it and follows it to newer versions. It needs the
+fooyin Flatpak and a fooyin checkout of the same version in `../fooyin`. The SDK
+is downloaded when it is missing (over 1 GB). The first run also builds fooyin's
+development files, which takes a few minutes. The plugins share both, in
+`build-flatpak/`. To build several plugins at once:
+
+```bash
+tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate keyanalyzer   # also installs; --no-install only builds
+```

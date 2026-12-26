@@ -288,7 +288,7 @@ TEST_F(DialogFlowTest, FailedWritesAreReported)
     BpmAnalyzerResults dialog{fake.writer(), m_loader, {makeFile(u"a.fbraw"_s), makeFile(u"b.fbraw"_s)}};
     scan(dialog);
     save(dialog);
-    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed."_s);
+    EXPECT_EQ(dialog.statusText(), u"Saved 1 / 2 tag(s); 1 failed. "_s + failedTagWriteHint());
     ASSERT_EQ(fake.chunks.size(), 2U);
     const auto remaining = dialog.model()->resultsToSave();
     ASSERT_EQ(remaining.size(), 1);
