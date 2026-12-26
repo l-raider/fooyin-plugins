@@ -45,6 +45,7 @@
 #include <mutex>
 #include <print>
 #include <thread>
+#include <utility>
 
 #include <sys/resource.h>
 
@@ -53,14 +54,16 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-int sampleRateOf(const QString& path)
+//! Sample rate and channel count of the first audio stream; zero when unreadable.
+std::pair<int, int> probe(const QString& path)
 {
     QProcess ffprobe;
     ffprobe.start(u"ffprobe"_s, {u"-v"_s, u"error"_s, u"-select_streams"_s, u"a:0"_s, u"-show_entries"_s,
-                                 u"stream=sample_rate"_s, u"-of"_s, u"csv=p=0"_s, path});
+                                 u"stream=sample_rate,channels"_s, u"-of"_s, u"csv=p=0"_s, path});
     ffprobe.waitForFinished(-1);
-    // Some files get a trailing comma.
-    return QString::fromUtf8(ffprobe.readAllStandardOutput()).split(u'\n').constFirst().section(u',', 0, 0).toInt();
+    const QStringList fields
+        = QString::fromUtf8(ffprobe.readAllStandardOutput()).split(u'\n').constFirst().split(u',');
+    return {fields.value(0).toInt(), fields.value(1).toInt()};
 }
 
 QJsonArray toJson(const std::vector<float>& values)
@@ -75,15 +78,14 @@ QJsonArray toJson(const std::vector<float>& values)
 QJsonObject analyse(const QString& path, Classifier& classifier)
 {
     QJsonObject result{{u"file"_s, path}};
-    const int sampleRate = sampleRateOf(path);
-    if(sampleRate <= 0) {
+    const auto [sampleRate, channels] = probe(path);
+    if(sampleRate <= 0 || channels <= 0) {
         result[u"error"_s] = u"cannot be decoded"_s;
         return result;
     }
     QProcess ffmpeg;
-    // Stereo at the native rate: mixing and resampling are the plugin's.
-    ffmpeg.start(u"ffmpeg"_s, {u"-v"_s, u"error"_s, u"-nostdin"_s, u"-i"_s, path, u"-map"_s, u"0:a:0"_s, u"-ac"_s,
-                               u"2"_s, u"-f"_s, u"f32le"_s, u"-"_s});
+    // At the native rate and channel count: mixing and resampling are the plugin's.
+    ffmpeg.start(u"ffmpeg"_s, {u"-v"_s, u"error"_s, u"-nostdin"_s, u"-i"_s, path, u"-map"_s, u"0:a:0"_s, u"-f"_s, u"f32le"_s, u"-"_s});
     ffmpeg.waitForStarted();
 
     ScoreAverage average;
@@ -101,11 +103,11 @@ QJsonObject analyse(const QString& path, Classifier& classifier)
     QByteArray pending;
     while(ffmpeg.bytesAvailable() > 0 || ffmpeg.waitForReadyRead(-1)) {
         pending += ffmpeg.readAll();
-        constexpr qsizetype FrameBytes = 2 * sizeof(float);
-        std::vector<float> samples(static_cast<size_t>(pending.size() / FrameBytes * 2));
+        const qsizetype frameBytes = channels * static_cast<qsizetype>(sizeof(float));
+        std::vector<float> samples(static_cast<size_t>(pending.size() / frameBytes * channels));
         std::memcpy(samples.data(), pending.constData(), samples.size() * sizeof(float));
         pending.remove(0, static_cast<qsizetype>(samples.size() * sizeof(float)));
-        extractor.addSamples(samples, 2);
+        extractor.addSamples(samples, channels);
     }
     ffmpeg.waitForFinished(-1);
     extractor.finish();

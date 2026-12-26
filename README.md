@@ -184,9 +184,9 @@ Measured with `genretagger/tools/genretagger_bench`:
 
 | | [MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), all kinds of music (504 tracks) | [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset), electronic music (272 previews) |
 |---|---|---|
-| Best style is right | 64% | 52% |
+| Best style is right | 62.5% | 52% |
 | One of the best two is right | 72% | 66% |
-| One of the best five is right | 86% | 92% |
+| One of the best five is right | 87% | 92% |
 | Tracks with a style above the minimum | 94% | 99.6% |
 
 On MTG-Jamendo "right" means the broad kind of music (rock, jazz, house…), on GiantSteps the Beatport genre, where neighbours such as house, deep house and tech house are easily confused. So check the results; the right one is usually among the five suggestions in the context menu.
@@ -196,8 +196,8 @@ For moods, the table shows how many tracks tagged with it on MTG-Jamendo get it 
 | | Happy | Sad | Aggressive | Relaxed | Party |
 |---|---|---|---|---|---|
 | Minimum score | 0.40 | 0.75 | 0.50 | 0.85 | 0.70 |
-| Tracks with this mood that reach it | 33% | 33–38% | 77% ¹ | 80–90% | 71% |
-| Tracks with the opposite mood that reach it | 7% | 5–10% | 0% ¹ | 14–29% | 3% |
+| Tracks with this mood that reach it | 33% | 33–36% | 82% ¹ | 80–89% | 74% |
+| Tracks with the opposite mood that reach it | 8% | 4–7% | 0% ¹ | 14–31% | 3% |
 
 ¹ No track is tagged as aggressive there; metal and punk stand in for it.
 
