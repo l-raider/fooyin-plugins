@@ -7,6 +7,7 @@
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
+- Python 3.10+, and internet access for the first build (Genre Tagger only, for ONNX Runtime)
 - FFTW3 development files with the threads library (Key Analyzer only): `fftw-devel` / `libfftw3-dev`
 - taglib-devel ffmpeg-devel (needed to build fooyin itself)
 
@@ -47,6 +48,12 @@ cd fooyin-plugins/bpmanalyzer
 `keyanalyzer` needs its libkeyfinder submodule (`keyanalyzer/3rdparty/`) and
 shares `bpmanalyzer/3rdparty/qm-dsp`; its `build.sh` initialises both.
 
+`genretagger` needs x86-64 Linux and Python 3.10 or newer. ONNX Runtime is built
+into the plugin. The first build downloads its source (282 MB, checked by SHA-256)
+and compiles it, which takes about 15 minutes with 8 threads. The result is kept in
+`build-onnxruntime/` and used by all later builds with the same compiler, also
+after `--clean`.
+
 ### CPU level
 
 The plugins are built for **x86-64-v3** (AVX2, FMA, BMI2: Intel Haswell /
@@ -81,6 +88,23 @@ tools/keyanalyzer_score.py annotations/key keyfinder.tsv
 Its tag round-trip tests write files with fooyin's own tag writer. They are only
 built when TagLib's development files and the fooyin source in `../fooyin` are found.
 
+The Genre Tagger's benchmark prints the scores of the models for files decoded by
+`ffmpeg`; a script compares them with annotations
+([GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset),
+[MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset)):
+
+```bash
+cd fooyin-plugins/genretagger
+cmake --build build --target genretagger_bench
+build/genretagger_bench MODEL_DIRECTORY audio/*.mp3 > scores.jsonl
+tools/genretagger_score.py giantsteps annotations/genre scores.jsonl
+```
+
+Tests that need the real models are skipped unless they are found in
+`~/.local/share/fooyin/genretagger/models` or in the directory named by
+`GENRETAGGER_MODELS`. After a change to the genre mapping
+(`tools/genretable/`), run `tools/make_genre_table.py`.
+
 With the Flatpak installed, everything built with the system's Qt (`--test`,
 `--prefix`, `--install`) goes to `build-host/` instead; use that directory for
 the benchmarks too. `--test` then also builds the plugin for the Flatpak in
@@ -111,7 +135,7 @@ cd audiochecksum
 
 ## Build script options
 
-Run from inside `audiochecksum/`, `bpmanalyzer/`, `fakebitrate/` or `keyanalyzer/`:
+Run from inside `audiochecksum/`, `bpmanalyzer/`, `fakebitrate/`, `genretagger/` or `keyanalyzer/`:
 
 | Option | Description |
 |---|---|
@@ -198,6 +222,7 @@ After a successful build the plugin modules are at:
 audiochecksum/build/fyplugin_audiochecksum.so
 bpmanalyzer/build/fyplugin_bpmanalyzer.so
 fakebitrate/build/fyplugin_fakebitrate.so
+genretagger/build/fyplugin_genretagger.so
 keyanalyzer/build/fyplugin_keyanalyzer.so
 ```
 
@@ -225,5 +250,5 @@ development files, which takes a few minutes. The plugins share both, in
 `build-flatpak/`. To build several plugins at once:
 
 ```bash
-tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate keyanalyzer   # also installs; --no-install only builds
+tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate genretagger keyanalyzer   # also installs; --no-install only builds
 ```

@@ -54,3 +54,5 @@ AGENTS.md
 **/Testing/
 # Shared Flatpak builds (tools/build-flatpak.sh)
 /build-flatpak/
+# ONNX Runtime for the Genre Tagger (genretagger/cmake/OnnxRuntime.cmake)
+/build-onnxruntime/

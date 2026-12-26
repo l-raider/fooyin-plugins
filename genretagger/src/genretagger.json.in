@@ -1,0 +1,10 @@
+{
+    "Name": "Genre Tagger",
+    "Version": "@Fooyin_VERSION@",
+    "Author": "l-raider",
+    "Copyright": "",
+    "License": ["GPL v3"],
+    "Category": "Tools",
+    "Description": "Suggest genre, style and mood for the selected tracks by listening to them. Results can be reviewed and written to the standard tags.",
+    "Url": "https://github.com/l-raider/fooyin-plugins"
+}
