@@ -129,7 +129,7 @@ int main(int argc, char** argv)
     const QCoreApplication app{argc, argv};
     QStringList arguments = QCoreApplication::arguments().mid(1);
     int threads           = QThread::idealThreadCount();
-    if(arguments.value(0) == u"--threads"_s) {
+    if(arguments.size() >= 2 && arguments.first() == u"--threads"_s) {
         threads = std::max(1, arguments.value(1).toInt());
         arguments.remove(0, 2);
     }
