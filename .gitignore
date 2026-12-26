@@ -56,3 +56,4 @@ AGENTS.md
 /build-flatpak/
 # ONNX Runtime for the Genre Tagger (genretagger/cmake/OnnxRuntime.cmake)
 /build-onnxruntime/
+genretagger/tools/__pycache__/
