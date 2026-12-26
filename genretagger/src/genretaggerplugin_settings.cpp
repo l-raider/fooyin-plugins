@@ -1,0 +1,284 @@
+/*
+ * Fooyin Genre Tagger Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "genretaggerplugin_settings.h"
+
+#include "genretaggerdefs.h"
+#include "models/modelstore.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLocale>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+namespace Fooyin::GenreTagger {
+
+namespace {
+
+//! Wrapped text that the dialog's initial height allows for.
+QLabel* wrappedLabel(const QString& text, QWidget* parent)
+{
+    constexpr int Width = 440;
+    auto* label         = new QLabel(text, parent);
+    label->setWordWrap(true);
+    label->setMinimumWidth(Width);
+    label->ensurePolished();
+    label->setMinimumHeight(label->heightForWidth(Width));
+    return label;
+}
+
+} // namespace
+
+GenreTaggerSettingsDialog::GenreTaggerSettingsDialog(ModelStore* models, QWidget* parent)
+    : QDialog{parent}
+    , m_models{models}
+    , m_strictness{new QSlider(Qt::Horizontal, this)}
+    , m_existingTags{new QComboBox(this)}
+    , m_autoConcurrency{new QCheckBox(tr("Auto (use all CPU cores)"), this)}
+    , m_concurrencySlider{new QSlider(Qt::Horizontal, this)}
+    , m_concurrencyValueLabel{new QLabel(this)}
+{
+    setWindowTitle(tr("Genre Tagger Settings"));
+    setModal(true);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, this, &GenreTaggerSettingsDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, this, &GenreTaggerSettingsDialog::reject);
+
+    auto* mainLayout = new QVBoxLayout(this);
+    mainLayout->addWidget(createModelsGroup());
+    mainLayout->addWidget(createDetectionGroup());
+    mainLayout->addWidget(createConcurrencyGroup());
+    mainLayout->addStretch();
+    mainLayout->addWidget(buttons);
+}
+
+QGroupBox* GenreTaggerSettingsDialog::createModelsGroup()
+{
+    auto* group  = new QGroupBox(tr("Models"), this);
+    auto* layout = new QGridLayout(group);
+    layout->setColumnStretch(0, 1);
+
+    int line{0};
+    for(const ModelPackInfo& info : m_models->catalogue()) {
+        const ModelPack pack = info.pack;
+        const QString id     = QString::number(static_cast<int>(pack));
+        ModelRow& row        = m_modelRows[pack];
+
+        auto* name = new QLabel(
+            u"<b>%1</b> (%2)<br>%3"_s.arg(info.name, QLocale{}.formattedDataSize(info.size(), 1, QLocale::DataSizeSIFormat),
+                                          info.purpose),
+            this);
+        row.state = new QLabel(this);
+        row.state->setObjectName(u"modelState"_s + id);
+        row.state->setWordWrap(true);
+        row.state->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row.progress = new QProgressBar(this);
+        row.progress->setRange(0, 100);
+        row.download = new QPushButton(tr("Download"), this);
+        row.download->setObjectName(u"modelDownload"_s + id);
+        row.cancel = new QPushButton(tr("Cancel"), this);
+        row.cancel->setObjectName(u"modelCancel"_s + id);
+        row.remove = new QPushButton(tr("Delete"), this);
+        row.remove->setObjectName(u"modelDelete"_s + id);
+
+        layout->addWidget(name, line, 0);
+        layout->addWidget(row.state, line, 1);
+        layout->addWidget(row.progress, line, 1);
+        for(QPushButton* button : {row.download, row.cancel, row.remove}) {
+            button->setAutoDefault(false);
+            layout->addWidget(button, line, 2);
+        }
+        ++line;
+
+        QObject::connect(row.download, &QPushButton::clicked, this, [this, pack]() {
+            m_modelRows.at(pack).error.clear();
+            m_models->download(pack);
+        });
+        QObject::connect(row.cancel, &QPushButton::clicked, m_models,
+                         [this, pack]() { m_models->cancelDownload(pack); });
+        QObject::connect(row.remove, &QPushButton::clicked, this, [this, pack]() {
+            m_modelRows.at(pack).error = m_models->remove(pack);
+            updateModelRow(pack);
+        });
+        updateModelRow(pack);
+    }
+    layout->addWidget(wrappedLabel(modelLicenceText(), this), line, 0, 1, 3);
+
+    QObject::connect(m_models, &ModelStore::packChanged, this, &GenreTaggerSettingsDialog::updateModelRow);
+    QObject::connect(m_models, &ModelStore::downloadFinished, this, [this](ModelPack pack, const QString& error) {
+        m_modelRows.at(pack).error = error;
+        updateModelRow(pack);
+    });
+    return group;
+}
+
+void GenreTaggerSettingsDialog::updateModelRow(ModelPack pack)
+{
+    const ModelRow& row    = m_modelRows.at(pack);
+    const bool downloading = m_models->isDownloading(pack);
+    const bool installed   = m_models->isInstalled(pack);
+
+    row.state->setText(!row.error.isEmpty() ? row.error : installed ? tr("Downloaded") : tr("Not downloaded"));
+    row.state->setVisible(!downloading);
+    row.progress->setVisible(downloading);
+    row.progress->setValue(static_cast<int>(m_models->downloadedBytes(pack) * 100 / m_models->info(pack).size()));
+    row.download->setVisible(!downloading && !installed);
+    row.cancel->setVisible(downloading);
+    row.remove->setVisible(!downloading && installed);
+}
+
+QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
+{
+    const GenreTaggerSettings settings = GenreTaggerSettings::load();
+
+    auto* group  = new QGroupBox(tr("Detection"), this);
+    auto* layout = new QGridLayout(group);
+    layout->setColumnStretch(1, 1);
+
+    static constexpr PerField<const char*> Names{QT_TR_NOOP("Genre"), QT_TR_NOOP("Style"), QT_TR_NOOP("Mood")};
+    static constexpr PerField<const char*> Hints{
+        QT_TR_NOOP("Written to GENRE. Only genres that MusicBrainz lists."),
+        QT_TR_NOOP("Written to STYLE. The style names of Discogs, often more specific than the genre."),
+        QT_TR_NOOP("Written to MOOD. Moods are subjective: treat them as a suggestion."),
+    };
+    static constexpr PerField<const char*> ObjectNames{"genre", "style", "mood"};
+    int line{0};
+    for(const Field field : AllFields) {
+        const QString id = QString::fromLatin1(ObjectNames[field]);
+        auto* box        = new QCheckBox(tr(Names[field]), this);
+        box->setObjectName(id);
+        box->setToolTip(tr(Hints[field]));
+        box->setChecked(settings.fields[field]);
+        auto* limit = new QSpinBox(this);
+        limit->setObjectName(id + u"Limit"_s);
+        limit->setRange(1, MaximumLimit[field]);
+        limit->setValue(settings.limits[field]);
+        limit->setPrefix(tr("at most "));
+        limit->setEnabled(box->isChecked());
+        QObject::connect(box, &QCheckBox::toggled, limit, &QSpinBox::setEnabled);
+        m_fields[field] = box;
+        m_limits[field] = limit;
+        layout->addWidget(box, line, 0);
+        layout->addWidget(limit, line, 1, Qt::AlignLeft);
+        ++line;
+    }
+
+    m_strictness->setObjectName(u"strictness"_s);
+    m_strictness->setRange(-MaximumStrictness, MaximumStrictness);
+    m_strictness->setPageStep(1);
+    m_strictness->setTickPosition(QSlider::TicksBelow);
+    m_strictness->setTickInterval(1);
+    m_strictness->setValue(settings.strictness);
+    m_strictness->setToolTip(tr("Stricter leaves more tags empty instead of writing a doubtful result."));
+    auto* strictnessRow = new QHBoxLayout;
+    strictnessRow->addWidget(new QLabel(tr("Looser"), this));
+    strictnessRow->addWidget(m_strictness, 1);
+    strictnessRow->addWidget(new QLabel(tr("Stricter"), this));
+    layout->addWidget(new QLabel(tr("Results:"), this), line, 0);
+    layout->addLayout(strictnessRow, line, 1);
+    ++line;
+
+    m_existingTags->setObjectName(u"existingTags"_s);
+    const auto addChoice = [this](const QString& text, ExistingTags choice, const QString& hint) {
+        m_existingTags->addItem(text, static_cast<int>(choice));
+        m_existingTags->setItemData(m_existingTags->count() - 1, hint, Qt::ToolTipRole);
+    };
+    addChoice(tr("Fill in missing tags"), ExistingTags::FillIn,
+              tr("Tags with a value are left alone. Tracks with nothing missing are not analysed."));
+    addChoice(tr("Skip tracks that have a genre"), ExistingTags::SkipWithGenre,
+              tr("These tracks are not analysed, even if the style or mood is missing."));
+    addChoice(tr("Replace"), ExistingTags::Replace,
+              tr("New values replace the old ones. The table shows both before saving."));
+    addChoice(tr("Add"), ExistingTags::Add, tr("New values go after the old ones, up to the limits above."));
+    m_existingTags->setCurrentIndex(
+        std::max(0, m_existingTags->findData(static_cast<int>(settings.existingTags))));
+    layout->addWidget(new QLabel(tr("Existing tags:"), this), line, 0);
+    layout->addWidget(m_existingTags, line, 1);
+    return group;
+}
+
+QGroupBox* GenreTaggerSettingsDialog::createConcurrencyGroup()
+{
+    const GenreTaggerSettings settings = GenreTaggerSettings::load();
+
+    m_autoConcurrency->setObjectName(u"concurrencyAuto"_s);
+    m_concurrencySlider->setObjectName(u"concurrencyCount"_s);
+    m_concurrencySlider->setRange(1, maximumThreadCount());
+    m_concurrencySlider->setTickPosition(QSlider::TicksBelow);
+    m_concurrencySlider->setTickInterval(1);
+    m_concurrencySlider->setSingleStep(1);
+    m_concurrencySlider->setPageStep(1);
+    m_concurrencySlider->setValue(settings.concurrencyCount);
+    m_concurrencySlider->setEnabled(!settings.concurrencyAuto);
+    m_autoConcurrency->setChecked(settings.concurrencyAuto);
+
+    const auto updateValueLabel = [this]() {
+        m_concurrencyValueLabel->setText(u"%1 / %2"_s.arg(m_concurrencySlider->value()).arg(maximumThreadCount()));
+    };
+    updateValueLabel();
+    QObject::connect(m_concurrencySlider, &QSlider::valueChanged, this, updateValueLabel);
+    QObject::connect(m_autoConcurrency, &QCheckBox::toggled, m_concurrencySlider, &QSlider::setDisabled);
+
+    auto* sliderRow = new QHBoxLayout;
+    sliderRow->addWidget(new QLabel(tr("Threads:"), this));
+    sliderRow->addWidget(m_concurrencySlider, 1);
+    sliderRow->addWidget(m_concurrencyValueLabel);
+
+    auto* group  = new QGroupBox(tr("Concurrency"), this);
+    auto* layout = new QVBoxLayout(group);
+    layout->addWidget(m_autoConcurrency);
+    layout->addLayout(sliderRow);
+    layout->addWidget(wrappedLabel(tr("The threads of the model, which analyses one track at a time. That is faster than "
+                                      "several tracks at once."),
+                                   this));
+    return group;
+}
+
+void GenreTaggerSettingsDialog::accept()
+{
+    GenreTaggerSettings settings;
+    for(const Field field : AllFields) {
+        settings.fields[field] = m_fields[field]->isChecked();
+        settings.limits[field] = m_limits[field]->value();
+    }
+    settings.strictness       = m_strictness->value();
+    settings.existingTags     = static_cast<ExistingTags>(m_existingTags->currentData().toInt());
+    settings.concurrencyAuto  = m_autoConcurrency->isChecked();
+    settings.concurrencyCount = m_concurrencySlider->value();
+    settings.save();
+
+    done(Accepted);
+}
+
+} // namespace Fooyin::GenreTagger
+
+#include "moc_genretaggerplugin_settings.cpp"

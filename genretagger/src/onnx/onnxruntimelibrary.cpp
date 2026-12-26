@@ -25,7 +25,7 @@
 #include <QFileInfo>
 #include <QLibrary>
 
-#include <dlfcn.h>
+#include <link.h>
 
 #include <stdexcept>
 
@@ -38,6 +38,37 @@ namespace {
 [[noreturn]] void fail(const QString& message)
 {
     throw std::runtime_error{message.toStdString()};
+}
+
+/*!
+ * The library or program that contains this function. Not with dladdr(), which
+ * would need glibc 2.34.
+ */
+QString ownFile()
+{
+    struct Search
+    {
+        ElfW(Addr) address;
+        QString file;
+    };
+    Search search{.address = reinterpret_cast<ElfW(Addr)>(&ownFile), .file = {}};
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, size_t /*size*/, void* data) {
+            auto* wanted = static_cast<Search*>(data);
+            for(int i{0}; i < info->dlpi_phnum; ++i) {
+                const auto& segment = info->dlpi_phdr[i];
+                const auto start    = info->dlpi_addr + segment.p_vaddr;
+                if(segment.p_type == PT_LOAD && wanted->address >= start
+                   && wanted->address < start + segment.p_memsz) {
+                    wanted->file = QFile::decodeName(info->dlpi_name);
+                    return 1;
+                }
+            }
+            return 0;
+        },
+        &search);
+    // The program itself has no name in this list.
+    return search.file.isEmpty() ? QCoreApplication::applicationFilePath() : search.file;
 }
 
 const OrtApi* loadApi()
@@ -66,11 +97,7 @@ const OrtApi* loadApi()
 
 QString onnxRuntimePath()
 {
-    Dl_info info{};
-    if(dladdr(reinterpret_cast<const void*>(&onnxRuntimePath), &info) == 0 || !info.dli_fname) {
-        return {};
-    }
-    return QFileInfo{QFile::decodeName(info.dli_fname)}.absolutePath() + u"/onnxruntime/libonnxruntime.so"_s;
+    return QFileInfo{ownFile()}.absolutePath() + u"/onnxruntime/libonnxruntime.so"_s;
 }
 
 const OrtApi& onnxRuntimeApi()

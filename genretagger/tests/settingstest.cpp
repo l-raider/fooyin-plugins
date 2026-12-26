@@ -1,0 +1,194 @@
+/*
+ * Fooyin Genre Tagger Plugin
+ * Copyright © 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "genretaggerdefs.h"
+#include "genretaggerplugin_settings.h"
+#include "models/modelstore.h"
+
+#include <gtest/gtest.h>
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QNetworkAccessManager>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTemporaryDir>
+
+using namespace Qt::StringLiterals;
+
+namespace Fooyin::GenreTagger {
+namespace {
+
+void store(const char* key, const QVariant& value)
+{
+    FySettings settings;
+    settings.setValue(QLatin1String{key}, value);
+}
+
+TEST(Settings, Defaults)
+{
+    const auto settings = GenreTaggerSettings::load();
+    EXPECT_EQ(settings.fields, (PerField<bool>{true, true, true}));
+    EXPECT_EQ(settings.limits, (PerField<int>{2, 4, 2}));
+    EXPECT_EQ(settings.strictness, 0);
+    EXPECT_EQ(settings.existingTags, ExistingTags::FillIn);
+    EXPECT_TRUE(settings.concurrencyAuto);
+    EXPECT_EQ(settings.threadCount(), maximumThreadCount());
+}
+
+TEST(Settings, RoundTrip)
+{
+    const GenreTaggerSettings settings{.fields           = {false, true, false},
+                                       .limits           = {1, 7, 5},
+                                       .strictness       = -1,
+                                       .existingTags     = ExistingTags::Add,
+                                       .concurrencyAuto  = false,
+                                       .concurrencyCount = 1};
+    settings.save();
+    const auto loaded = GenreTaggerSettings::load();
+    EXPECT_EQ(loaded.fields, settings.fields);
+    EXPECT_EQ(loaded.limits, settings.limits);
+    EXPECT_EQ(loaded.strictness, -1);
+    EXPECT_EQ(loaded.existingTags, ExistingTags::Add);
+    EXPECT_FALSE(loaded.concurrencyAuto);
+    EXPECT_EQ(loaded.threadCount(), 1);
+}
+
+TEST(Settings, StoredValuesOutOfRangeAreCorrected)
+{
+    for(const Field field : AllFields) {
+        store(SettingLimit[field], 1000);
+        EXPECT_EQ(GenreTaggerSettings::load().limits[field], MaximumLimit[field]);
+        store(SettingLimit[field], -1);
+        EXPECT_EQ(GenreTaggerSettings::load().limits[field], 1);
+    }
+    store(SettingStrictness, 50);
+    EXPECT_EQ(GenreTaggerSettings::load().strictness, MaximumStrictness);
+    store(SettingConcurrencyCount, 0);
+    EXPECT_EQ(GenreTaggerSettings::load().concurrencyCount, 1);
+    for(const QVariant& value : {QVariant{-1}, QVariant{4}, QVariant{u"Add"_s}}) {
+        store(SettingExistingTags, value);
+        EXPECT_EQ(GenreTaggerSettings::load().existingTags, ExistingTags::FillIn) << value.toString().toStdString();
+    }
+}
+
+TEST(Settings, StrictnessMovesTheMinimums)
+{
+    GenreTaggerSettings settings;
+    EXPECT_NEAR(settings.styleMinimum(), StyleMinimum, 1e-6);
+    float previous{0.0F};
+    for(int strictness{-MaximumStrictness}; strictness <= MaximumStrictness; ++strictness) {
+        settings.strictness = strictness;
+        EXPECT_GT(settings.styleMinimum(), previous);
+        previous = settings.styleMinimum();
+        for(const float minimum : settings.moodMinimums()) {
+            EXPECT_GT(minimum, 0.0F);
+            EXPECT_LT(minimum, 1.0F);
+        }
+    }
+}
+
+class SettingsDialogTest : public ::testing::Test
+{
+protected:
+    QTemporaryDir m_dir;
+    ModelStore m_models{m_dir.path(), std::make_shared<QNetworkAccessManager>()};
+};
+
+TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
+{
+    GenreTaggerSettings{.fields           = {true, false, true},
+                        .limits           = {3, 5, 1},
+                        .strictness       = 2,
+                        .existingTags     = ExistingTags::Replace,
+                        .concurrencyAuto  = true,
+                        .concurrencyCount = maximumThreadCount()}
+        .save();
+
+    GenreTaggerSettingsDialog dialog{&m_models};
+    auto* genre      = dialog.findChild<QCheckBox*>(u"genre"_s);
+    auto* style      = dialog.findChild<QCheckBox*>(u"style"_s);
+    auto* styleLimit = dialog.findChild<QSpinBox*>(u"styleLimit"_s);
+    auto* moodLimit  = dialog.findChild<QSpinBox*>(u"moodLimit"_s);
+    auto* strictness = dialog.findChild<QSlider*>(u"strictness"_s);
+    auto* existing   = dialog.findChild<QComboBox*>(u"existingTags"_s);
+    auto* automatic  = dialog.findChild<QCheckBox*>(u"concurrencyAuto"_s);
+    auto* threads    = dialog.findChild<QSlider*>(u"concurrencyCount"_s);
+    ASSERT_TRUE(genre && style && styleLimit && moodLimit && strictness && existing && automatic && threads);
+
+    EXPECT_TRUE(genre->isChecked());
+    EXPECT_FALSE(style->isChecked());
+    EXPECT_FALSE(styleLimit->isEnabled());
+    EXPECT_EQ(styleLimit->value(), 5);
+    EXPECT_EQ(moodLimit->value(), 1);
+    EXPECT_EQ(strictness->value(), 2);
+    EXPECT_EQ(existing->currentText(), u"Replace"_s);
+    EXPECT_TRUE(automatic->isChecked());
+    EXPECT_FALSE(threads->isEnabled());
+
+    genre->setChecked(false);
+    style->setChecked(true);
+    EXPECT_TRUE(styleLimit->isEnabled());
+    styleLimit->setValue(6);
+    strictness->setValue(-2);
+    existing->setCurrentIndex(existing->findData(static_cast<int>(ExistingTags::SkipWithGenre)));
+    automatic->setChecked(false);
+    EXPECT_TRUE(threads->isEnabled());
+    threads->setValue(1);
+    dialog.accept();
+
+    const auto saved = GenreTaggerSettings::load();
+    EXPECT_EQ(saved.fields, (PerField<bool>{false, true, true}));
+    EXPECT_EQ(saved.limits, (PerField<int>{3, 6, 1}));
+    EXPECT_EQ(saved.strictness, -2);
+    EXPECT_EQ(saved.existingTags, ExistingTags::SkipWithGenre);
+    EXPECT_FALSE(saved.concurrencyAuto);
+    EXPECT_EQ(saved.concurrencyCount, 1);
+}
+
+TEST_F(SettingsDialogTest, ShowsWhichModelsAreThere)
+{
+    for(const ModelFile& file : m_models.info(ModelPack::Effnet).files) {
+        QFile model{m_dir.filePath(file.name)};
+        ASSERT_TRUE(model.open(QIODevice::WriteOnly));
+        ASSERT_TRUE(model.resize(file.size)); // sparse
+    }
+
+    GenreTaggerSettingsDialog dialog{&m_models};
+    const auto button = [&dialog](const QString& name, ModelPack pack) {
+        return dialog.findChild<QPushButton*>(name + QString::number(static_cast<int>(pack)));
+    };
+    EXPECT_FALSE(button(u"modelDownload"_s, ModelPack::Effnet)->isVisibleTo(&dialog));
+    EXPECT_TRUE(button(u"modelDelete"_s, ModelPack::Effnet)->isVisibleTo(&dialog));
+    EXPECT_TRUE(button(u"modelDownload"_s, ModelPack::BasicMoods)->isVisibleTo(&dialog));
+    EXPECT_FALSE(button(u"modelDelete"_s, ModelPack::BasicMoods)->isVisibleTo(&dialog));
+
+    auto lock = m_models.lockModels();
+    button(u"modelDelete"_s, ModelPack::Effnet)->click();
+    EXPECT_TRUE(m_models.isInstalled(ModelPack::Effnet));
+    EXPECT_FALSE(dialog.findChild<QLabel*>(u"modelState0"_s)->text().contains(u"Downloaded"_s)) << "says why not";
+    lock.reset();
+    button(u"modelDelete"_s, ModelPack::Effnet)->click();
+    EXPECT_FALSE(m_models.isInstalled(ModelPack::Effnet));
+    EXPECT_TRUE(button(u"modelDownload"_s, ModelPack::Effnet)->isVisibleTo(&dialog));
+}
+
+} // namespace
+} // namespace Fooyin::GenreTagger

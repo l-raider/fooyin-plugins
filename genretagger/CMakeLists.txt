@@ -83,10 +83,17 @@ add_library(
     src/audio/patchextractor.cpp
     src/audio/resampler.h
     src/audio/resampler.cpp
+    src/genretaggerdefs.h
+    src/genretaggerplugin_settings.h
+    src/genretaggerplugin_settings.cpp
     src/genre/genres.h
     src/genre/genres.cpp
     src/genre/genretable.h
     src/genre/genretable.cpp
+    src/models/modelcatalogue.h
+    src/models/modelcatalogue.cpp
+    src/models/modelstore.h
+    src/models/modelstore.cpp
     src/onnx/onnxmodel.h
     src/onnx/onnxmodel.cpp
     src/onnx/onnxruntimelibrary.h
@@ -104,7 +111,7 @@ endif()
 target_include_directories(genretagger_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(genretagger_lib SYSTEM PRIVATE ${ORT_DIR}/include)
 target_link_libraries(
-    genretagger_lib PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Network Qt6::Widgets ${CMAKE_DL_LIBS}
+    genretagger_lib PUBLIC Fooyin::Core Fooyin::Gui Qt6::Concurrent Qt6::Network Qt6::Widgets
 )
 
 create_fooyin_plugin(
