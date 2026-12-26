@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <ctime>
 #include <exception>
@@ -153,19 +154,27 @@ int main(int argc, char** argv)
     double length{0.0};
     int threads{1};
     while(!files.isEmpty() && files.front().startsWith(u"--"_s)) {
-        const QString flag  = files.takeFirst();
+        const QString flag = files.takeFirst();
+        if(flag != u"--algorithm"_s && flag != u"--length"_s && flag != u"--threads"_s) {
+            std::println(stderr, "unknown option {}", flag.toStdString());
+            return 2;
+        }
         const QString value = files.isEmpty() ? QString{} : files.takeFirst();
-        if(flag == u"--algorithm"_s && (value == u"keyfinder"_s || value == u"queenmary"_s)) {
-            algorithm = value == u"keyfinder"_s ? KeyAlgorithm::KeyFinder : KeyAlgorithm::QueenMary;
+        bool valid{false};
+        if(flag == u"--algorithm"_s) {
+            valid     = value == u"keyfinder"_s || value == u"queenmary"_s;
+            algorithm = value == u"queenmary"_s ? KeyAlgorithm::QueenMary : KeyAlgorithm::KeyFinder;
         }
         else if(flag == u"--length"_s) {
-            length = value.toDouble();
-        }
-        else if(flag == u"--threads"_s) {
-            threads = std::max(1, value.toInt());
+            length = value.toDouble(&valid);
+            valid  = valid && std::isfinite(length) && length >= 0.0;
         }
         else {
-            std::println(stderr, "unknown option {} {}", flag.toStdString(), value.toStdString());
+            threads = value.toInt(&valid);
+            valid   = valid && threads >= 1;
+        }
+        if(!valid) {
+            std::println(stderr, "invalid value for {}: \"{}\"", flag.toStdString(), value.toStdString());
             return 2;
         }
     }
