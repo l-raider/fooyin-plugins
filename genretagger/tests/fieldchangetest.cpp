@@ -180,6 +180,20 @@ TEST(Moods, AreRankedByTheirOwnMinimum)
     EXPECT_FALSE(ranked.at(2).clear);
 }
 
+// From the metadata files next to the models on Essentia's server: the order of the two answers differs.
+TEST(Moods, UseTheRightAnswerOfEachModel)
+{
+    const std::array<std::pair<const char*, size_t>, 5> expected{
+        {{"Happy", 0}, {"Sad", 1}, {"Aggressive", 0}, {"Relaxed", 1}, {"Party", 1}}};
+    for(size_t i{0}; i < BasicMoods.size(); ++i) {
+        EXPECT_STREQ(BasicMoods.at(i).name, expected.at(i).first);
+        EXPECT_EQ(BasicMoods.at(i).positiveOutput, expected.at(i).second) << expected.at(i).first;
+        EXPECT_TRUE(QString::fromLatin1(BasicMoods.at(i).file)
+                        .contains(QString::fromLatin1(expected.at(i).first).toLower()));
+        EXPECT_LT(BasicMoods.at(i).minimum, 1.0F);
+    }
+}
+
 TEST(Moods, OppositesAndNearDuplicatesExcludeEachOther)
 {
     EXPECT_TRUE(moodsExclude(u"happy"_s, u"SAD"_s));

@@ -25,6 +25,7 @@ function(genretagger_add_test name)
 endfunction()
 
 genretagger_add_test(test_onnxmodel onnxmodeltest.cpp)
+genretagger_add_test(test_audioinput audioinputtest.cpp)
 genretagger_add_test(test_genres genrestest.cpp)
 genretagger_add_test(test_fieldchange fieldchangetest.cpp)
 

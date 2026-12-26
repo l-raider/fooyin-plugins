@@ -72,6 +72,17 @@ endif()
 # exercise the classes outside the plugin module.
 add_library(
     genretagger_lib STATIC
+    src/analysis/classifier.h
+    src/analysis/effnetclassifier.h
+    src/analysis/effnetclassifier.cpp
+    src/analysis/scoreaverage.h
+    src/analysis/scoreaverage.cpp
+    src/audio/melspectrogram.h
+    src/audio/melspectrogram.cpp
+    src/audio/patchextractor.h
+    src/audio/patchextractor.cpp
+    src/audio/resampler.h
+    src/audio/resampler.cpp
     src/genre/genres.h
     src/genre/genres.cpp
     src/genre/genretable.h
