@@ -16,14 +16,13 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// ONNX Runtime loaded at run time, with small made-up models.
+// ONNX Runtime with small made-up models.
 
 #include "onnx/onnxmodel.h"
-#include "onnx/onnxruntimelibrary.h"
 
 #include <gtest/gtest.h>
 
-#include <QFileInfo>
+#include <QString>
 
 #include <array>
 #include <cmath>
@@ -36,13 +35,6 @@ namespace {
 QString data(const QString& name)
 {
     return QStringLiteral(GENRETAGGER_TEST_SOURCE_DIR "/data/") + name;
-}
-
-TEST(OnnxRuntime, IsLookedUpNextToTheCode)
-{
-    EXPECT_EQ(onnxRuntimePath(), QStringLiteral(GENRETAGGER_TEST_BINARY_DIR "/onnxruntime/libonnxruntime.so"));
-    EXPECT_TRUE(QFileInfo::exists(onnxRuntimePath()));
-    EXPECT_EQ(&onnxRuntimeApi(), &onnxRuntimeApi());
 }
 
 // embeddings = mean over the frames of bands 0..8, activations = sigmoid(embeddings · W).

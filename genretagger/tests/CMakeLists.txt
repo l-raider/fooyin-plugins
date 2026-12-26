@@ -2,9 +2,6 @@ find_package(GTest REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Test)
 include(GoogleTest)
 
-# The tests find ONNX Runtime like the plugin does: next to their own file.
-configure_file(${ORT_RUNTIME_DIR}/libonnxruntime.so ${CMAKE_CURRENT_BINARY_DIR}/onnxruntime/libonnxruntime.so COPYONLY)
-
 # genretagger_add_test(<name> <sources...>)
 #   Builds a GoogleTest executable linked against the plugin library and
 #   registers each TEST with CTest. Widgets run on the offscreen platform.
@@ -50,25 +47,14 @@ else()
     message(STATUS "Tag round trip test: not built (needs TagLib and fooyin's source in ../fooyin)")
 endif()
 
-# The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older), and
-# without ONNX Runtime. Not under coverage: --coverage -O0 links symbols the
-# release build avoids.
+# The plugin must keep ONNX Runtime and its libraries to itself. (Whether it
+# fits the Flatpak is checked by tools/build-flatpak.sh, which loads it there.)
 find_program(OBJDUMP_EXECUTABLE objdump)
-if(OBJDUMP_EXECUTABLE AND NOT GENRETAGGER_COVERAGE)
+if(OBJDUMP_EXECUTABLE)
     add_test(
-        NAME Plugin.GlibcRequirementFitsTheFlatpak
-        COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${OBJDUMP_EXECUTABLE} -DPLUGIN=$<TARGET_FILE:genretagger> -DMAX=2.32 -P
-                ${CMAKE_CURRENT_SOURCE_DIR}/checkglibc.cmake
-    )
-    add_test(
-        NAME Plugin.OnnxRuntimeGlibcRequirementFitsTheFlatpak
-        COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${OBJDUMP_EXECUTABLE} -DPLUGIN=${ORT_RUNTIME_DIR}/libonnxruntime.so -DMAX=2.32 -P
-                ${CMAKE_CURRENT_SOURCE_DIR}/checkglibc.cmake
-    )
-    add_test(
-        NAME Plugin.DoesNotLinkOnnxRuntime
+        NAME Plugin.HidesOnnxRuntime
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${OBJDUMP_EXECUTABLE} -DPLUGIN=$<TARGET_FILE:genretagger> -P
-                ${CMAKE_CURRENT_SOURCE_DIR}/checknoonnxlink.cmake
+                ${CMAKE_CURRENT_SOURCE_DIR}/checksymbols.cmake
     )
 endif()
 

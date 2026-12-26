@@ -27,6 +27,7 @@
 #include <QCoreApplication>
 #include <QLabel>
 #include <QNetworkAccessManager>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -162,6 +163,17 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     EXPECT_EQ(saved.existingTags, ExistingTags::SkipWithGenre);
     EXPECT_FALSE(saved.concurrencyAuto);
     EXPECT_EQ(saved.concurrencyCount, 1);
+}
+
+TEST_F(SettingsDialogTest, ShowsTheLicenceOfOnnxRuntime)
+{
+    GenreTaggerSettingsDialog dialog{&m_models};
+    dialog.findChild<QPushButton*>(u"licences"_s)->click();
+    const auto* licences = dialog.findChild<QDialog*>(u"licencesDialog"_s);
+    ASSERT_NE(licences, nullptr);
+    const QString text = licences->findChild<QPlainTextEdit*>()->toPlainText();
+    EXPECT_TRUE(text.contains(u"Copyright (c) Microsoft Corporation"_s));
+    EXPECT_TRUE(text.contains(u"THIRD PARTY SOFTWARE NOTICES"_s));
 }
 
 TEST_F(SettingsDialogTest, ShowsWhichModelsAreThere)

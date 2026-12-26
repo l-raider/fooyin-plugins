@@ -66,8 +66,6 @@ public:
     //! Deletes the files of @p pack. Returns an error message, empty on success.
     [[nodiscard]] QString remove(ModelPack pack);
 
-    //! Why no model can be run at all, empty when ONNX Runtime is there.
-    [[nodiscard]] static QString runtimeError();
     /*!
      * The models for a scan with @p threads threads. All windows share them;
      * they are unloaded when the last one releases them.

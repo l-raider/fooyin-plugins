@@ -18,12 +18,7 @@
 
 #include "onnxmodel.h"
 
-#include "onnxruntimelibrary.h"
-
-// The functions are looked up at run time; see onnxruntimelibrary.h.
-#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
-#undef ORT_API_MANUAL_INIT
 
 #include <QFile>
 
@@ -34,12 +29,6 @@
 namespace Fooyin::GenreTagger {
 
 namespace {
-
-Ort::Env makeEnvironment()
-{
-    Ort::InitApi(&onnxRuntimeApi());
-    return Ort::Env{ORT_LOGGING_LEVEL_ERROR, "genretagger"};
-}
 
 Ort::SessionOptions sessionOptions(int threads)
 {
@@ -59,7 +48,7 @@ Ort::SessionOptions sessionOptions(int threads)
 struct OnnxModel::Private
 {
     Private(const QString& path, std::string input_, std::vector<std::string> outputs_, int threads)
-        : environment{makeEnvironment()}
+        : environment{ORT_LOGGING_LEVEL_ERROR, "genretagger"}
         , session{environment, QFile::encodeName(path).constData(), sessionOptions(threads)}
         , memory{Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)}
         , input{std::move(input_)}

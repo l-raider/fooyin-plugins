@@ -242,10 +242,6 @@ void GenreTaggerResults::startScan()
         beginScan(settings);
         return;
     }
-    if(const QString error = ModelStore::runtimeError(); !error.isEmpty()) {
-        setHeadline(error);
-        return;
-    }
 
     QList<ModelPack> missing;
     if(!m_models->isInstalled(ModelPack::Effnet)) {

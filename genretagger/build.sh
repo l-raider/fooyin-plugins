@@ -4,7 +4,7 @@
 # Prerequisites:
 #   fooyin must be installed (or built) with -DINSTALL_HEADERS=ON so that
 #   find_package(Fooyin) can locate the headers and cmake config files.
-#   ONNX Runtime is downloaded by CMake (13 MB, once per build directory).
+#   The first build also compiles ONNX Runtime (see BUILD.md).
 #
 #   Install fooyin with headers:
 #     cmake -S /path/to/fooyin -G Ninja -B /tmp/fooyin-build \
@@ -212,6 +212,6 @@ if [[ "${FOR_FLATPAK}" == true && ( "${DO_COVERAGE}" == false || "${DO_INSTALL_F
 fi
 
 echo ""
-echo "To load in fooyin, copy the .so and the onnxruntime folder next to it to your plugin directory:"
+echo "To load in fooyin, copy the .so to your plugin directory:"
 echo "  ~/.local/lib/fooyin/plugins/                                           (user install; for the Flatpak use --install-flatpak)"
 echo "  /usr/local/lib/fooyin/plugins/                                         (system install)"

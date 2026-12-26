@@ -24,11 +24,14 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFile>
+#include <QFontDatabase>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSlider>
@@ -70,6 +73,10 @@ GenreTaggerSettingsDialog::GenreTaggerSettingsDialog(ModelStore* models, QWidget
     setModal(true);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    auto* licences = buttons->addButton(tr("Licences…"), QDialogButtonBox::HelpRole);
+    licences->setObjectName(u"licences"_s);
+    licences->setAutoDefault(false);
+    QObject::connect(licences, &QPushButton::clicked, this, &GenreTaggerSettingsDialog::showLicences);
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, &GenreTaggerSettingsDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, this, &GenreTaggerSettingsDialog::reject);
 
@@ -265,6 +272,33 @@ QGroupBox* GenreTaggerSettingsDialog::createConcurrencyGroup()
                                       "several tracks at once."),
                                    this));
     return group;
+}
+
+void GenreTaggerSettingsDialog::showLicences()
+{
+    auto* dialog = new QDialog(this);
+    dialog->setObjectName(u"licencesDialog"_s);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Licences"));
+
+    QString text = tr("The Genre Tagger contains ONNX Runtime, whose licence and third-party notices follow.");
+    for(const auto& name : {u"LICENSE"_s, u"ThirdPartyNotices.txt"_s}) {
+        QFile file{u":/genretagger/onnxruntime/"_s + name};
+        if(file.open(QIODevice::ReadOnly)) {
+            text += u"\n\n"_s + QString::fromUtf8(file.readAll());
+        }
+    }
+    auto* view = new QPlainTextEdit(text, dialog);
+    view->setReadOnly(true);
+    view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->addWidget(view);
+    layout->addWidget(buttons);
+    dialog->resize(720, 520);
+    dialog->open();
 }
 
 void GenreTaggerSettingsDialog::accept()

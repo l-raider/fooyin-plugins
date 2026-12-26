@@ -205,7 +205,7 @@ A two-minute track takes about 0.25 s with 8 threads of a Ryzen 9 3900X, includi
 
 #### Third-party code and models
 
-- [ONNX Runtime](https://onnxruntime.ai) 1.32 (MIT), the official prebuilt library. It is not built into the plugin but stands in the `onnxruntime` folder next to it, with its licence and third-party notices.
+- [ONNX Runtime](https://onnxruntime.ai) 1.32 (MIT), built into the plugin. Its licence and third-party notices are shown by **Licences…** in the settings.
 - Discogs-EffNet and the mood models by the [Music Technology Group](https://www.upf.edu/web/mtg), Universitat Pompeu Fabra: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **for non-commercial use only**. They are not part of the plugin; it downloads them from essentia.upf.edu.
 - The genre list is from MusicBrainz (CC0), 26 December 2026.
 - The spectrogram follows [Essentia](https://essentia.upf.edu); its test data comes from NoShitTunes (CC0).

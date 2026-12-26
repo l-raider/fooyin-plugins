@@ -19,7 +19,6 @@
 #include "modelstore.h"
 
 #include "analysis/effnetclassifier.h"
-#include "onnx/onnxruntimelibrary.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -231,17 +230,6 @@ QString ModelStore::remove(ModelPack pack)
     }
     emit packChanged(pack);
     return error;
-}
-
-QString ModelStore::runtimeError()
-{
-    try {
-        (void)onnxRuntimeApi();
-        return {};
-    }
-    catch(const std::exception& error) {
-        return QString::fromUtf8(error.what());
-    }
 }
 
 std::shared_ptr<Classifier> ModelStore::classifier(int threads)

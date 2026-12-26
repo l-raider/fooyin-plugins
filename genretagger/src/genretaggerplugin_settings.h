@@ -63,6 +63,7 @@ private:
     QGroupBox* createDetectionGroup();
     QGroupBox* createConcurrencyGroup();
     void updateModelRow(ModelPack pack);
+    void showLicences();
 
     ModelStore* m_models;
     std::map<ModelPack, ModelRow> m_modelRows;

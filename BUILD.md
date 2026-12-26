@@ -7,7 +7,7 @@
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
-- Internet access while configuring (Genre Tagger only; it downloads ONNX Runtime)
+- Python 3.10+, and internet access for the first build (Genre Tagger only, for ONNX Runtime)
 - FFTW3 development files with the threads library (Key Analyzer only): `fftw-devel` / `libfftw3-dev`
 - taglib-devel ffmpeg-devel (needed to build fooyin itself)
 
@@ -48,22 +48,11 @@ cd fooyin-plugins/bpmanalyzer
 `keyanalyzer` needs its libkeyfinder submodule (`keyanalyzer/3rdparty/`) and
 shares `bpmanalyzer/3rdparty/qm-dsp`; its `build.sh` initialises both.
 
-`genretagger` needs x86-64 Linux. CMake downloads ONNX Runtime (13 MB, checked by
-SHA-256) into each new build directory. The build puts it into an `onnxruntime`
-folder that has to stay next to `fyplugin_genretagger.so`:
-
-```
-genretagger/build/fyplugin_genretagger.so
-genretagger/build/onnxruntime/libonnxruntime.so
-```
-
-To share the plugin, use `genretagger.fyplugin`, which holds both files for fooyin's
-plugin installer (**Settings → Plugins → Install**). A build for the Flatpak puts it into
-`genretagger/build/`. Any other build makes it with:
-
-```bash
-cmake --build genretagger/build --target genretagger_bundle
-```
+`genretagger` needs x86-64 Linux and Python 3.10 or newer. ONNX Runtime is built
+into the plugin. The first build downloads its source (282 MB, checked by SHA-256)
+and compiles it, which takes about 15 minutes with 8 threads. The result is kept in
+`build-onnxruntime/` and used by all later builds with the same compiler, also
+after `--clean`.
 
 ### CPU level
 
@@ -133,14 +122,6 @@ The real-codec round-trip test and `fakebitrate_bench` use `ffmpeg` from
 ```bash
 mkdir -p ~/.local/lib/fooyin/plugins
 cp audiochecksum/build/fyplugin_audiochecksum.so ~/.local/lib/fooyin/plugins/
-```
-
-The Genre Tagger consists of several files; give it a folder of its own:
-
-```bash
-mkdir -p ~/.local/lib/fooyin/plugins/l-raider.genretagger
-cp -r genretagger/build/fyplugin_genretagger.so genretagger/build/onnxruntime \
-      ~/.local/lib/fooyin/plugins/l-raider.genretagger/
 ```
 
 ### System install via build script
@@ -241,7 +222,7 @@ After a successful build the plugin modules are at:
 audiochecksum/build/fyplugin_audiochecksum.so
 bpmanalyzer/build/fyplugin_bpmanalyzer.so
 fakebitrate/build/fyplugin_fakebitrate.so
-genretagger/build/fyplugin_genretagger.so (and genretagger/build/onnxruntime/)
+genretagger/build/fyplugin_genretagger.so
 keyanalyzer/build/fyplugin_keyanalyzer.so
 ```
 
