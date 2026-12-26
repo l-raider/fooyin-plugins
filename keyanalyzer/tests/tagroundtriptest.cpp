@@ -31,6 +31,7 @@
 #include <fileref.h>
 #include <flacfile.h>
 #include <id3v2tag.h>
+#include <mp4file.h>
 #include <mpegfile.h>
 #include <opusfile.h>
 #include <textidentificationframe.h>
@@ -200,6 +201,56 @@ TEST_P(TagRoundTripTest, FooyinErasesAKeyRemovedEarlier)
     // After reading the file again the key can be saved.
     ASSERT_TRUE(saveKey());
     EXPECT_EQ(nativeFields(m_path).initialKey, QStringList{u"8A"_s});
+}
+
+// Fooyin finds MP4 fields by the end of their name, and INITIALKEY ends in KEY.
+TEST(Mp4RoundTrip, AKeyFieldHasToBeRemovedFirst)
+{
+    const QTemporaryDir dir;
+    const QString path = dir.filePath(u"track.m4a"_s);
+    ASSERT_TRUE(QFile::copy(QStringLiteral(KEYANALYZER_TEST_SOURCE_DIR "/data/silence.m4a"), path));
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
+    AudioLoader loader;
+    loader.addReader(u"TagLib"_s, [] { return std::make_unique<TagLibReader>(); });
+
+    const auto read = [&] {
+        Track track{path};
+        EXPECT_TRUE(loader.readTrackMetadata(track));
+        return track;
+    };
+    const auto prepare = [](const Track& track) {
+        KeyResult result;
+        result.track = track;
+        result.key   = MusicalKey{9, false};
+        return prepareWrite(result, {}, true);
+    };
+    const auto native = [&](const char* name) {
+        const TagLib::MP4::File file{QFile::encodeName(path).constData()};
+        const auto item = file.tag()->item(TagLib::String{"----:com.apple.iTunes:"} + name);
+        return item.isValid() ? toList(item.toStringList()) : QStringList{};
+    };
+
+    seed(path, {.initialKey = {}, .key = {u"9A"_s}});
+    ASSERT_EQ(native("KEY"), QStringList{u"9A"_s});
+
+    // What would happen: success is reported, but the old key is stored.
+    const auto refused = prepare(read());
+    EXPECT_FALSE(refused.track);
+    EXPECT_TRUE(refused.error.contains(u"KEY"_s));
+    Track track = read();
+    EXPECT_TRUE(loader.writeTrackMetadata(*withKeyTags(track, false, u"8A"_s), AudioReader::Metadata));
+    EXPECT_EQ(native("INITIALKEY"), QStringList{u"9A"_s}) << "fixed in fooyin? Then the check can go";
+
+    // Following the advice works, also with a wrong INITIALKEY in place.
+    seed(path, {.initialKey = {}, .key = {u"9A"_s}});
+    track = read();
+    track.removeExtraTag(QLatin1String{KeyField});
+    ASSERT_TRUE(loader.writeTrackMetadata(track, AudioReader::Metadata));
+    const auto prepared = prepare(track);
+    ASSERT_TRUE(prepared.track) << prepared.error.toStdString();
+    EXPECT_TRUE(loader.writeTrackMetadata(*prepared.track, AudioReader::Metadata));
+    EXPECT_EQ(native("INITIALKEY"), QStringList{u"8A"_s});
+    EXPECT_TRUE(native("KEY").isEmpty());
 }
 
 INSTANTIATE_TEST_SUITE_P(Formats, TagRoundTripTest, ::testing::Values("mp3", "flac", "opus", "ogg"),

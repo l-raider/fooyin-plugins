@@ -53,6 +53,12 @@ PreparedWrite prepareWrite(const KeyResult& result, const Track& record, bool in
         return {.current = current, .track = {}, .error = {}};
     }
 
+    if(keyFieldBlocksWriting(current)) {
+        return failed(QT_TRANSLATE_NOOP("KeyAnalyzer", "This M4A file also has a KEY field, whose old value fooyin would "
+                                                       "store instead of the new key. Remove KEY in the tag editor, then "
+                                                       "save again."));
+    }
+
     auto tagged = withKeyTags(current, result.withKeyField, result.keyText());
     if(!tagged) {
         return failed(QT_TRANSLATE_NOOP("KeyAnalyzer", "This key was removed earlier in this session. Use Reload tags "

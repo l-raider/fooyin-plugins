@@ -79,6 +79,16 @@ bool updatesKeyField(const QString& filepath)
     return std::ranges::contains(Types, type);
 }
 
+bool keyFieldBlocksWriting(const Track& track)
+{
+    if(!track.hasExtraTag(QLatin1String{KeyField})) {
+        return false;
+    }
+    const QString type = QMimeDatabase{}.mimeTypeForFile(track.filepath()).name();
+    static constexpr std::array Types{"audio/mp4"_L1, "video/mp4"_L1, "audio/vnd.audible.aax"_L1};
+    return std::ranges::contains(Types, type);
+}
+
 KeyChange keyChange(const KeyTags& tags, bool withKeyField, MusicalKey key, const QString& text)
 {
     if(tags.isEmpty()) {

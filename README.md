@@ -81,7 +81,8 @@ Earlier versions reported SoundTouch alone (and before that aggregated its list 
 | M4A/MP4 | `----:com.apple.iTunes:INITIALKEY` | No |
 | APE, WavPack | `INITIALKEY` | No |
 
-- FLAC, Ogg and Opus files that already have a `KEY` field get the same value there. It is never added, and other formats keep theirs. Mixxx does the same.
+- FLAC, Ogg and Opus files that already have a `KEY` field get the same value there. It is never added, and MP3, APE and WavPack files keep theirs. Mixxx does the same.
+- M4A files with a `KEY` field are not saved: fooyin 0.16.2 would store the old value of `KEY` instead of the new key. Remove `KEY` in the tag editor first.
 - For M4A, Mixxx looks for `initialkey` in lowercase, which fooyin replaces with the uppercase name when it saves the file.
 - The ID3v2 specification only knows traditional names for `TKEY`. Camelot and Open Key are common there and Mixxx reads them; choose traditional notation if another program does not.
 - CUE tracks and chapters are analysed but not saved, because they share one file.

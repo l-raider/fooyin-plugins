@@ -70,6 +70,13 @@ struct KeyTags
  */
 [[nodiscard]] bool updatesKeyField(const QString& filepath);
 
+/*!
+ * True for an MP4 file with a KEY field. Fooyin 0.16.2 cannot write another
+ * key to it: it finds existing fields by the end of their name, so on every
+ * write the value of KEY lands in INITIALKEY and the KEY field disappears.
+ */
+[[nodiscard]] bool keyFieldBlocksWriting(const Track& track);
+
 //! What writing a key would change in a file.
 enum class KeyChange : uint8_t
 {
