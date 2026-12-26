@@ -70,6 +70,17 @@ std::pair<int, int> probe(const QString& path)
     return fields.size() < 2 ? std::pair{0, 0} : std::pair{fields.at(0).toInt(), fields.at(1).toInt()};
 }
 
+//! @p text as a TSV field, quoted as in CSV where a tab, quote or line break needs it.
+std::string tsvField(const QString& text)
+{
+    QString field = text;
+    if(field.contains(u'\t') || field.contains(u'"') || field.contains(u'\n') || field.contains(u'\r')) {
+        field.replace(u"\""_s, u"\"\""_s);
+        field = u'"' + field + u'"';
+    }
+    return field.toStdString();
+}
+
 struct Result
 {
     std::string key{"-"};
@@ -191,8 +202,8 @@ int main(int argc, char** argv)
                 for(qsizetype index = next++; index < files.size(); index = next++) {
                     const Result result = analyse(files.at(index), algorithm, length);
                     const std::scoped_lock lock{output};
-                    std::println("{}\t{}\t{:.3f}\t{}", files.at(index).toStdString(), result.key, result.cpu,
-                                 result.status);
+                    std::println("{}\t{}\t{:.3f}\t{}", tsvField(files.at(index)), result.key, result.cpu,
+                                 tsvField(QString::fromStdString(result.status)));
                     std::fflush(stdout);
                 }
             });

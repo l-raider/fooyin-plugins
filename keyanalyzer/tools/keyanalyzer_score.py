@@ -13,6 +13,7 @@ listed separately.
 """
 
 import collections
+import csv
 import pathlib
 import sys
 
@@ -58,8 +59,9 @@ def main():
     for results in sys.argv[2:]:
         counts = collections.Counter()
         seen = set()
-        for line in pathlib.Path(results).read_text().splitlines()[1:]:
-            path, key, _, status = line.split("\t")
+        with open(results, newline="", encoding="utf-8") as file:
+            rows = list(csv.reader(file, delimiter="\t"))[1:]
+        for path, key, _, status in rows:
             name = pathlib.Path(path).stem
             if name not in annotations or name in seen:
                 sys.exit(f"{results}: {name} has no annotation or occurs twice")
