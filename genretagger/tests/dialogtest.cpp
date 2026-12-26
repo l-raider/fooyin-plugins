@@ -248,6 +248,19 @@ TEST_F(DialogTest, CellsAreEditedInPlace)
     EXPECT_EQ(library.writes.at(0).genres(), QStringList{u"UK Garage"_s});
 }
 
+// A second Enter after editing a cell must not close the window.
+TEST_F(DialogTest, EnterInTheTableDoesNotPressAButton)
+{
+    const auto dialog = makeDialog({addFile(u"a.mp3"_s)});
+    dialog->show();
+    scan(*dialog);
+    dialog->view()->setFocus();
+    QTest::keyClick(dialog->view(), Qt::Key_Return);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(dialog->isVisible());
+    EXPECT_FALSE(dialog->isScanning());
+}
+
 TEST_F(DialogTest, FailedSavesCanBeRetried)
 {
     const Track track = addFile(u"a.flac"_s);

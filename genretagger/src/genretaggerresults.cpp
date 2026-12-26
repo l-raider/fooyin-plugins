@@ -125,7 +125,10 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     m_progressBar->setTextVisible(false);
     m_progressBar->setMaximumWidth(220);
     m_progressBar->setVisible(false);
-    m_closeButton->setDefault(true);
+    // Enter ends the editing of a cell; pressed once more it must not close the window.
+    for(QPushButton* button : {m_analyzeButton, m_exportButton, m_saveButton, m_cancelButton, m_closeButton}) {
+        button->setAutoDefault(false);
+    }
 
     auto* statusRow = new QHBoxLayout;
     statusRow->addWidget(m_progressBar);
