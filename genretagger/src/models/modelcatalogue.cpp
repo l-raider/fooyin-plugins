@@ -51,13 +51,18 @@ ModelCatalogue modelCatalogue()
 {
     return {
         {.pack    = ModelPack::Effnet,
-         .name    = u"Discogs-EffNet"_s,
-         .purpose = QCoreApplication::translate("GenreTagger", "Genre and style; also needed for mood"),
+         .name    = QCoreApplication::translate("GenreTagger", "Genre models"),
+         .purpose = QCoreApplication::translate("GenreTagger", "Discogs-EffNet and MTG-Jamendo; also needed for mood"),
          .files   = {{.name   = QString::fromLatin1(EffnetFile),
                       .url    = u"https://essentia.upf.edu/models/feature-extractors/discogs-effnet/"_s
                               + QLatin1String{EffnetFile},
                       .size   = 18027718,
-                      .sha256 = "a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c"}}},
+                      .sha256 = "a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c"},
+                     {.name   = QString::fromLatin1(JamendoFile),
+                      .url    = u"https://essentia.upf.edu/models/classification-heads/mtg_jamendo_genre/"_s
+                              + QLatin1String{JamendoFile},
+                      .size   = 2802925,
+                      .sha256 = "637acf45315191a2c9a87d5977d48f02da6fc823192fe794a1537c55e7c7ce6a"}}},
         {.pack    = ModelPack::BasicMoods,
          .name    = QCoreApplication::translate("GenreTagger", "Basic moods"),
          .purpose = QCoreApplication::translate("GenreTagger", "Happy, sad, aggressive, relaxed and party"),

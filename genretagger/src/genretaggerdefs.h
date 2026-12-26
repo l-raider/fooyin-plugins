@@ -41,6 +41,7 @@ constexpr PerField<const char*> SettingLimit{"GenreTagger/MaximumGenres", "Genre
                                              "GenreTagger/MaximumMoods"};
 constexpr PerField<const char*> SettingOverwrite{"GenreTagger/OverwriteGenre", "GenreTagger/OverwriteStyle",
                                                  "GenreTagger/OverwriteMood"};
+constexpr auto SettingBroaderGenres    = "GenreTagger/BroaderGenres";
 constexpr auto SettingStyleMinimum     = "GenreTagger/MinimumStyleScore";
 constexpr auto SettingMoodMinimum      = "GenreTagger/MinimumMoodScore"; ///< Followed by the name of the mood
 constexpr auto SettingExistingTags     = "GenreTagger/ExistingTags";
@@ -79,6 +80,7 @@ struct GenreTaggerSettings
 {
     PerField<bool> fields{true, true, true}; ///< Which tags to fill
     PerField<int> limits{DefaultLimit};      ///< The most values per tag
+    bool broaderGenres{false};               ///< House instead of Deep House; the style keeps the exact name
     float styleMinimum{StyleMinimum};        ///< Lowest score for a genre or style to be used
     MoodMinimums moodMinimums{defaultMoodMinimums()};
     PerField<bool> overwrite;                        ///< Replace existing tags, whatever existingTags says
@@ -107,7 +109,8 @@ struct GenreTaggerSettings
                      ? static_cast<float>(std::clamp(stored, LowestMinimum, HighestMinimum))
                      : fallback;
         };
-        result.styleMinimum = minimum(SettingStyleMinimum, StyleMinimum);
+        result.broaderGenres = value(SettingBroaderGenres, false).toBool();
+        result.styleMinimum  = minimum(SettingStyleMinimum, StyleMinimum);
         for(size_t i{0}; i < BasicMoods.size(); ++i) {
             result.moodMinimums.at(i) = minimum(moodMinimumKey(i), BasicMoods.at(i).minimum);
         }
@@ -130,6 +133,7 @@ struct GenreTaggerSettings
             settings.setValue(QLatin1String{SettingLimit[field]}, limits[field]);
             settings.setValue(QLatin1String{SettingOverwrite[field]}, overwrite[field]);
         }
+        settings.setValue(QLatin1String{SettingBroaderGenres}, broaderGenres);
         settings.setValue(QLatin1String{SettingStyleMinimum}, styleMinimum);
         for(size_t i{0}; i < BasicMoods.size(); ++i) {
             settings.setValue(QLatin1String{moodMinimumKey(i)}, moodMinimums.at(i));

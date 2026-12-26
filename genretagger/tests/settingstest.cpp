@@ -53,6 +53,7 @@ TEST(Settings, Defaults)
     const auto settings = GenreTaggerSettings::load();
     EXPECT_EQ(settings.fields, (PerField<bool>{true, true, true}));
     EXPECT_EQ(settings.limits, (PerField<int>{2, 4, 2}));
+    EXPECT_FALSE(settings.broaderGenres);
     EXPECT_FLOAT_EQ(settings.styleMinimum, 0.1F);
     EXPECT_EQ(settings.moodMinimums, (MoodMinimums{0.4F, 0.75F, 0.5F, 0.85F, 0.7F}));
     EXPECT_EQ(settings.overwrite, (PerField<bool>{false, false, false}));
@@ -65,6 +66,7 @@ TEST(Settings, RoundTrip)
 {
     const GenreTaggerSettings settings{.fields           = {false, true, false},
                                        .limits           = {1, 7, 5},
+                                       .broaderGenres    = true,
                                        .styleMinimum     = 0.25F,
                                        .moodMinimums     = {0.1F, 0.2F, 0.3F, 0.4F, 0.99F},
                                        .overwrite        = {false, true, false},
@@ -75,6 +77,7 @@ TEST(Settings, RoundTrip)
     const auto loaded = GenreTaggerSettings::load();
     EXPECT_EQ(loaded.fields, settings.fields);
     EXPECT_EQ(loaded.limits, settings.limits);
+    EXPECT_TRUE(loaded.broaderGenres);
     EXPECT_FLOAT_EQ(loaded.styleMinimum, 0.25F);
     EXPECT_EQ(loaded.moodMinimums, settings.moodMinimums);
     EXPECT_EQ(loaded.overwrite, settings.overwrite);
@@ -141,7 +144,8 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     auto* automatic  = dialog.findChild<QCheckBox*>(u"concurrencyAuto"_s);
     auto* threads    = dialog.findChild<QSlider*>(u"concurrencyCount"_s);
     ASSERT_TRUE(genre && style && styleLimit && moodLimit && minimum && sadMinimum && existing && automatic && threads);
-    ASSERT_TRUE(genreOverwrite && styleOverwrite && moodOverwrite);
+    auto* broader        = dialog.findChild<QCheckBox*>(u"broaderGenres"_s);
+    ASSERT_TRUE(broader && genreOverwrite && styleOverwrite && moodOverwrite);
 
     EXPECT_TRUE(genre->isChecked());
     EXPECT_FALSE(style->isChecked());
@@ -159,7 +163,10 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     EXPECT_TRUE(automatic->isChecked());
     EXPECT_FALSE(threads->isEnabled());
 
+    EXPECT_FALSE(broader->isChecked());
+    broader->setChecked(true);
     genre->setChecked(false);
+    EXPECT_FALSE(broader->isEnabled());
     style->setChecked(true);
     EXPECT_TRUE(styleLimit->isEnabled());
     EXPECT_TRUE(existing->isEnabled());
@@ -180,6 +187,7 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     const auto saved = GenreTaggerSettings::load();
     EXPECT_EQ(saved.fields, (PerField<bool>{false, true, true}));
     EXPECT_EQ(saved.limits, (PerField<int>{3, 6, 1}));
+    EXPECT_TRUE(saved.broaderGenres);
     EXPECT_FLOAT_EQ(saved.styleMinimum, 0.1F);
     EXPECT_EQ(saved.moodMinimums, (MoodMinimums{0.4F, 0.6F, 0.5F, 0.85F, 0.7F}));
     EXPECT_EQ(saved.overwrite, (PerField<bool>{true, true, false}));

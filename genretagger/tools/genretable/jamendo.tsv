@@ -1,0 +1,24 @@
+# Tags of the MTG-Jamendo genre model that support Discogs styles.
+# The usual score is the average on tracks of the training set, as a logit: some tags score high on any music.
+# A name stands for a Discogs parent, a style, or all styles ending with it ("Metal": "Heavy Metal").
+# Tag	output	usual score	names
+ambient	7	-1.99	Ambient; Dark Ambient; Drone; New Age
+blues	9	-5.11	Blues; Blues Rock
+classical	17	-2.76	Classical; Modern Classical
+country	21	-6.25	Bluegrass; Country; Country Rock
+electronic	33	-1.26	Electronic
+folk	39	-4.5	Acoustic; Folk Rock; Folk, World, & Country
+funk	40	-5.16	Funk / Soul; Funk Metal; Jazz-Funk
+hiphop	46	-4.53	Hip Hop
+house	47	-4.57	House
+jazz	54	-4.27	Jazz
+latin	56	-5.87	Latin
+metal	59	-5.35	Deathcore; Grindcore; Metal; Metalcore; Thrash
+newage	61	-3.33	Ambient; New Age
+pop	64	-2.31	Dance-pop; Pop; Pop Rock; Synth-pop
+punkrock	70	-6.41	Hardcore; Oi; Punk
+rap	71	-5.44	Hip Hop
+reggae	72	-5.74	Reggae
+rock	74	-2.93	Rock
+techno	82	-4.48	Techno
+trance	83	-4.8	Trance

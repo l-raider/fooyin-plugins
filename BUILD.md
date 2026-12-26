@@ -100,6 +100,10 @@ build/genretagger_bench MODEL_DIRECTORY audio/*.mp3 > scores.jsonl
 tools/genretagger_score.py giantsteps annotations/genre scores.jsonl
 ```
 
+The MTG-Jamendo genre model was trained on that dataset, so score only tracks
+from its test split: pass `data/splits/split-0/autotagging_genre-test.tsv` as
+the genre annotations.
+
 Tests that need the real models are skipped unless they are found in
 `~/.local/share/fooyin/genretagger/models` or in the directory named by
 `GENRETAGGER_MODELS`. After a change to the genre mapping

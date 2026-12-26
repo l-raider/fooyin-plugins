@@ -131,7 +131,8 @@ QString modelDirectory()
 {
     const QString path = qEnvironmentVariable("GENRETAGGER_MODELS",
                                               QDir::homePath() + u"/.local/share/fooyin/genretagger/models"_s);
-    return QFile::exists(QDir{path}.filePath(QString::fromLatin1(EffnetFile))) ? path : QString{};
+    const auto exists  = [&path](const char* file) { return QFile::exists(QDir{path}.filePath(QString::fromLatin1(file))); };
+    return exists(EffnetFile) && exists(JamendoFile) ? path : QString{};
 }
 
 TEST_P(AudioInputTest, StyleScoresMatchEssentia)
@@ -144,6 +145,8 @@ TEST_P(AudioInputTest, StyleScoresMatchEssentia)
     EffnetClassifier classifier{models, 2};
     const auto scores = classifier.classify(patchesOf(clip(name), 4096), false);
     EXPECT_LT(largestDifference(scores.styles, load<float>(name + u".act_allpatches.f32"_s)), 2e-3F);
+    EXPECT_EQ(scores.tags.size(), 5 * JamendoTagCount);
+    EXPECT_TRUE(std::ranges::all_of(scores.tags, [](float score) { return score >= 0.0F && score <= 1.0F; }));
     EXPECT_TRUE(scores.moods.empty());
 }
 
@@ -188,11 +191,16 @@ TEST(ScoreAverage, IgnoresSilenceAtBothEnds)
             for(size_t i{start}; i < std::min(start + batch, loud.size()); ++i) {
                 patches.insert(patches.end(), PatchSize, loud[i] ? 1.0F : 0.0F);
                 scores.styles.push_back(static_cast<float>(i + 1));
+                scores.tags.push_back(static_cast<float>(i + 1) * 2.0F);
                 scores.moods.push_back(0.5F);
             }
             sums.add(patches, scores);
         }
-        return sums.hasSound() ? sums.result().styles.at(0) : -1.0F;
+        if(!sums.hasSound()) {
+            return -1.0F;
+        }
+        EXPECT_FLOAT_EQ(sums.result().tags.at(0), 2.0F * sums.result().styles.at(0));
+        return sums.result().styles.at(0);
     };
     for(const size_t batch : {1, 2, 64}) {
         EXPECT_FLOAT_EQ(average({0, 0, 1, 1, 0}, batch), 3.5F);

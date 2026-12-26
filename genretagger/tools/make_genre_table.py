@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generates src/genre/genretable.cpp: the MusicBrainz genre names with capitals,
-and the genre of every Discogs style the models know.
+the genre of every Discogs style the models know, and which tags of the
+MTG-Jamendo genre model support it.
 
 Run it after changing a file in tools/genretable/ or the MusicBrainz list
 (https://musicbrainz.org/ws/2/genre/all?fmt=txt), and check the difference.
@@ -51,6 +52,18 @@ def quoted(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def table(name):
+    """The rows of a file in tools/genretable/, without comments."""
+    lines = (TABLE / name).read_text(encoding="utf-8").splitlines()
+    return [line.split("\t") for line in lines if not line.startswith("#")]
+
+
+def supports(name, label):
+    """True when @p name is the parent or the style of @p label, or the style ends with it: "Metal", "Heavy Metal"."""
+    parent, style = label.split("---")
+    return name in (parent, style) or style.endswith(" " + name)
+
+
 def main():
     names = MUSICBRAINZ.read_text(encoding="utf-8").splitlines()
     by_name = {name: capitalised(name) for name in names}
@@ -70,6 +83,13 @@ def main():
     labels = sorted(set(effnet) | set((TABLE / "maest-labels.txt").read_text(encoding="utf-8").splitlines()))
     assert not set(manual) - set(labels)
 
+    broad = {}
+    for parent, genre, *styles in table("broad.tsv"):
+        for style in styles[0].split("; ") if styles else ["*"]:
+            assert style == "*" or f"{parent}---{style}" in labels, style
+            broad[f"{parent}---{style}"] = by_name[genre.lower()]
+    tags = [(int(output), float(usual), names.split("; ")) for _, output, usual, names in table("jamendo.tsv")]
+
     rows = []
     for label in labels:
         style = label.split("---")[1]
@@ -83,8 +103,10 @@ def main():
         elif style.endswith("Techno") or style in MORE_TECHNO:
             family = "Techno"
         output = effnet.index(label) if label in effnet else -1
-        cells = [quoted(text) for text in [style, *genres]]
-        rows.append(f"    {{{', '.join(cells)}, StyleFamily::{family}, {output}}},")
+        broad_genre = broad.get(label, broad.get(label.split("---")[0] + "---*", "")) if genres[0] else ""
+        mask = sum(1 << i for i, tag in enumerate(tags) if any(supports(name, label) for name in tag[2]))
+        cells = [quoted(text) for text in [style, *genres, broad_genre]]
+        rows.append(f"    {{{', '.join(cells)}, StyleFamily::{family}, {output}, {mask:#x}}},")
 
     licence = (ROOT / "src/genretaggerstyle.h").read_text(encoding="utf-8").split("*/")[0] + "*/"
     OUTPUT.write_text(
@@ -105,9 +127,15 @@ constexpr const char* GenreNames[] = {{
 {chr(10).join(f"    {quoted(by_name[name])}," for name in names)}
 }};
 
-// Style, genre, genre if it sounds like house, genre if it sounds like techno, family, output of Discogs-EffNet.
+// Style, genre, genre if it sounds like house, genre if it sounds like techno, broad genre, family,
+// output of Discogs-EffNet, supporting tags of JamendoTags.
 constexpr StyleRow StyleRows[] = {{
 {chr(10).join(rows)}
+}};
+
+// Output of the MTG-Jamendo genre model, usual score.
+constexpr JamendoTag JamendoTags[] = {{
+{chr(10).join(f"    {{{output}, {usual}F}}," for output, usual, _ in tags)}
 }};
 
 // clang-format on
@@ -122,6 +150,11 @@ std::span<const char* const> genreNameTable()
 std::span<const StyleRow> styleTable()
 {{
     return StyleRows;
+}}
+
+std::span<const JamendoTag> jamendoTagTable()
+{{
+    return JamendoTags;
 }}
 
 }} // namespace Fooyin::GenreTagger

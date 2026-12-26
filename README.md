@@ -141,8 +141,8 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 - Listens to the selected tracks and suggests genre, style and mood, accessible via **right-click → Utilities → Genre Tagger…**.
 - Writes them to the standard tags. Genres are names that [MusicBrainz](https://musicbrainz.org/genres) lists; styles are the names of [Discogs](https://www.discogs.com).
 - Results window in the same style as the Key Analyzer, with the new and the stored value of every tag side by side. Double-click a value to change it, or right-click to pick another suggestion. **Clear** leaves a tag as it is in the file; it never deletes one.
-- Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (18 MB, and 2.6 MB for mood). The download window and the settings show the folder; click it to open it.
-- Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, the minimum scores, what to do with existing tags, and the number of threads.
+- Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (21 MB, and 2.6 MB for mood). The download window and the settings show the folder; click it to open it.
+- Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, broader genres, the minimum scores, what to do with existing tags, and the number of threads.
 
 <a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="54%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="42%"></a>
 
@@ -162,6 +162,8 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 | **Skip tracks that have a genre** | These tracks are not analysed at all, unless a tag is overwritten |
 | **Add** | New values go after the old ones, up to the maximum number. The window shows only the additions |
 
+**Broader genres** (off by default) writes only the kind of music to the genre: `House` instead of `Deep House`, `Metal` instead of `Black Metal`. There are 24 of them, and on electronic music, where neighbouring genres are easily confused, they are right far more often. The style keeps the exact name.
+
 Good to know:
 
 - What you change by hand is always written, whatever the choice.
@@ -175,18 +177,21 @@ Good to know:
 
 #### How genre, style and mood are found
 
-[Discogs-EffNet](https://essentia.upf.edu/models.html) gives each 2-second piece of a track a score for 400 Discogs styles. The averages decide: the best two genres and the best four styles are used, if their scores reach a minimum (0.10 on a scale from 0 to 1; the settings can change it, also for every mood). Each Discogs style has a fixed MusicBrainz genre, for example `Prog Rock` → `Progressive Rock`. Where MusicBrainz has no such genre, a broader one is used (`Bayou Funk` → `Funk`) or none (`Soundtrack`). `Acid`, `Ghetto`, `Minimal` and `Tribal` become a house or a techno genre, depending on which of the two scores higher.
+[Discogs-EffNet](https://essentia.upf.edu/models.html) gives each 2-second piece of a track a score for 400 Discogs styles. A small second model, trained on the genre tags of MTG-Jamendo, runs on its output. It knows fewer genres but tells kinds of music apart better: styles gain when it hears their kind of music more than usual. The averages over the track decide: the best two genres and the best four styles are used, if their scores reach a minimum (0.10 on a scale from 0 to 1; the settings can change it, also for every mood). Each Discogs style has a fixed MusicBrainz genre, for example `Prog Rock` → `Progressive Rock`. Where MusicBrainz has no such genre, a broader one is used (`Bayou Funk` → `Funk`) or none (`Soundtrack`). `Acid`, `Ghetto`, `Minimal` and `Tribal` become a house or a techno genre, depending on which of the two scores higher.
 
 Five small models that run on the output of Discogs-EffNet each answer one question: happy, sad, aggressive, relaxed, party? At most two moods are used, and never two that contradict each other. **Treat moods as a suggestion**: they are subjective, these models were trained on a few hundred tracks each, and the result is one answer for the whole track.
 
 Measured with `genretagger/tools/genretagger_bench`:
 
-| | [MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), all kinds of music (504 tracks) | [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset), electronic music (272 previews) |
+| | [MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), all kinds of music (233 tracks not used for training) | [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset), electronic music (537 previews) |
 |---|---|---|
-| Best style is right | 62.5% | 52% |
-| One of the best two is right | 72% | 66% |
-| One of the best five is right | 87% | 92% |
-| Tracks with a style above the minimum | 94% | 99.6% |
+| Best style is right | 66% (Discogs-EffNet alone: 61%) | 54% (51%) |
+| One of the best two is right | 72% | 72% |
+| One of the best five is right | 84% | 94% |
+| Tracks with a style above the minimum | 93% | 99.6% |
+| Best genre is right with **Broader genres** | 62% ¹ | 87% |
+
+¹ Counted more strictly than the styles: on a track tagged as pop, the style `Pop Rock` is right, but its broad genre `Rock` is not.
 
 On MTG-Jamendo "right" means the broad kind of music (rock, jazz, house…), on GiantSteps the Beatport genre, where neighbours such as house, deep house and tech house are easily confused. So check the results; the right one is usually among the five suggestions in the context menu.
 
@@ -205,7 +210,7 @@ A two-minute track takes about 0.25 s with 8 threads of a Ryzen 9 3900X, includi
 #### Third-party code and models
 
 - [ONNX Runtime](https://onnxruntime.ai) 1.32 (MIT), built into the plugin. Its licence and third-party notices are shown by **Licences…** in the settings.
-- Discogs-EffNet and the mood models by the [Music Technology Group](https://www.upf.edu/web/mtg), Universitat Pompeu Fabra: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **for non-commercial use only**. They are not part of the plugin; it downloads them from essentia.upf.edu.
+- Discogs-EffNet, the MTG-Jamendo genre model and the mood models by the [Music Technology Group](https://www.upf.edu/web/mtg), Universitat Pompeu Fabra: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **for non-commercial use only**. They are not part of the plugin; it downloads them from essentia.upf.edu.
 - The genre list is from MusicBrainz (CC0), 26 December 2026.
 - The spectrogram follows [Essentia](https://essentia.upf.edu); its test data comes from NoShitTunes (CC0).
 

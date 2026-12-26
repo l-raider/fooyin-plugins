@@ -76,6 +76,7 @@ private:
     std::array<QDoubleSpinBox*, BasicMoods.size()> m_moodMinimums{};
     QDoubleSpinBox* m_styleMinimum{nullptr};
     PerField<QCheckBox*> m_overwrite;
+    QCheckBox* m_broaderGenres{nullptr};
     QComboBox* m_existingTags;
 
     QCheckBox* m_autoConcurrency;

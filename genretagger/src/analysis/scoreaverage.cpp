@@ -49,6 +49,7 @@ void ScoreAverage::add(std::span<const float> patches, const PatchScores& scores
         return;
     }
     const std::size_t styles = scores.styles.size() / count;
+    const std::size_t tags   = scores.tags.size() / count;
     const std::size_t moods  = scores.moods.size() / count;
     for(std::size_t i{0}; i < count; ++i) {
         const auto patch  = patches.subspan(i * PatchSize, PatchSize);
@@ -59,12 +60,14 @@ void ScoreAverage::add(std::span<const float> patches, const PatchScores& scores
         if(!silent && m_silent.count > 0) {
             m_total.count += m_silent.count;
             addTo<double>(m_total.styles, m_silent.styles);
+            addTo<double>(m_total.tags, m_silent.tags);
             addTo<double>(m_total.moods, m_silent.moods);
             m_silent = {};
         }
         Sums& sums = silent ? m_silent : m_total;
         ++sums.count;
         addTo<float>(sums.styles, std::span{scores.styles}.subspan(i * styles, styles));
+        addTo<float>(sums.tags, std::span{scores.tags}.subspan(i * tags, tags));
         addTo<float>(sums.moods, std::span{scores.moods}.subspan(i * moods, moods));
     }
 }
@@ -83,7 +86,7 @@ PatchScores ScoreAverage::result() const
         });
         return values;
     };
-    return {.styles = average(m_total.styles), .moods = average(m_total.moods)};
+    return {.styles = average(m_total.styles), .tags = average(m_total.tags), .moods = average(m_total.moods)};
 }
 
 } // namespace Fooyin::GenreTagger

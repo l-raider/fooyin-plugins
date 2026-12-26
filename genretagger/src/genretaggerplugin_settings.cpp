@@ -226,6 +226,16 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
         ++line;
     }
 
+    m_broaderGenres = new QCheckBox(tr("Broader genres (House instead of Deep House)"), this);
+    m_broaderGenres->setObjectName(u"broaderGenres"_s);
+    m_broaderGenres->setToolTip(tr("Names only the kind of music, such as House, Metal or Jazz, which is right more "
+                                   "often. The style keeps the exact name. Used from the next analysis on."));
+    m_broaderGenres->setChecked(settings.broaderGenres);
+    m_broaderGenres->setEnabled(settings.fields[Field::Genre]);
+    QObject::connect(m_fields[Field::Genre], &QCheckBox::toggled, m_broaderGenres, &QCheckBox::setEnabled);
+    layout->addWidget(m_broaderGenres, line, 0, 1, 3);
+    ++line;
+
     m_existingTags->setObjectName(u"existingTags"_s);
     const auto addChoice = [this](const QString& text, ExistingTags choice, const QString& hint) {
         m_existingTags->addItem(text, static_cast<int>(choice));
@@ -374,7 +384,8 @@ void GenreTaggerSettingsDialog::accept()
         settings.limits[field]    = m_limits[field]->value();
         settings.overwrite[field] = m_overwrite[field]->isChecked();
     }
-    settings.styleMinimum = static_cast<float>(m_styleMinimum->value());
+    settings.broaderGenres = m_broaderGenres->isChecked();
+    settings.styleMinimum  = static_cast<float>(m_styleMinimum->value());
     for(size_t i{0}; i < BasicMoods.size(); ++i) {
         settings.moodMinimums.at(i) = static_cast<float>(m_moodMinimums.at(i)->value());
     }

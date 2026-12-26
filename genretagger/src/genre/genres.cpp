@@ -25,7 +25,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 using namespace Qt::StringLiterals;
@@ -38,6 +41,11 @@ namespace {
 constexpr qsizetype RankingSize = 20;
 //! House and techno count as "close" unless one scores this many times the other.
 constexpr float ClearLead = 1.25F;
+/*!
+ * How much the MTG-Jamendo genre model counts next to Discogs-EffNet. On
+ * music it was not trained on, 0.5 to 1 gave the best results.
+ */
+constexpr float JamendoWeight = 0.75F;
 
 //! The rows of the table in the order of the model's output.
 const std::vector<const StyleRow*>& effnetRows()
@@ -71,6 +79,13 @@ float familyScore(std::span<const float> scores, StyleFamily family)
         }
     }
     return best;
+}
+
+float logit(float score)
+{
+    constexpr float Smallest = 1e-6F;
+    const float inside       = std::clamp(score, Smallest, 1.0F - Smallest);
+    return std::log(inside / (1.0F - inside));
 }
 
 //! Adds @p name unless it is there already: with a higher score, as names are added in order.
@@ -159,6 +174,41 @@ bool isSameGenre(const QString& genre, const QString& stored)
     return key == storedKey || targets.value(storedKey).contains(key);
 }
 
+std::vector<float> withJamendoTags(std::span<const float> styles, std::span<const float> tags)
+{
+    std::vector<float> result(styles.begin(), styles.end());
+    const auto table = jamendoTagTable();
+    if(styles.size() != EffnetStyleCount || tags.size() != JamendoTagCount) {
+        return result;
+    }
+
+    // How much more than usual the best of its tags speaks for each style.
+    std::vector<std::optional<float>> support(styles.size());
+    std::vector<float> known;
+    for(std::size_t i{0}; i < styles.size(); ++i) {
+        for(std::size_t t{0}; t < table.size(); ++t) {
+            if((effnetRows()[i]->jamendoTags >> t & 1U) != 0) {
+                const float more = logit(tags[static_cast<std::size_t>(table[t].output)]) - table[t].usualScore;
+                support[i]       = std::max(support[i].value_or(more), more);
+            }
+        }
+        if(support[i]) {
+            known.push_back(*support[i]);
+        }
+    }
+    // Styles without a tag neither gain nor lose.
+    const auto middle = known.begin() + static_cast<std::ptrdiff_t>(known.size() / 2);
+    std::ranges::nth_element(known, middle);
+
+    std::ranges::transform(styles, support, result.begin(), [neutral = *middle](float score, const auto& more) {
+        return logit(score) + JamendoWeight * more.value_or(neutral);
+    });
+    const float shift = logit(std::ranges::max(styles)) - std::ranges::max(result);
+    std::ranges::transform(result, result.begin(),
+                           [shift](float score) { return 1.0F / (1.0F + std::exp(-(score + shift))); });
+    return result;
+}
+
 ScoredNames rankStyles(std::span<const float> scores, float minimum)
 {
     ScoredNames names;
@@ -168,7 +218,7 @@ ScoredNames rankStyles(std::span<const float> scores, float minimum)
     return names;
 }
 
-ScoredNames rankGenres(std::span<const float> scores, float minimum)
+ScoredNames rankGenres(std::span<const float> scores, float minimum, bool broader)
 {
     const float house  = familyScore(scores, StyleFamily::House);
     const float techno = familyScore(scores, StyleFamily::Techno);
@@ -176,12 +226,12 @@ ScoredNames rankGenres(std::span<const float> scores, float minimum)
     ScoredNames names;
     for(const std::size_t i : byScore(scores)) {
         const StyleRow& row = *effnetRows()[i];
-        const char* genre   = row.genre;
+        const char* genre   = broader ? row.broadGenre : row.genre;
         if(*row.houseGenre != '\0' && house >= minimum && house >= techno * ClearLead) {
-            genre = row.houseGenre;
+            genre = broader ? "House" : row.houseGenre;
         }
         else if(*row.technoGenre != '\0' && techno >= minimum && techno >= house * ClearLead) {
-            genre = row.technoGenre;
+            genre = broader ? "Techno" : row.technoGenre;
         }
         add(names, QString::fromUtf8(genre), scores[i], minimum);
     }

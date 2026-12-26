@@ -38,13 +38,24 @@ struct StyleRow
     const char* genre;        ///< Empty when it is no genre, such as "Soundtrack"
     const char* houseGenre;   ///< Used instead when the track sounds more like house; mostly empty
     const char* technoGenre;  ///< Used instead when the track sounds more like techno; mostly empty
+    const char* broadGenre;   ///< The kind of music, such as "House" or "Metal"; empty when it has none
     StyleFamily family;
     int effnetOutput;         ///< Position in the output of Discogs-EffNet, -1 when it does not know the style
+    uint32_t jamendoTags;     ///< One bit for each row of jamendoTagTable() that speaks for this style
+};
+
+//! One tag of the MTG-Jamendo genre model.
+struct JamendoTag
+{
+    int output;       ///< Position in the output of the model
+    float usualScore; ///< Average on all kinds of music, as a logit
 };
 
 //! All MusicBrainz genres, written with capitals.
 [[nodiscard]] std::span<const char* const> genreNameTable();
 //! The styles of Discogs-EffNet and MAEST. Some names occur twice, under two parents.
 [[nodiscard]] std::span<const StyleRow> styleTable();
+//! The tags of the MTG-Jamendo genre model that are used.
+[[nodiscard]] std::span<const JamendoTag> jamendoTagTable();
 
 } // namespace Fooyin::GenreTagger

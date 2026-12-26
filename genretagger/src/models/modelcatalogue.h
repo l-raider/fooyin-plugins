@@ -29,7 +29,7 @@ namespace Fooyin::GenreTagger {
 //! Models that are downloaded and deleted together.
 enum class ModelPack : uint8_t
 {
-    Effnet,     ///< Discogs-EffNet: genre and style, and the input of the mood models
+    Effnet,     ///< Discogs-EffNet and the MTG-Jamendo genre model: genre and style, and the input of the mood models
     BasicMoods, ///< The five yes/no mood models
 };
 

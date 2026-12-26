@@ -66,6 +66,11 @@ PatchScores EffnetClassifier::classify(std::span<const float> patches, bool with
         m_effnet.emplace(directory.filePath(QString::fromLatin1(EffnetFile)), "melspectrogram",
                          std::vector<std::string>{"activations", "embeddings"}, m_threads);
     }
+    if(!m_jamendo) {
+        // Tiny, as the mood models.
+        m_jamendo.emplace(directory.filePath(QString::fromLatin1(JamendoFile)), "embeddings",
+                          std::vector<std::string>{"activations"}, 1);
+    }
     if(withMoods && m_moods.empty()) {
         std::vector<OnnxModel> models;
         for(const MoodModel& mood : BasicMoods) {
@@ -80,7 +85,10 @@ PatchScores EffnetClassifier::classify(std::span<const float> patches, bool with
     auto output     = m_effnet->run(patches.first(count * PatchSize), std::array<int64_t, 3>{rows, PatchFrames, MelBands},
                                     std::array<std::size_t, 2>{EffnetStyleCount, EmbeddingSize});
 
-    PatchScores scores{.styles = std::move(output[0]), .moods = {}};
+    auto tags = m_jamendo->run(output[1], std::array<int64_t, 2>{rows, EmbeddingSize},
+                               std::array<std::size_t, 1>{JamendoTagCount});
+
+    PatchScores scores{.styles = std::move(output[0]), .tags = std::move(tags[0]), .moods = {}};
     if(withMoods) {
         scores.moods.resize(count * BasicMoods.size());
         for(std::size_t m{0}; m < BasicMoods.size(); ++m) {

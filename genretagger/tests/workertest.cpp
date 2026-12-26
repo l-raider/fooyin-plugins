@@ -148,6 +148,14 @@ TEST_F(WorkerTest, MinimumScoresDecideWhatIsClear)
     EXPECT_TRUE(std::ranges::none_of(result.suggestions[Field::Mood], &ScoredName::clear));
 }
 
+TEST_F(WorkerTest, BroaderGenresLeaveTheStyleAlone)
+{
+    const Track track = makeTrack(write(u"a.fbraw"_s, noise(Rate, 5.0)), 5000);
+    const auto result = analyse(track, {.broaderGenres = true});
+    EXPECT_EQ(changeOf(result, Field::Genre, {}).shown, (QStringList{u"House"_s, u"Rock"_s}));
+    EXPECT_EQ(changeOf(result, Field::Style, {}).shown, (QStringList{u"Deep House"_s, u"House"_s, u"Prog Rock"_s}));
+}
+
 TEST_F(WorkerTest, LongTracksAreAnalysedInBatches)
 {
     constexpr double Seconds = 150.0;

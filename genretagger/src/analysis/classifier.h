@@ -28,6 +28,7 @@ namespace Fooyin::GenreTagger {
 struct PatchScores
 {
     std::vector<float> styles; ///< EffnetStyleCount values per patch
+    std::vector<float> tags;   ///< JamendoTagCount values per patch
     std::vector<float> moods;  ///< BasicMoods.size() values per patch; empty when not asked for
 };
 
