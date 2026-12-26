@@ -23,6 +23,7 @@
 
 #include <core/coresettings.h>
 
+#include <QByteArray>
 #include <QString>
 #include <QThread>
 #include <QVariant>
@@ -38,19 +39,24 @@ constexpr PerField<const char*> SettingWriteField{"GenreTagger/WriteGenre", "Gen
                                                   "GenreTagger/WriteMood"};
 constexpr PerField<const char*> SettingLimit{"GenreTagger/MaximumGenres", "GenreTagger/MaximumStyles",
                                              "GenreTagger/MaximumMoods"};
-constexpr auto SettingStrictness       = "GenreTagger/Strictness";
+constexpr auto SettingStyleMinimum     = "GenreTagger/MinimumStyleScore";
+constexpr auto SettingMoodMinimum      = "GenreTagger/MinimumMoodScore"; ///< Followed by the name of the mood
+constexpr auto SettingOverwrite        = "GenreTagger/OverwriteExisting";
 constexpr auto SettingExistingTags     = "GenreTagger/ExistingTags";
 constexpr auto SettingConcurrencyAuto  = "GenreTagger/ConcurrencyAuto";
 constexpr auto SettingConcurrencyCount = "GenreTagger/ConcurrencyCount";
 
 constexpr PerField<int> DefaultLimit{2, 4, 2};
 constexpr PerField<int> MaximumLimit{5, 10, 5};
-//! Strictness goes from -MaximumStrictness (looser) to MaximumStrictness (stricter).
-constexpr int MaximumStrictness = 2;
+//! The minimum scores the settings allow, on the models' scale from 0 to 1.
+constexpr double LowestMinimum  = 0.01;
+constexpr double HighestMinimum = 0.99;
+
+using MoodMinimums = std::array<float, BasicMoods.size()>;
 
 /*!
- * Minimum score of a genre or style with the normal strictness. On MTG-Jamendo
- * more than half of the styles above it are right, and 94% of the tracks get one.
+ * Default minimum score of a genre or style. On MTG-Jamendo more than half of
+ * the styles above it are right, and 94% of the tracks get one.
  */
 constexpr float StyleMinimum = 0.1F;
 
@@ -60,13 +66,11 @@ inline int maximumThreadCount()
     return std::max(1, QThread::idealThreadCount());
 }
 
-//! @p minimum for another strictness; always above 0 and below 1.
-inline float adjustedMinimum(float minimum, int strictness)
+inline MoodMinimums defaultMoodMinimums()
 {
-    // On the scale the models work on internally, where scores near 0 and 1 are spread out.
-    constexpr float Step = 0.5F;
-    const float logit    = std::log(minimum / (1.0F - minimum)) + Step * static_cast<float>(strictness);
-    return 1.0F / (1.0F + std::exp(-logit));
+    MoodMinimums minimums{};
+    std::ranges::transform(BasicMoods, minimums.begin(), &MoodModel::minimum);
+    return minimums;
 }
 
 //! Single source of truth for the plugin's persisted settings.
@@ -74,8 +78,10 @@ struct GenreTaggerSettings
 {
     PerField<bool> fields{true, true, true}; ///< Which tags to fill
     PerField<int> limits{DefaultLimit};      ///< The most values per tag
-    int strictness{0};
-    ExistingTags existingTags{ExistingTags::FillIn};
+    float styleMinimum{StyleMinimum};        ///< Lowest score for a genre or style to be used
+    MoodMinimums moodMinimums{defaultMoodMinimums()};
+    bool overwrite{false};                           ///< Replace existing tags, whatever existingTags says
+    ExistingTags existingTags{ExistingTags::FillIn}; ///< Never Replace; see existingTagsMode()
     bool concurrencyAuto{true};
     int concurrencyCount{maximumThreadCount()};
 
@@ -92,9 +98,21 @@ struct GenreTaggerSettings
             result.limits[field]
                 = std::clamp(value(SettingLimit[field], DefaultLimit[field]).toInt(), 1, MaximumLimit[field]);
         }
-        result.strictness = std::clamp(value(SettingStrictness, 0).toInt(), -MaximumStrictness, MaximumStrictness);
+        const auto minimum = [&value](const QByteArray& key, float fallback) {
+            bool ok{false};
+            const double stored = value(key.constData(), fallback).toDouble(&ok);
+            return ok && std::isfinite(stored)
+                     ? static_cast<float>(std::clamp(stored, LowestMinimum, HighestMinimum))
+                     : fallback;
+        };
+        result.styleMinimum = minimum(SettingStyleMinimum, StyleMinimum);
+        for(size_t i{0}; i < BasicMoods.size(); ++i) {
+            result.moodMinimums.at(i) = minimum(moodMinimumKey(i), BasicMoods.at(i).minimum);
+        }
+        result.overwrite   = value(SettingOverwrite, false).toBool();
         const int existing = value(SettingExistingTags, 0).toInt();
-        if(existing > 0 && existing <= static_cast<int>(ExistingTags::Add)) {
+        if(existing == static_cast<int>(ExistingTags::SkipWithGenre)
+           || existing == static_cast<int>(ExistingTags::Add)) {
             result.existingTags = static_cast<ExistingTags>(existing);
         }
         result.concurrencyAuto  = value(SettingConcurrencyAuto, true).toBool();
@@ -110,7 +128,11 @@ struct GenreTaggerSettings
             settings.setValue(QLatin1String{SettingWriteField[field]}, fields[field]);
             settings.setValue(QLatin1String{SettingLimit[field]}, limits[field]);
         }
-        settings.setValue(QLatin1String{SettingStrictness}, strictness);
+        settings.setValue(QLatin1String{SettingStyleMinimum}, styleMinimum);
+        for(size_t i{0}; i < BasicMoods.size(); ++i) {
+            settings.setValue(QLatin1String{moodMinimumKey(i)}, moodMinimums.at(i));
+        }
+        settings.setValue(QLatin1String{SettingOverwrite}, overwrite);
         settings.setValue(QLatin1String{SettingExistingTags}, static_cast<int>(existingTags));
         settings.setValue(QLatin1String{SettingConcurrencyAuto}, concurrencyAuto);
         settings.setValue(QLatin1String{SettingConcurrencyCount}, concurrencyCount);
@@ -122,18 +144,15 @@ struct GenreTaggerSettings
         return concurrencyAuto ? maximumThreadCount() : std::clamp(concurrencyCount, 1, maximumThreadCount());
     }
 
-    [[nodiscard]] float styleMinimum() const
+    //! What a scan does with tags that are there already.
+    [[nodiscard]] ExistingTags existingTagsMode() const
     {
-        return adjustedMinimum(StyleMinimum, strictness);
+        return overwrite ? ExistingTags::Replace : existingTags;
     }
 
-    [[nodiscard]] std::array<float, BasicMoods.size()> moodMinimums() const
+    static QByteArray moodMinimumKey(size_t mood)
     {
-        std::array<float, BasicMoods.size()> minimums{};
-        std::ranges::transform(BasicMoods, minimums.begin(), [this](const MoodModel& mood) {
-            return adjustedMinimum(mood.minimum, strictness);
-        });
-        return minimums;
+        return QByteArray{SettingMoodMinimum} + BasicMoods.at(mood).name;
     }
 };
 

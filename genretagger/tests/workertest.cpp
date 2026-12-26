@@ -129,18 +129,23 @@ TEST_F(WorkerTest, LeavesOutWhatIsSwitchedOffOrCannotBeStored)
     EXPECT_TRUE(canStore(Track{u"/music/a.mp3"_s}, Field::Style));
 }
 
-TEST_F(WorkerTest, StrictnessChangesWhatIsClear)
+TEST_F(WorkerTest, MinimumScoresDecideWhatIsClear)
 {
     const Track track  = makeTrack(write(u"a.fbraw"_s, noise(Rate, 5.0)), 5000);
-    const auto clearOf = [&](int strictness) {
-        const auto result = analyse(track, {.strictness = strictness});
+    const auto clearOf = [&](float minimum) {
+        const auto result = analyse(track, {.styleMinimum = minimum});
         return std::ranges::count_if(result.suggestions[Field::Style], &ScoredName::clear);
     };
     m_classifier->styles[styleOutput("Trance")] = 0.12F;
     m_classifier->styles[styleOutput("Dub")]    = 0.07F;
-    EXPECT_EQ(clearOf(0), 4);
-    EXPECT_EQ(clearOf(MaximumStrictness), 3);
-    EXPECT_EQ(clearOf(-MaximumStrictness), 5);
+    EXPECT_EQ(clearOf(StyleMinimum), 4);
+    EXPECT_EQ(clearOf(0.13F), 3);
+    EXPECT_EQ(clearOf(0.07F), 5) << "reaching it is enough";
+
+    MoodMinimums moods = defaultMoodMinimums();
+    moods.fill(0.99F);
+    const auto result = analyse(track, {.moodMinimums = moods});
+    EXPECT_TRUE(std::ranges::none_of(result.suggestions[Field::Mood], &ScoredName::clear));
 }
 
 TEST_F(WorkerTest, LongTracksAreAnalysedInBatches)
@@ -165,7 +170,7 @@ TEST_F(WorkerTest, SkipsTracksWithNothingToFillIn)
     const auto skipped = analyse(track);
     EXPECT_EQ(skipped.status, GenreResult::Status::Skipped);
     EXPECT_EQ(skipped.stored, (PerField<QStringList>{{u"Rock"_s}, {u"Rock"_s}, {u"Happy"_s}}));
-    EXPECT_EQ(analyse(track, {.existingTags = ExistingTags::Replace}).status, GenreResult::Status::Analysed);
+    EXPECT_EQ(analyse(track, {.overwrite = true}).status, GenreResult::Status::Analysed);
 }
 
 TEST_F(WorkerTest, SegmentsAreAnalysedWithinTheirBoundsForViewingOnly)

@@ -141,10 +141,10 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 - Listens to the selected tracks and suggests genre, style and mood, accessible via **right-click → Utilities → Genre Tagger…**.
 - Writes them to the standard tags. Genres are names that [MusicBrainz](https://musicbrainz.org/genres) lists; styles are the names of [Discogs](https://www.discogs.com).
 - Results window in the same style as the Key Analyzer, with the new and the stored value of every tag side by side. Double-click a value to change it, or right-click to pick another suggestion. **Clear** leaves a tag as it is in the file; it never deletes one.
-- Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (18 MB, and 2.6 MB for mood).
-- Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, how strict to be, what to do with existing tags, and the number of threads.
+- Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (18 MB, and 2.6 MB for mood). The download window and the settings show the folder; click it to open it.
+- Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, the minimum scores, what to do with existing tags, and the number of threads.
 
-<a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="66%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="30%"></a>
+<a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="54%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="42%"></a>
 
 #### Which tags are written
 
@@ -154,13 +154,12 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 | Style | `TXXX:STYLE` | `STYLE` | `----:com.apple.iTunes:STYLE` | No |
 | Mood | `TMOO` | `MOOD` | `----:com.apple.iTunes:MOOD` | No |
 
-**Existing tags** decides what happens to tags that have a value:
+Turn on **Overwrite existing tags**, in the results window or in the settings, to replace tags that have a value. The table shows the old and the new values before you save. When it is off, the settings offer three ways to treat such tags:
 
 | Choice | Effect |
 |---|---|
 | **Fill in missing tags** (default) | Only empty tags are written. Tracks with nothing missing are not analysed |
 | **Skip tracks that have a genre** | These tracks are not analysed at all |
-| **Replace** | New values replace the old ones |
 | **Add** | New values go after the old ones, up to the maximum number. The window shows only the additions |
 
 Good to know:
@@ -176,7 +175,7 @@ Good to know:
 
 #### How genre, style and mood are found
 
-[Discogs-EffNet](https://essentia.upf.edu/models.html) gives each 2-second piece of a track a score for 400 Discogs styles. The averages decide: the best two genres and the best four styles are used, if their scores reach a minimum. Each Discogs style has a fixed MusicBrainz genre, for example `Prog Rock` → `Progressive Rock`. Where MusicBrainz has no such genre, a broader one is used (`Bayou Funk` → `Funk`) or none (`Soundtrack`). `Acid`, `Ghetto`, `Minimal` and `Tribal` become a house or a techno genre, depending on which of the two scores higher.
+[Discogs-EffNet](https://essentia.upf.edu/models.html) gives each 2-second piece of a track a score for 400 Discogs styles. The averages decide: the best two genres and the best four styles are used, if their scores reach a minimum (0.10 on a scale from 0 to 1; the settings can change it, also for every mood). Each Discogs style has a fixed MusicBrainz genre, for example `Prog Rock` → `Progressive Rock`. Where MusicBrainz has no such genre, a broader one is used (`Bayou Funk` → `Funk`) or none (`Soundtrack`). `Acid`, `Ghetto`, `Minimal` and `Tribal` become a house or a techno genre, depending on which of the two scores higher.
 
 Five small models that run on the output of Discogs-EffNet each answer one question: happy, sad, aggressive, relaxed, party? At most two moods are used, and never two that contradict each other. **Treat moods as a suggestion**: they are subjective, these models were trained on a few hundred tracks each, and the result is one answer for the whole track.
 

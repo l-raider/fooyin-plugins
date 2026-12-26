@@ -20,6 +20,7 @@
 
 #include "testaudio.h"
 #include "testdecoder.h"
+#include "testfilemanager.h"
 
 #include "genretaggerdefs.h"
 #include "genretaggerresults.h"
@@ -28,10 +29,12 @@
 
 #include <gtest/gtest.h>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
@@ -202,6 +205,35 @@ TEST_F(DialogTest, SavesAllFieldsInOneRequest)
     scan(*dialog);
     EXPECT_EQ(m_classifier->calls, 0);
     EXPECT_EQ(cell(*dialog, 0, Column::Status), u"Skipped"_s);
+}
+
+TEST_F(DialogTest, OverwriteCanBeSwitchedInTheWindow)
+{
+    const auto dialog = makeDialog({addFile(u"a.mp3"_s, {{u"Rock"_s}, {}, {}}),
+                                    addFile(u"b.mp3"_s, {{u"Rock"_s}, {u"Rock"_s}, {u"Sad"_s}})});
+    scan(*dialog);
+    // The complete one needs no analysis and is done first, or not: two are worked on at once.
+    const int row = cell(*dialog, 0, Column::Status) == u"Skipped"_s ? 1 : 0;
+    EXPECT_EQ(cell(*dialog, 1 - row, Column::Status), u"Skipped"_s);
+    EXPECT_EQ(cell(*dialog, row, Column::Genre), QString{});
+
+    auto* overwrite = dialog->findChild<QCheckBox*>(u"overwrite"_s);
+    ASSERT_TRUE(overwrite && !overwrite->isChecked());
+    overwrite->click();
+    EXPECT_TRUE(GenreTaggerSettings::load().overwrite);
+    EXPECT_EQ(cell(*dialog, row, Column::Genre), u"Deep House; House"_s) << "at once, without another scan";
+    EXPECT_EQ(cell(*dialog, row, Column::Status), u"Changed"_s);
+    EXPECT_TRUE(dialog->statusText().contains(u"1 skipped track(s)"_s)) << dialog->statusText().toStdString();
+    overwrite->click();
+    EXPECT_EQ(cell(*dialog, row, Column::Genre), QString{});
+
+    // Changed in the settings instead
+    GenreTaggerSettings{.overwrite = true}.save();
+    scan(*dialog);
+    EXPECT_TRUE(overwrite->isChecked());
+    save(*dialog);
+    EXPECT_EQ(library.records[1].genres(), (QStringList{u"Deep House"_s, u"House"_s}));
+    EXPECT_EQ(library.records[2].genres(), (QStringList{u"Deep House"_s, u"House"_s}));
 }
 
 TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
@@ -385,6 +417,15 @@ TEST_F(DialogTest, OffersToDownloadMissingModels)
     EXPECT_FALSE(dialog->isScanning());
     EXPECT_TRUE(question->text().contains(u"Discogs-EffNet"_s));
     EXPECT_TRUE(question->informativeText().contains(u"CC BY-NC-SA 4.0"_s));
+    const QString folder = m_dir.filePath(u"models"_s);
+    EXPECT_TRUE(question->informativeText().contains(folder)) << "says where they go";
+    FileManager manager;
+    for(auto* label : question->findChildren<QLabel*>()) {
+        if(label->text().contains(folder)) {
+            emit label->linkActivated({});
+        }
+    }
+    EXPECT_EQ(manager.opened, QList<QUrl>{QUrl::fromLocalFile(folder)});
     EXPECT_EQ(question->buttons().size(), 2) << "nothing can be done without that model";
     question->button(QMessageBox::Cancel)->click();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);

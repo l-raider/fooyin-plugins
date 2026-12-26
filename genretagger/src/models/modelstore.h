@@ -55,6 +55,11 @@ public:
     [[nodiscard]] const ModelCatalogue& catalogue() const;
     [[nodiscard]] const ModelPackInfo& info(ModelPack pack) const;
 
+    //! Rich text naming the folder of the models as a link, for a label that calls openFolder().
+    [[nodiscard]] QString folderText() const;
+    //! Shows the folder in the file manager; creates it if nothing was downloaded yet.
+    void openFolder() const;
+
     [[nodiscard]] bool isInstalled(ModelPack pack) const;
     [[nodiscard]] bool isDownloading(ModelPack pack) const;
     //! Bytes of @p pack that have been downloaded.

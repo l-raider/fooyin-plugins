@@ -20,6 +20,7 @@
 
 #include "models/modelcatalogue.h"
 #include "rules/fieldchange.h"
+#include "rules/moods.h"
 
 #include <QDialog>
 
@@ -27,6 +28,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QGroupBox;
 class QLabel;
 class QProgressBar;
@@ -61,6 +63,7 @@ private:
 
     QGroupBox* createModelsGroup();
     QGroupBox* createDetectionGroup();
+    QGroupBox* createMinimumsGroup();
     QGroupBox* createConcurrencyGroup();
     void updateModelRow(ModelPack pack);
     void showLicences();
@@ -70,7 +73,9 @@ private:
 
     PerField<QCheckBox*> m_fields;
     PerField<QSpinBox*> m_limits;
-    QSlider* m_strictness;
+    std::array<QDoubleSpinBox*, BasicMoods.size()> m_moodMinimums{};
+    QDoubleSpinBox* m_styleMinimum{nullptr};
+    QCheckBox* m_overwrite;
     QComboBox* m_existingTags;
 
     QCheckBox* m_autoConcurrency;

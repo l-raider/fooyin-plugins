@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "testfilemanager.h"
+
 #include "genretaggerdefs.h"
 #include "genretaggerplugin_settings.h"
 #include "models/modelstore.h"
@@ -25,6 +27,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDoubleSpinBox>
+#include <QFileInfo>
 #include <QLabel>
 #include <QNetworkAccessManager>
 #include <QPlainTextEdit>
@@ -49,7 +53,9 @@ TEST(Settings, Defaults)
     const auto settings = GenreTaggerSettings::load();
     EXPECT_EQ(settings.fields, (PerField<bool>{true, true, true}));
     EXPECT_EQ(settings.limits, (PerField<int>{2, 4, 2}));
-    EXPECT_EQ(settings.strictness, 0);
+    EXPECT_FLOAT_EQ(settings.styleMinimum, 0.1F);
+    EXPECT_EQ(settings.moodMinimums, (MoodMinimums{0.4F, 0.75F, 0.5F, 0.85F, 0.7F}));
+    EXPECT_FALSE(settings.overwrite);
     EXPECT_EQ(settings.existingTags, ExistingTags::FillIn);
     EXPECT_TRUE(settings.concurrencyAuto);
     EXPECT_EQ(settings.threadCount(), maximumThreadCount());
@@ -59,7 +65,9 @@ TEST(Settings, RoundTrip)
 {
     const GenreTaggerSettings settings{.fields           = {false, true, false},
                                        .limits           = {1, 7, 5},
-                                       .strictness       = -1,
+                                       .styleMinimum     = 0.25F,
+                                       .moodMinimums     = {0.1F, 0.2F, 0.3F, 0.4F, 0.99F},
+                                       .overwrite        = true,
                                        .existingTags     = ExistingTags::Add,
                                        .concurrencyAuto  = false,
                                        .concurrencyCount = 1};
@@ -67,7 +75,9 @@ TEST(Settings, RoundTrip)
     const auto loaded = GenreTaggerSettings::load();
     EXPECT_EQ(loaded.fields, settings.fields);
     EXPECT_EQ(loaded.limits, settings.limits);
-    EXPECT_EQ(loaded.strictness, -1);
+    EXPECT_FLOAT_EQ(loaded.styleMinimum, 0.25F);
+    EXPECT_EQ(loaded.moodMinimums, settings.moodMinimums);
+    EXPECT_EQ(loaded.existingTagsMode(), ExistingTags::Replace);
     EXPECT_EQ(loaded.existingTags, ExistingTags::Add);
     EXPECT_FALSE(loaded.concurrencyAuto);
     EXPECT_EQ(loaded.threadCount(), 1);
@@ -81,29 +91,19 @@ TEST(Settings, StoredValuesOutOfRangeAreCorrected)
         store(SettingLimit[field], -1);
         EXPECT_EQ(GenreTaggerSettings::load().limits[field], 1);
     }
-    store(SettingStrictness, 50);
-    EXPECT_EQ(GenreTaggerSettings::load().strictness, MaximumStrictness);
+    store(SettingStyleMinimum, 50);
+    EXPECT_FLOAT_EQ(GenreTaggerSettings::load().styleMinimum, 0.99F);
+    store(SettingStyleMinimum, -1);
+    EXPECT_FLOAT_EQ(GenreTaggerSettings::load().styleMinimum, 0.01F);
+    for(const QVariant& value : {QVariant{u"high"_s}, QVariant{u"nan"_s}}) {
+        store(SettingStyleMinimum, value);
+        EXPECT_FLOAT_EQ(GenreTaggerSettings::load().styleMinimum, StyleMinimum);
+    }
     store(SettingConcurrencyCount, 0);
     EXPECT_EQ(GenreTaggerSettings::load().concurrencyCount, 1);
-    for(const QVariant& value : {QVariant{-1}, QVariant{4}, QVariant{u"Add"_s}}) {
+    for(const QVariant& value : {QVariant{-1}, QVariant{2}, QVariant{4}, QVariant{u"Add"_s}}) {
         store(SettingExistingTags, value);
         EXPECT_EQ(GenreTaggerSettings::load().existingTags, ExistingTags::FillIn) << value.toString().toStdString();
-    }
-}
-
-TEST(Settings, StrictnessMovesTheMinimums)
-{
-    GenreTaggerSettings settings;
-    EXPECT_NEAR(settings.styleMinimum(), StyleMinimum, 1e-6);
-    float previous{0.0F};
-    for(int strictness{-MaximumStrictness}; strictness <= MaximumStrictness; ++strictness) {
-        settings.strictness = strictness;
-        EXPECT_GT(settings.styleMinimum(), previous);
-        previous = settings.styleMinimum();
-        for(const float minimum : settings.moodMinimums()) {
-            EXPECT_GT(minimum, 0.0F);
-            EXPECT_LT(minimum, 1.0F);
-        }
     }
 }
 
@@ -118,8 +118,9 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
 {
     GenreTaggerSettings{.fields           = {true, false, true},
                         .limits           = {3, 5, 1},
-                        .strictness       = 2,
-                        .existingTags     = ExistingTags::Replace,
+                        .styleMinimum     = 0.3F,
+                        .overwrite        = true,
+                        .existingTags     = ExistingTags::Add,
                         .concurrencyAuto  = true,
                         .concurrencyCount = maximumThreadCount()}
         .save();
@@ -129,19 +130,24 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     auto* style      = dialog.findChild<QCheckBox*>(u"style"_s);
     auto* styleLimit = dialog.findChild<QSpinBox*>(u"styleLimit"_s);
     auto* moodLimit  = dialog.findChild<QSpinBox*>(u"moodLimit"_s);
-    auto* strictness = dialog.findChild<QSlider*>(u"strictness"_s);
+    auto* minimum    = dialog.findChild<QDoubleSpinBox*>(u"minimumStyle"_s);
+    auto* sadMinimum = dialog.findChild<QDoubleSpinBox*>(u"minimumSad"_s);
+    auto* overwrite  = dialog.findChild<QCheckBox*>(u"overwrite"_s);
     auto* existing   = dialog.findChild<QComboBox*>(u"existingTags"_s);
     auto* automatic  = dialog.findChild<QCheckBox*>(u"concurrencyAuto"_s);
     auto* threads    = dialog.findChild<QSlider*>(u"concurrencyCount"_s);
-    ASSERT_TRUE(genre && style && styleLimit && moodLimit && strictness && existing && automatic && threads);
+    ASSERT_TRUE(genre && style && styleLimit && moodLimit && minimum && sadMinimum && overwrite && existing && automatic && threads);
 
     EXPECT_TRUE(genre->isChecked());
     EXPECT_FALSE(style->isChecked());
     EXPECT_FALSE(styleLimit->isEnabled());
     EXPECT_EQ(styleLimit->value(), 5);
     EXPECT_EQ(moodLimit->value(), 1);
-    EXPECT_EQ(strictness->value(), 2);
-    EXPECT_EQ(existing->currentText(), u"Replace"_s);
+    EXPECT_NEAR(minimum->value(), 0.3, 1e-6);
+    EXPECT_NEAR(sadMinimum->value(), 0.75, 1e-6);
+    EXPECT_TRUE(overwrite->isChecked());
+    EXPECT_EQ(existing->currentText(), u"Add"_s);
+    EXPECT_FALSE(existing->isEnabled());
     EXPECT_TRUE(automatic->isChecked());
     EXPECT_FALSE(threads->isEnabled());
 
@@ -149,7 +155,11 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     style->setChecked(true);
     EXPECT_TRUE(styleLimit->isEnabled());
     styleLimit->setValue(6);
-    strictness->setValue(-2);
+    dialog.findChild<QPushButton*>(u"minimumDefaults"_s)->click();
+    EXPECT_NEAR(minimum->value(), 0.1, 1e-6);
+    sadMinimum->setValue(0.6);
+    overwrite->setChecked(false);
+    EXPECT_TRUE(existing->isEnabled());
     existing->setCurrentIndex(existing->findData(static_cast<int>(ExistingTags::SkipWithGenre)));
     automatic->setChecked(false);
     EXPECT_TRUE(threads->isEnabled());
@@ -159,10 +169,26 @@ TEST_F(SettingsDialogTest, ShowsAndSavesEverySetting)
     const auto saved = GenreTaggerSettings::load();
     EXPECT_EQ(saved.fields, (PerField<bool>{false, true, true}));
     EXPECT_EQ(saved.limits, (PerField<int>{3, 6, 1}));
-    EXPECT_EQ(saved.strictness, -2);
+    EXPECT_FLOAT_EQ(saved.styleMinimum, 0.1F);
+    EXPECT_EQ(saved.moodMinimums, (MoodMinimums{0.4F, 0.6F, 0.5F, 0.85F, 0.7F}));
+    EXPECT_FALSE(saved.overwrite);
     EXPECT_EQ(saved.existingTags, ExistingTags::SkipWithGenre);
     EXPECT_FALSE(saved.concurrencyAuto);
     EXPECT_EQ(saved.concurrencyCount, 1);
+}
+
+TEST_F(SettingsDialogTest, TheModelFolderCanBeOpened)
+{
+    TestSupport::FileManager manager;
+    const QString path = m_dir.filePath(u"not yet there & more"_s);
+    ModelStore models{path, std::make_shared<QNetworkAccessManager>()};
+    GenreTaggerSettingsDialog dialog{&models};
+    auto* folder = dialog.findChild<QLabel*>(u"modelFolder"_s);
+    ASSERT_NE(folder, nullptr);
+    EXPECT_TRUE(folder->text().contains(path.toHtmlEscaped()));
+    emit folder->linkActivated({});
+    EXPECT_EQ(manager.opened, QList<QUrl>{QUrl::fromLocalFile(path)});
+    EXPECT_TRUE(QFileInfo{path}.isDir());
 }
 
 TEST_F(SettingsDialogTest, ShowsTheLicenceOfOnnxRuntime)

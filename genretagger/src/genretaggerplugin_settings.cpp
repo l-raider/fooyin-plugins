@@ -24,6 +24,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFontDatabase>
 #include <QGridLayout>
@@ -63,7 +64,7 @@ QLabel* wrappedLabel(const QString& text, QWidget* parent)
 GenreTaggerSettingsDialog::GenreTaggerSettingsDialog(ModelStore* models, QWidget* parent)
     : QDialog{parent}
     , m_models{models}
-    , m_strictness{new QSlider(Qt::Horizontal, this)}
+    , m_overwrite{new QCheckBox(tr("Overwrite existing tags"), this)}
     , m_existingTags{new QComboBox(this)}
     , m_autoConcurrency{new QCheckBox(tr("Auto (use all CPU cores)"), this)}
     , m_concurrencySlider{new QSlider(Qt::Horizontal, this)}
@@ -80,11 +81,21 @@ GenreTaggerSettingsDialog::GenreTaggerSettingsDialog(ModelStore* models, QWidget
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, &GenreTaggerSettingsDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, this, &GenreTaggerSettingsDialog::reject);
 
+    // Two columns: one would be too high for a small screen.
+    auto* left = new QVBoxLayout;
+    left->addWidget(createModelsGroup());
+    left->addWidget(createConcurrencyGroup());
+    left->addStretch();
+    auto* right = new QVBoxLayout;
+    right->addWidget(createDetectionGroup());
+    right->addWidget(createMinimumsGroup());
+    right->addStretch();
+    auto* columns = new QHBoxLayout;
+    columns->addLayout(left);
+    columns->addLayout(right);
+
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->addWidget(createModelsGroup());
-    mainLayout->addWidget(createDetectionGroup());
-    mainLayout->addWidget(createConcurrencyGroup());
-    mainLayout->addStretch();
+    mainLayout->addLayout(columns);
     mainLayout->addWidget(buttons);
 }
 
@@ -139,6 +150,11 @@ QGroupBox* GenreTaggerSettingsDialog::createModelsGroup()
         updateModelRow(pack);
     }
     layout->addWidget(wrappedLabel(modelLicenceText(), this), line, 0, 1, 3);
+    ++line;
+    auto* folder = wrappedLabel(m_models->folderText(), this);
+    folder->setObjectName(u"modelFolder"_s);
+    QObject::connect(folder, &QLabel::linkActivated, m_models, &ModelStore::openFolder);
+    layout->addWidget(folder, line, 0, 1, 3);
 
     QObject::connect(m_models, &ModelStore::packChanged, this, &GenreTaggerSettingsDialog::updateModelRow);
     QObject::connect(m_models, &ModelStore::downloadFinished, this, [this](ModelPack pack, const QString& error) {
@@ -203,19 +219,10 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
         ++line;
     }
 
-    m_strictness->setObjectName(u"strictness"_s);
-    m_strictness->setRange(-MaximumStrictness, MaximumStrictness);
-    m_strictness->setPageStep(1);
-    m_strictness->setTickPosition(QSlider::TicksBelow);
-    m_strictness->setTickInterval(1);
-    m_strictness->setValue(settings.strictness);
-    m_strictness->setToolTip(tr("Stricter leaves more tags empty instead of writing a doubtful result."));
-    auto* strictnessRow = new QHBoxLayout;
-    strictnessRow->addWidget(new QLabel(tr("Looser"), this));
-    strictnessRow->addWidget(m_strictness, 1);
-    strictnessRow->addWidget(new QLabel(tr("Stricter"), this));
-    layout->addWidget(new QLabel(tr("Results:"), this), line, 0);
-    layout->addLayout(strictnessRow, line, 1);
+    m_overwrite->setObjectName(u"overwrite"_s);
+    m_overwrite->setChecked(settings.overwrite);
+    m_overwrite->setToolTip(tr("New values replace the old ones. The table shows both before saving."));
+    layout->addWidget(m_overwrite, line, 0, 1, 2);
     ++line;
 
     m_existingTags->setObjectName(u"existingTags"_s);
@@ -227,13 +234,60 @@ QGroupBox* GenreTaggerSettingsDialog::createDetectionGroup()
               tr("Tags with a value are left alone. Tracks with nothing missing are not analysed."));
     addChoice(tr("Skip tracks that have a genre"), ExistingTags::SkipWithGenre,
               tr("These tracks are not analysed, even if the style or mood is missing."));
-    addChoice(tr("Replace"), ExistingTags::Replace,
-              tr("New values replace the old ones. The table shows both before saving."));
     addChoice(tr("Add"), ExistingTags::Add, tr("New values go after the old ones, up to the limits above."));
     m_existingTags->setCurrentIndex(
         std::max(0, m_existingTags->findData(static_cast<int>(settings.existingTags))));
-    layout->addWidget(new QLabel(tr("Existing tags:"), this), line, 0);
+    m_existingTags->setEnabled(!settings.overwrite);
+    QObject::connect(m_overwrite, &QCheckBox::toggled, m_existingTags, &QComboBox::setDisabled);
+    layout->addWidget(new QLabel(tr("Otherwise:"), this), line, 0);
     layout->addWidget(m_existingTags, line, 1);
+    return group;
+}
+
+QGroupBox* GenreTaggerSettingsDialog::createMinimumsGroup()
+{
+    const GenreTaggerSettings settings = GenreTaggerSettings::load();
+
+    auto* group  = new QGroupBox(tr("Minimum Scores"), this);
+    auto* layout = new QGridLayout(group);
+    layout->addWidget(wrappedLabel(tr("The models score every result from 0 (does not fit) to 1 (fits). Only results that "
+                                      "reach the minimum are used: raise it for fewer but surer tags, lower it for more. "
+                                      "Genres and styles score low by nature, so their minimum is low too."),
+                                   this),
+                      0, 0, 1, 4);
+
+    // Two per row
+    int cell{0};
+    const auto addMinimum = [this, layout, &cell](const QString& text, const QString& id, float value) {
+        auto* box = new QDoubleSpinBox(this);
+        box->setObjectName(u"minimum"_s + id);
+        box->setDecimals(2);
+        box->setSingleStep(0.05);
+        box->setRange(LowestMinimum, HighestMinimum);
+        box->setValue(value);
+        const int row    = 1 + cell / 2;
+        const int column = 2 * (cell % 2);
+        layout->addWidget(new QLabel(text, this), row, column);
+        layout->addWidget(box, row, column + 1, Qt::AlignLeft);
+        ++cell;
+        return box;
+    };
+    m_styleMinimum = addMinimum(tr("Genre and style:"), u"Style"_s, settings.styleMinimum);
+    for(size_t i{0}; i < BasicMoods.size(); ++i) {
+        const QString mood   = QString::fromLatin1(BasicMoods.at(i).name);
+        m_moodMinimums.at(i) = addMinimum(tr("Mood %1:").arg(mood), mood, settings.moodMinimums.at(i));
+    }
+
+    auto* defaults = new QPushButton(tr("Restore Defaults"), this);
+    defaults->setObjectName(u"minimumDefaults"_s);
+    defaults->setAutoDefault(false);
+    QObject::connect(defaults, &QPushButton::clicked, this, [this]() {
+        m_styleMinimum->setValue(StyleMinimum);
+        for(size_t i{0}; i < BasicMoods.size(); ++i) {
+            m_moodMinimums.at(i)->setValue(BasicMoods.at(i).minimum);
+        }
+    });
+    layout->addWidget(defaults, 1 + (cell + 1) / 2, 0, 1, 4, Qt::AlignRight);
     return group;
 }
 
@@ -268,9 +322,7 @@ QGroupBox* GenreTaggerSettingsDialog::createConcurrencyGroup()
     auto* layout = new QVBoxLayout(group);
     layout->addWidget(m_autoConcurrency);
     layout->addLayout(sliderRow);
-    layout->addWidget(wrappedLabel(tr("The threads of the model, which analyses one track at a time. That is faster than "
-                                      "several tracks at once."),
-                                   this));
+    layout->addWidget(wrappedLabel(tr("The threads of the model, which analyses one track at a time."), this));
     return group;
 }
 
@@ -308,7 +360,11 @@ void GenreTaggerSettingsDialog::accept()
         settings.fields[field] = m_fields[field]->isChecked();
         settings.limits[field] = m_limits[field]->value();
     }
-    settings.strictness       = m_strictness->value();
+    settings.styleMinimum = static_cast<float>(m_styleMinimum->value());
+    for(size_t i{0}; i < BasicMoods.size(); ++i) {
+        settings.moodMinimums.at(i) = static_cast<float>(m_moodMinimums.at(i)->value());
+    }
+    settings.overwrite        = m_overwrite->isChecked();
     settings.existingTags     = static_cast<ExistingTags>(m_existingTags->currentData().toInt());
     settings.concurrencyAuto  = m_autoConcurrency->isChecked();
     settings.concurrencyCount = m_concurrencySlider->value();

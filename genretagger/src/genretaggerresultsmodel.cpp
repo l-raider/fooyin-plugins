@@ -63,7 +63,7 @@ QString stateDescription(const GenreResult& result)
             return GenreTaggerResultsModel::tr("Saving changes a tag that has a value.");
         case TagState::Unsure:
             return GenreTaggerResultsModel::tr("No result is clear enough. Right-click to pick one of the suggestions, or "
-                                               "choose a looser setting.");
+                                               "lower the minimum score in the settings.");
         case TagState::NotSaved:
             return result.saveError;
         case TagState::Skipped:
@@ -418,6 +418,18 @@ void GenreTaggerResultsModel::toggleValue(int sourceRow, Field field, const QStr
         values.append(name);
     }
     editField(sourceRow, field, values);
+}
+
+void GenreTaggerResultsModel::setExistingTags(ExistingTags existing)
+{
+    if(m_results.isEmpty()) {
+        return;
+    }
+    for(GenreResult& result : m_results) {
+        result.existingTags = existing;
+        updateChanges(result);
+    }
+    emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
 }
 
 SavePlan GenreTaggerResultsModel::savePlan() const

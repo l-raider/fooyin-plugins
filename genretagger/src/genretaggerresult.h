@@ -46,7 +46,7 @@ struct GenreResult
     PerField<QStringList> stored;                ///< What the file has now
     PerField<bool> usable;                       ///< False when switched off, without its model, or not storable
     PerField<bool> saved;                        ///< The stored values were written in this session
-    ExistingTags existingTags{};                 ///< Fixed when the scan starts, as are the limits
+    ExistingTags existingTags{};                 ///< From the scan, or the switch in the window
     PerField<int> limits;
     QString errorString;                         ///< Populated when status == Error
     QString saveError;                           ///< Why the last attempt to save failed

@@ -36,6 +36,7 @@
 #include <functional>
 #include <memory>
 
+class QCheckBox;
 class QCloseEvent;
 class QComboBox;
 class QLabel;
@@ -104,6 +105,8 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    //! Stores the choice and applies it to the results in the table.
+    void setOverwrite(bool overwrite);
     void askForModels(const QList<ModelPack>& missing, const GenreTaggerSettings& settings);
     void downloadModels(const QList<ModelPack>& missing, const GenreTaggerSettings& settings);
     void onModelDownloadFinished(ModelPack pack, const QString& error);
@@ -149,6 +152,7 @@ private:
     QLabel* m_saveInfo;
     QProgressBar* m_progressBar;
     QPushButton* m_analyzeButton;
+    QCheckBox* m_overwrite;
     QComboBox* m_filter;
     QPushButton* m_exportButton;
     QPushButton* m_saveButton;

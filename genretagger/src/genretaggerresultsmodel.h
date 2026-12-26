@@ -111,6 +111,9 @@ public:
     //! Adds @p name to the new values of @p field, or takes it out.
     void toggleValue(int sourceRow, Field field, const QString& name);
 
+    //! Applies another choice for existing tags to all rows. Edits stay.
+    void setExistingTags(ExistingTags existing);
+
     //! The files Save would write.
     [[nodiscard]] SavePlan savePlan() const;
 

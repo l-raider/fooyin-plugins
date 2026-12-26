@@ -26,11 +26,11 @@ genretagger_add_test(test_audioinput audioinputtest.cpp)
 genretagger_add_test(test_genres genrestest.cpp)
 genretagger_add_test(test_fieldchange fieldchangetest.cpp)
 genretagger_add_test(test_modelstore modelstoretest.cpp)
-genretagger_add_test(test_settings settingstest.cpp)
+genretagger_add_test(test_settings settingstest.cpp testfilemanager.h)
 genretagger_add_test(test_worker workertest.cpp testaudio.h testdecoder.h)
 genretagger_add_test(test_genretagwriter genretagwritertest.cpp)
 genretagger_add_test(test_resultsmodel resultsmodeltest.cpp)
-genretagger_add_test(test_dialog dialogtest.cpp testaudio.h testdecoder.h)
+genretagger_add_test(test_dialog dialogtest.cpp testaudio.h testdecoder.h testfilemanager.h)
 
 # Writes real files with fooyin's tag writer. Fooyin does not install the
 # header for it, so this needs the source tree next to this repository.

@@ -145,7 +145,7 @@ GenreResult GenreTaggerWorker::analyse(const Track& track, const GenreTaggerSett
 {
     GenreResult result;
     result.track        = track;
-    result.existingTags = settings.existingTags;
+    result.existingTags = settings.existingTagsMode();
     result.limits       = settings.limits;
 
     const auto failed = [&result](const QString& error) {
@@ -168,7 +168,7 @@ GenreResult GenreTaggerWorker::analyse(const Track& track, const GenreTaggerSett
         result.usable[field] = settings.fields[field] && canStore(track, field);
     }
 
-    if(needsNoAnalysis(result.stored, result.usable, settings.existingTags)) {
+    if(needsNoAnalysis(result.stored, result.usable, settings.existingTagsMode())) {
         result.status = GenreResult::Status::Skipped;
         return result;
     }
@@ -345,13 +345,13 @@ GenreResult GenreTaggerWorker::analyse(const Track& track, const GenreTaggerSett
         return failed(QObject::tr("The model gave invalid scores"));
     }
     if(result.usable[Field::Genre]) {
-        result.suggestions[Field::Genre] = rankGenres(scores.styles, settings.styleMinimum());
+        result.suggestions[Field::Genre] = rankGenres(scores.styles, settings.styleMinimum);
     }
     if(result.usable[Field::Style]) {
-        result.suggestions[Field::Style] = rankStyles(scores.styles, settings.styleMinimum());
+        result.suggestions[Field::Style] = rankStyles(scores.styles, settings.styleMinimum);
     }
     if(result.usable[Field::Mood]) {
-        result.suggestions[Field::Mood] = rankMoods(scores.moods, settings.moodMinimums());
+        result.suggestions[Field::Mood] = rankMoods(scores.moods, settings.moodMinimums);
     }
     return result;
 }

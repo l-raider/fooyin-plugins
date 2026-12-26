@@ -34,7 +34,7 @@ struct MoodModel
     const char* name;           ///< As written to the tag
     const char* file;           ///< File name of the model
     std::size_t positiveOutput; ///< Which of its two outputs means "yes"
-    float minimum;              ///< Minimum score with the normal strictness
+    float minimum;              ///< Default minimum score
 };
 
 // The minimums are from MTG-Jamendo (tools/genretagger_score.py): "Relaxed" says

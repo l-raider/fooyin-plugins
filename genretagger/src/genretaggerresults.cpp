@@ -25,6 +25,7 @@
 #include "tags/genretags.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -42,6 +43,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QUrl>
@@ -90,6 +92,7 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     , m_saveInfo{new QLabel(this)}
     , m_progressBar{new QProgressBar(this)}
     , m_analyzeButton{new QPushButton(tr("&Analyze"), this)}
+    , m_overwrite{new QCheckBox(tr("&Overwrite existing tags"), this)}
     , m_filter{new QComboBox(this)}
     , m_exportButton{new QPushButton(tr("Export to &CSV…"), this)}
     , m_saveButton{new QPushButton(tr("&Save to Tags"), this)}
@@ -117,6 +120,9 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     m_resultsView->horizontalHeader()->setStretchLastSection(true);
     m_resultsView->sortByColumn(std::to_underlying(GenreTaggerResultsModel::Column::Status), Qt::DescendingOrder);
 
+    m_overwrite->setObjectName(u"overwrite"_s);
+    m_overwrite->setChecked(GenreTaggerSettings::load().overwrite);
+    m_overwrite->setToolTip(tr("New values replace the stored ones when you save. The same switch is in the settings."));
     m_filter->addItem(tr("Show: All"));
     m_filter->addItem(tr("Show: Changed or failed only"));
     m_saveButton->setToolTip(tr("Saves all new and changed tags, including those hidden by the filter. A track that is "
@@ -137,6 +143,7 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
 
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(m_analyzeButton);
+    buttons->addWidget(m_overwrite);
     buttons->addWidget(m_filter);
     buttons->addStretch();
     buttons->addWidget(m_exportButton);
@@ -154,6 +161,7 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     QObject::connect(m_saveButton, &QPushButton::clicked, this, &GenreTaggerResults::saveToTags);
     QObject::connect(m_cancelButton, &QPushButton::clicked, this, &GenreTaggerResults::cancelActive);
     QObject::connect(m_closeButton, &QPushButton::clicked, this, &QDialog::close);
+    QObject::connect(m_overwrite, &QCheckBox::toggled, this, &GenreTaggerResults::setOverwrite);
     QObject::connect(m_filter, &QComboBox::currentIndexChanged, this, [this](int index) {
         m_proxyModel->setChangedOnly(index == 1);
         updateSummary();
@@ -234,6 +242,11 @@ void GenreTaggerResults::startScan()
 
     // Read once: display, export and saving use what the scan was started with.
     const GenreTaggerSettings settings = GenreTaggerSettings::load();
+    {
+        // The settings may have been changed while this window was open.
+        const QSignalBlocker blocker{m_overwrite};
+        m_overwrite->setChecked(settings.overwrite);
+    }
     if(std::ranges::none_of(AllFields, [&settings](Field field) { return settings.fields[field]; })) {
         setHeadline(tr("Genre, style and mood are all switched off in the settings."));
         return;
@@ -258,6 +271,23 @@ void GenreTaggerResults::startScan()
     }
 }
 
+void GenreTaggerResults::setOverwrite(bool overwrite)
+{
+    GenreTaggerSettings settings = GenreTaggerSettings::load();
+    settings.overwrite           = overwrite;
+    settings.save();
+
+    // What has been analysed follows at once.
+    m_resultsModel->setExistingTags(settings.existingTagsMode());
+    const auto skipped = std::ranges::count(m_resultsModel->results(), GenreResult::Status::Skipped, &GenreResult::status);
+    if(overwrite && skipped > 0) {
+        setHeadline(tr("Click Analyze again to include the %1 skipped track(s)").arg(skipped));
+    }
+    else {
+        updateSummary();
+    }
+}
+
 void GenreTaggerResults::askForModels(const QList<ModelPack>& missing, const GenreTaggerSettings& settings)
 {
     QStringList names;
@@ -273,7 +303,12 @@ void GenreTaggerResults::askForModels(const QList<ModelPack>& missing, const Gen
                                      .arg(names.join(u", "_s),
                                           QLocale{}.formattedDataSize(size, 1, QLocale::DataSizeSIFormat)),
                                  QMessageBox::Cancel, this);
-    m_question->setInformativeText(modelLicenceText());
+    m_question->setInformativeText(modelLicenceText() + u"<br><br>"_s + m_models->folderText());
+    for(auto* label : m_question->findChildren<QLabel*>()) {
+        // Not opened by the label itself: the folder may have to be created first.
+        label->setOpenExternalLinks(false);
+        QObject::connect(label, &QLabel::linkActivated, m_models, &ModelStore::openFolder);
+    }
     m_question->setAttribute(Qt::WA_DeleteOnClose);
     auto* download = m_question->addButton(tr("Download"), QMessageBox::AcceptRole);
     m_question->setDefaultButton(download);
@@ -689,6 +724,7 @@ void GenreTaggerResults::updateButtons()
 {
     const bool busy = m_scanning || m_saving || isDownloading();
     m_analyzeButton->setEnabled(!busy);
+    m_overwrite->setEnabled(!busy);
     m_cancelButton->setEnabled(m_scanning || isDownloading() || (m_saving && !m_writeCancelled));
     m_saveButton->setEnabled(!busy && !m_savePlan.rows.isEmpty());
     m_exportButton->setEnabled(!busy && m_resultsModel->rowCount() > 0);

@@ -20,11 +20,14 @@
 
 #include "analysis/effnetclassifier.h"
 
+#include <utils/fileutils.h>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QUrl>
 
 #include <algorithm>
 #include <chrono>
@@ -87,6 +90,20 @@ bool ModelStore::isInstalled(const ModelFile& file) const
     // The checksum was compared before the file got this name.
     const QFileInfo info{path(file)};
     return info.isFile() && info.size() == file.size;
+}
+
+QString ModelStore::folderText() const
+{
+    const QString folder = QDir{m_directory}.absolutePath();
+    return tr("Download folder: %1")
+        .arg(u"<a href=\"%1\">%2</a>"_s.arg(QString::fromUtf8(QUrl::fromLocalFile(folder).toEncoded()),
+                                            QDir::toNativeSeparators(folder).toHtmlEscaped()));
+}
+
+void ModelStore::openFolder() const
+{
+    QDir{}.mkpath(m_directory);
+    Utils::File::openDirectory(QDir{m_directory}.absolutePath());
 }
 
 bool ModelStore::isInstalled(ModelPack pack) const
