@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 using namespace Qt::StringLiterals;
 
@@ -29,14 +30,24 @@ namespace Fooyin::GenreTagger {
 
 namespace {
 
+//! The extra tags without rating and play count. In M4A files fooyin can read its own ones as extra tags.
+std::map<QString, QStringList> comparedExtraTags(const Track& track)
+{
+    static const QStringList Ignored{u"FMPS_RATING"_s, u"RATING"_s, u"FMPS_PLAYCOUNT"_s, u"PLAYCOUNT"_s};
+    std::map<QString, QStringList> tags;
+    for(const auto& [name, values] : track.extraTags()) {
+        if(!Ignored.contains(name)) {
+            tags[name] = values;
+        }
+    }
+    return tags;
+}
+
 bool sameExtraTags(const Track& file, const Track& record)
 {
-    const auto fileTags   = file.extraTags();
-    const auto recordTags = record.extraTags();
-    return fileTags.size() == recordTags.size() && std::ranges::all_of(fileTags, [&recordTags](const auto& tag) {
-               const auto* values = recordTags.find(tag.first);
-               return values && sameValues(tag.second, *values);
-           });
+    return std::ranges::equal(comparedExtraTags(file), comparedExtraTags(record), [](const auto& a, const auto& b) {
+        return a.first == b.first && sameValues(a.second, b.second);
+    });
 }
 
 //! Fooyin rounds the values when it writes them.

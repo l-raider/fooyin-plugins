@@ -196,6 +196,18 @@ TEST_P(TagRoundTripTest, ChangesByOtherProgramsSurvive)
     EXPECT_EQ(read().title(), u"Set elsewhere"_s);
 }
 
+TEST_P(TagRoundTripTest, RatingsAndPlayCountsAreNoChangeByAnotherProgram)
+{
+    Track record = read();
+    for(const int count : {1, 2, 3}) {
+        record.setRating(0.2F * static_cast<float>(count));
+        record.setPlayCount(count);
+        ASSERT_TRUE(m_loader.writeTrackMetadata(record, AudioReader::Rating | AudioReader::Playcount));
+    }
+    const auto prepared = save(record, Values);
+    EXPECT_TRUE(prepared.track) << prepared.error.toStdString();
+}
+
 INSTANTIATE_TEST_SUITE_P(Formats, TagRoundTripTest, ::testing::Values("mp3", "flac", "opus", "ogg", "m4a"),
                          [](const ::testing::TestParamInfo<const char*>& info) { return std::string{info.param}; });
 
