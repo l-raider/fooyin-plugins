@@ -241,6 +241,18 @@ TEST(ResultsModel, AGenreTypedAfterSavingIsLeftAlone)
     EXPECT_TRUE(model.savePlan().rows.isEmpty());
 }
 
+TEST(ResultsModel, AGenreChangedElsewhereAfterOverwritingIsLeftAlone)
+{
+    GenreTaggerResultsModel model{{result(u"/a.mp3"_s, All, ExistingTags::Replace)}};
+    model.markSaved(written(model));
+    model.setExistingTags({ExistingTags::FillIn, ExistingTags::FillIn, ExistingTags::FillIn});
+    Track changed = model.resultAt(0).track;
+    changed.setGenres({u"Trance"_s});
+    model.refreshTrack(changed);
+    EXPECT_TRUE(text(model, 0, Column::Genre).isEmpty());
+    EXPECT_TRUE(model.savePlan().rows.isEmpty());
+}
+
 TEST(ResultsModel, FilterHidesWhatNeedsNoAttention)
 {
     auto failed   = result(u"/c.flac"_s);

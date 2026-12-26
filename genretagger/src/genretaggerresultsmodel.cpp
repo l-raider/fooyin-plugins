@@ -462,6 +462,10 @@ void GenreTaggerResultsModel::refreshTrack(const Track& track)
         const auto stored = storedTags(track);
         for(const Field field : AllFields) {
             if(stored[field] != result.stored[field]) {
+                // What was saved here is no edit any more once it has been replaced elsewhere.
+                if(result.saved[field] && result.edits[field] == result.stored[field]) {
+                    result.edits[field].reset();
+                }
                 result.saved[field] = false;
             }
         }
