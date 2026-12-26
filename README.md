@@ -61,6 +61,80 @@ Earlier versions reported SoundTouch alone (and before that aggregated its list 
 - [qm-dsp](https://github.com/c4dm/qm-dsp) (GPL-2.0-or-later; includes kissfft, BSD-3-Clause), git submodule `bpmanalyzer/3rdparty/qm-dsp`; the analyser follows Mixxx's `AnalyzerQueenMaryBeats` and `BeatUtils` (GPL-2.0-or-later).
 - [Beat This!](https://github.com/CPJKU/beat_this) small0 (MIT, code and weights). `small0.onnx` holds the checkpoint's tensors, converted by `bpmanalyzer/tools/beatthis/export_weights.py`; SHA-256 `4d4021d2a6aa88a9124cc428893e78596eb08535daba7e5ba3c9bc89dda78f7b` (source checkpoint `6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b`).
 
+### Key Analyzer
+
+- Musical key detection for selected tracks, accessible via **right-click → Utilities → Key Analyzer…**.
+- Shows keys in Camelot wheel notation (`8A`, `12B`), Open Key (`1m`, `5d`) or traditional notation (`Am`, `E`).
+- Writes the key to the standard tag, where [Mixxx](https://mixxx.org) and other DJ software find it.
+- Two detectors, selectable under **Settings → Plugins → Key Analyzer → Detection**: libkeyfinder (the default) and Queen Mary (qm-dsp).
+- Results window in the same style as the BPM Analyzer. A button switches the selected rows to the relative major or minor key (`8A` ↔ `8B`). The context menu also moves keys one step round the wheel.
+- Configurable detector, analysis length (the whole track by default), notation and concurrency. Tracks that already have a key can be skipped.
+
+<a href="screenshots/keyanalyzer.png"><img src="screenshots/keyanalyzer.png" alt="Key Analyzer results" width="66%"></a> <a href="screenshots/keyanalyzer-settings.png"><img src="screenshots/keyanalyzer-settings.png" alt="Key Analyzer settings" width="30%"></a>
+
+#### Which tags are written
+
+| Format | Field | Read by Mixxx |
+|---|---|---|
+| MP3 (ID3v2) | `TKEY` | Yes |
+| FLAC, Ogg, Opus | `INITIALKEY` | Yes |
+| M4A/MP4 | `----:com.apple.iTunes:INITIALKEY` | No |
+| APE, WavPack | `INITIALKEY` | No |
+
+- FLAC, Ogg and Opus files that already have a `KEY` field get the same value there. It is never added, and other formats keep theirs. Mixxx does the same.
+- For M4A, Mixxx looks for `initialkey` in lowercase, which fooyin replaces with the uppercase name when it saves the file.
+- The ID3v2 specification only knows traditional names for `TKEY`. Camelot and Open Key are common there and Mixxx reads them; choose traditional notation if another program does not.
+- CUE tracks and chapters are analysed but not saved, because they share one file.
+- **Same key, other notation** marks a stored `Am` where `8A` would be written. **Include notation conversions** decides whether Save rewrites those. Save covers all rows, also those hidden by the filter; the text above the buttons says how many files that is.
+- A track that is playing is reported as saved at once, but fooyin writes its file when it no longer uses it, and does not report it if that fails. To be sure, use **Tagging → Reload tags from files** afterwards.
+- fooyin cannot store a key that was removed earlier in the same session. The row then says **Not saved**: use **Reload tags from files** and save again.
+
+#### Showing the key in the playlist
+
+Add a column under **Settings → Playlist → Columns**:
+
+| Setting | Value |
+|---|---|
+| Name | `Key` |
+| Display Script | `$if3(%initialkey%,%key%,%initial key%)` |
+| Sort Script | leave empty |
+| Write Field | leave empty; an edit there would change only one of the fields |
+
+The script shows the first field that has a value: `INITIALKEY` (this plugin, Mixxx, and `TKEY` in MP3), `KEY` (Rapid Evolution and others) or `INITIAL KEY` (foobar2000's foo_musical_key; neither this plugin nor Mixxx reads it). `%initialkey%` alone is enough if only this plugin or Mixxx writes the keys. The text is shown as stored, and Camelot keys sort in wheel order (`8A` before `10A`).
+
+Searches:
+
+- `initialkey = 8A OR key = 8A` finds a key in either field, even where the column shows a different one from `INITIALKEY`.
+- `initialkey MISSING AND key MISSING` finds tracks without a key, including those that only have `INITIAL KEY`.
+
+#### How the key is found
+
+- **libkeyfinder** (default): [libkeyfinder](https://github.com/mixxxdj/libkeyfinder) sums up the notes of the whole track and compares them with key profiles made for electronic music.
+- **Queen Mary**: the key detector of Queen Mary University of London's [qm-dsp](https://github.com/c4dm/qm-dsp), set up as in Mixxx. It follows the key over time, and the key that lasts longest wins. Unlike Mixxx, it skips silence, which would otherwise shift the keys after it, so results can differ on tracks with long silent parts.
+
+Measured with `keyanalyzer/tools/keyanalyzer_bench` on [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset) (604 two-minute previews of electronic music). The MIREX score also gives partial credit for closely related keys: 0.5 for the fifth above, 0.3 for the relative and 0.2 for the parallel key.
+
+| | libkeyfinder | Queen Mary |
+|---|---|---|
+| Exactly right | 60.4% | 47.4% |
+| MIREX score | 67.4% | 55.1% |
+| Relative major/minor instead | 6.5% | 11.9% |
+| A fifth above / below instead | 7.8 / 3.3% | 6.1 / 5.3% |
+| Parallel major/minor instead | 5.6% | 5.8% |
+| Unrelated key | 16.4% | 23.5% |
+| MIREX score, first 60 s only | 63.5% | 51.8% |
+| MIREX score, first 30 s only | 61.0% | 49.0% |
+| CPU per two-minute preview, without decoding | 0.18 s | 0.09 s |
+
+A shorter analysis length therefore costs accuracy, probably more on full tracks, whose intros often lack the harmony. Memory use does not grow with the length of a track.
+
+Both detectors name a key for anything audible, so results for drums, noise or speech are guesses. Tracks with less than one second above −70 dBFS are reported as errors, and so are sample rates below 8 kHz (libkeyfinder) or 22.05 kHz (Queen Mary).
+
+#### Third-party code
+
+- [libkeyfinder](https://github.com/mixxxdj/libkeyfinder) (GPL-3.0-or-later), git submodule `keyanalyzer/3rdparty/libkeyfinder`. It uses [FFTW](https://www.fftw.org) (GPL-2.0-or-later) from the system; fooyin's Flatpak includes it.
+- [qm-dsp](https://github.com/c4dm/qm-dsp) (GPL-2.0-or-later; includes kissfft, BSD-3-Clause), shared with the BPM Analyzer. The detector and the key parser follow Mixxx's `AnalyzerQueenMaryKey` and `KeyUtils` (GPL-2.0-or-later).
+
 ### Fake Bitrate Detector
 
 - Detects "lossless" files that were made from lossy sources, lossy files whose bitrate was inflated by re-encoding, upsampled audio and padded bit depth. Accessible via **right-click → Utilities → Fake Bitrate Detector…**.

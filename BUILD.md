@@ -7,12 +7,13 @@
 - Ninja (`ninja-build`)
 - Qt 6.4+ development files
 - fooyin **0.14.0 or newer** headers and CMake config (see below)
+- FFTW3 development files with the threads library (Key Analyzer only): `fftw-devel` / `libfftw3-dev`
 - taglib-devel ffmpeg-devel (needed to build fooyin itself)
 
 ### Debian/Ubuntu dependencies
 
 ```bash
-sudo apt install cmake ninja-build g++ qt6-base-dev libqt6svg6-dev
+sudo apt install cmake ninja-build g++ qt6-base-dev libqt6svg6-dev libfftw3-dev
 ```
 
 ---
@@ -43,6 +44,9 @@ cd fooyin-plugins/bpmanalyzer
 ./build.sh
 ```
 
+`keyanalyzer` needs its libkeyfinder submodule (`keyanalyzer/3rdparty/`) and
+shares `bpmanalyzer/3rdparty/qm-dsp`; its `build.sh` initialises both.
+
 ### CPU level
 
 The plugins are built for **x86-64-v3** (AVX2, FMA, BMI2: Intel Haswell /
@@ -53,7 +57,7 @@ error on older CPUs; build those with `./build.sh --portable` (or
 `cmake/PluginArch.cmake` and also passes `-ffp-contract=off`, so results stay
 bit-identical to a portable build.
 
-All three plugins build their tests by default (needs `gtest-devel` /
+All plugins build their tests by default (needs `gtest-devel` /
 `libgtest-dev` and Qt6 Test). Every `build.sh` takes `--test` (build and run
 the suite with ctest), `--coverage` (Debug + gcov build in `build-coverage/`,
 runs the tests and writes a gcovr report to `build-coverage/coverage/index.html`;
@@ -64,9 +68,22 @@ cd fooyin-plugins/fakebitrate
 cmake --build build --target fakebitrate_bench   # accuracy benchmark CLI (uses ffmpeg)
 ```
 
+The Key Analyzer's benchmark needs `ffmpeg` and a folder of annotated files such
+as [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset):
+
+```bash
+cd fooyin-plugins/keyanalyzer
+cmake --build build --target keyanalyzer_bench
+build/keyanalyzer_bench --algorithm keyfinder --threads 4 audio/*.mp3 > keyfinder.tsv
+tools/keyanalyzer_score.py annotations/key keyfinder.tsv
+```
+
+Its tag round-trip tests write files with fooyin's own tag writer. They are only
+built when TagLib's development files and the fooyin source in `../fooyin` are found.
+
 With the Flatpak installed, everything built with the system's Qt (`--test`,
 `--prefix`, `--install`) goes to `build-host/` instead; use that directory for
-`fakebitrate_bench` too. `--test` then also builds the plugin for the Flatpak in
+the benchmarks too. `--test` then also builds the plugin for the Flatpak in
 `build/`.
 
 The real-codec round-trip test and `fakebitrate_bench` use `ffmpeg` from
@@ -94,7 +111,7 @@ cd audiochecksum
 
 ## Build script options
 
-Run from inside `audiochecksum/`, `bpmanalyzer/` or `fakebitrate/`:
+Run from inside `audiochecksum/`, `bpmanalyzer/`, `fakebitrate/` or `keyanalyzer/`:
 
 | Option | Description |
 |---|---|
@@ -181,6 +198,7 @@ After a successful build the plugin modules are at:
 audiochecksum/build/fyplugin_audiochecksum.so
 bpmanalyzer/build/fyplugin_bpmanalyzer.so
 fakebitrate/build/fyplugin_fakebitrate.so
+keyanalyzer/build/fyplugin_keyanalyzer.so
 ```
 
 fooyin loads plugins from (checked in order):
@@ -207,5 +225,5 @@ development files, which takes a few minutes. The plugins share both, in
 `build-flatpak/`. To build several plugins at once:
 
 ```bash
-tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate   # also installs; --no-install only builds
+tools/build-flatpak.sh audiochecksum bpmanalyzer fakebitrate keyanalyzer   # also installs; --no-install only builds
 ```
