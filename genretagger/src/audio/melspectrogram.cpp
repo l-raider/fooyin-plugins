@@ -120,7 +120,8 @@ void MelSpectrogram::computeFrame(std::size_t start, const Sink& sink)
         for(std::size_t i{0}; i < band.weights.size(); ++i) {
             energy += band.weights[i] * m_power[band.firstBin + i];
         }
-        frame[b] = std::log10(1.0F + 10000.0F * energy);
+        // Not with log10f(), which recent toolchains take from glibc 2.43.
+        frame[b] = static_cast<float>(std::log(1.0 + 10000.0 * static_cast<double>(energy)) * std::numbers::log10e);
     }
     ++m_frames;
     sink(frame);

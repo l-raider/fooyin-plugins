@@ -23,12 +23,21 @@
 #include <gui/plugins/guiplugin.h>
 #include <gui/plugins/pluginconfigguiplugin.h>
 
+#include <QList>
 #include <QObject>
+#include <QPointer>
 
 #include <memory>
 
+namespace Fooyin {
+class AudioLoader;
+class MusicLibrary;
+class TrackSelectionController;
+} // namespace Fooyin
+
 namespace Fooyin::GenreTagger {
 
+class GenreTaggerResults;
 class ModelStore;
 
 class GenreTaggerPlugin : public QObject,
@@ -52,7 +61,14 @@ public:
     [[nodiscard]] std::unique_ptr<PluginSettingsProvider> settingsProvider() const override;
 
 private:
+    void setupContextMenu();
+    void openResults();
+
+    std::shared_ptr<AudioLoader> m_audioLoader;
+    MusicLibrary* m_library{nullptr};
+    TrackSelectionController* m_selectionController{nullptr};
     std::unique_ptr<ModelStore> m_models;
+    QList<QPointer<GenreTaggerResults>> m_windows;
 };
 
 } // namespace Fooyin::GenreTagger

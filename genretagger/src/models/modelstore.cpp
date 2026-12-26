@@ -19,6 +19,7 @@
 #include "modelstore.h"
 
 #include "analysis/effnetclassifier.h"
+#include "onnx/onnxruntimelibrary.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -210,8 +212,8 @@ void ModelStore::endDownload(ModelPack pack, const QString& error)
 
 void ModelStore::cancelDownload(ModelPack pack)
 {
-    if(m_downloads.erase(pack) > 0) {
-        emit packChanged(pack);
+    if(isDownloading(pack)) {
+        endDownload(pack, tr("The download was cancelled."));
     }
 }
 
@@ -229,6 +231,17 @@ QString ModelStore::remove(ModelPack pack)
     }
     emit packChanged(pack);
     return error;
+}
+
+QString ModelStore::runtimeError()
+{
+    try {
+        (void)onnxRuntimeApi();
+        return {};
+    }
+    catch(const std::exception& error) {
+        return QString::fromUtf8(error.what());
+    }
 }
 
 std::shared_ptr<Classifier> ModelStore::classifier(int threads)

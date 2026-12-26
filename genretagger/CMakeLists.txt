@@ -83,14 +83,24 @@ add_library(
     src/audio/patchextractor.cpp
     src/audio/resampler.h
     src/audio/resampler.cpp
+    src/genredelegate.h
+    src/genredelegate.cpp
     src/genretaggercancellation.h
+    src/genretaggercsv.h
+    src/genretaggercsv.cpp
     src/genretaggerdefs.h
     src/genretaggerplugin_settings.h
     src/genretaggerplugin_settings.cpp
     src/genretaggerresult.h
     src/genretaggerresult.cpp
+    src/genretaggerresults.h
+    src/genretaggerresults.cpp
+    src/genretaggerresultsmodel.h
+    src/genretaggerresultsmodel.cpp
     src/genretaggerscanner.h
     src/genretaggerscanner.cpp
+    src/genretaggerstyle.h
+    src/genretaggerstyle.cpp
     src/genretaggerworker.h
     src/genretaggerworker.cpp
     src/genre/genres.h

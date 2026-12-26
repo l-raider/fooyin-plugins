@@ -60,12 +60,14 @@ public:
     //! Bytes of @p pack that have been downloaded.
     [[nodiscard]] qint64 downloadedBytes(ModelPack pack) const;
 
-    //! Downloads the files of @p pack that are missing; ends with downloadFinished() unless cancelled.
+    //! Downloads the files of @p pack that are missing; ends with downloadFinished(), also when it is cancelled.
     void download(ModelPack pack);
     void cancelDownload(ModelPack pack);
     //! Deletes the files of @p pack. Returns an error message, empty on success.
     [[nodiscard]] QString remove(ModelPack pack);
 
+    //! Why no model can be run at all, empty when ONNX Runtime is there.
+    [[nodiscard]] static QString runtimeError();
     /*!
      * The models for a scan with @p threads threads. All windows share them;
      * they are unloaded when the last one releases them.

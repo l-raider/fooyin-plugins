@@ -194,7 +194,7 @@ TEST_F(ModelStoreTest, CancellingOrClosingLeavesNothingBehind)
             store->cancelDownload(ModelPack::Effnet);
             EXPECT_FALSE(store->isDownloading(ModelPack::Effnet));
             EXPECT_FALSE(store->isInstalled(ModelPack::Effnet));
-            EXPECT_TRUE(finished.isEmpty());
+            EXPECT_EQ(finished.size(), 1);
         }
         EXPECT_TRUE(filesOnDisk().isEmpty());
     }
