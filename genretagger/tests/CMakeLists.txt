@@ -30,6 +30,23 @@ genretagger_add_test(test_genres genrestest.cpp)
 genretagger_add_test(test_fieldchange fieldchangetest.cpp)
 genretagger_add_test(test_modelstore modelstoretest.cpp)
 genretagger_add_test(test_settings settingstest.cpp)
+genretagger_add_test(test_worker workertest.cpp testaudio.h testdecoder.h)
+genretagger_add_test(test_genretagwriter genretagwritertest.cpp)
+
+# Writes real files with fooyin's tag writer. Fooyin does not install the
+# header for it, so this needs the source tree next to this repository.
+set(FOOYIN_SOURCE_DIR ${PROJECT_SOURCE_DIR}/../../fooyin)
+find_package(PkgConfig)
+if(PkgConfig_FOUND)
+    pkg_check_modules(TAGLIB IMPORTED_TARGET taglib)
+endif()
+if(TARGET PkgConfig::TAGLIB AND EXISTS "${FOOYIN_SOURCE_DIR}/src/core/engine/input/taglibparser.h")
+    genretagger_add_test(test_tagroundtrip tagroundtriptest.cpp)
+    target_include_directories(test_tagroundtrip PRIVATE ${FOOYIN_SOURCE_DIR}/src)
+    target_link_libraries(test_tagroundtrip PRIVATE PkgConfig::TAGLIB)
+else()
+    message(STATUS "Tag round trip test: not built (needs TagLib and fooyin's source in ../fooyin)")
+endif()
 
 # The plugin must load in fooyin's Flatpak runtime (glibc 2.32 or older), and
 # without ONNX Runtime. Not under coverage: --coverage -O0 links symbols the

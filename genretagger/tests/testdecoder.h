@@ -24,7 +24,7 @@
 //   *.fbraw    seekable, as are *.flac and *.mp3 for tests that depend on the format
 //   *.fbrawns  not seekable
 //   *.fberr    returns a decode error after the first buffer
-//   *.keyblock blocks every read until the decoder is aborted
+//   *.block blocks every read until the decoder is aborted
 
 #include <core/engine/audiobuffer.h>
 #include <core/engine/audioformat.h>
@@ -68,7 +68,7 @@ public:
 
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s, u"flac"_s, u"mp3"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"block"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool isSeekable() const override
     {
@@ -92,7 +92,7 @@ public:
         const QString suffix = QFileInfo{source.filepath}.suffix();
         m_seekable           = suffix != u"fbrawns"_s;
         m_failAfterFirst     = suffix == u"fberr"_s;
-        m_block              = suffix == u"keyblock"_s;
+        m_block              = suffix == u"block"_s;
         return m_format;
     }
 
@@ -161,7 +161,7 @@ class WritableTestReader : public AudioReader
 public:
     [[nodiscard]] QStringList extensions() const override
     {
-        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"keyblock"_s, u"flac"_s, u"mp3"_s};
+        return {u"fbraw"_s, u"fbrawns"_s, u"fberr"_s, u"block"_s, u"flac"_s, u"mp3"_s};
     }
     [[nodiscard]] bool canReadCover() const override
     {

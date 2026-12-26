@@ -83,9 +83,16 @@ add_library(
     src/audio/patchextractor.cpp
     src/audio/resampler.h
     src/audio/resampler.cpp
+    src/genretaggercancellation.h
     src/genretaggerdefs.h
     src/genretaggerplugin_settings.h
     src/genretaggerplugin_settings.cpp
+    src/genretaggerresult.h
+    src/genretaggerresult.cpp
+    src/genretaggerscanner.h
+    src/genretaggerscanner.cpp
+    src/genretaggerworker.h
+    src/genretaggerworker.cpp
     src/genre/genres.h
     src/genre/genres.cpp
     src/genre/genretable.h
@@ -103,6 +110,10 @@ add_library(
     src/rules/moods.h
     src/rules/moods.cpp
     src/rules/scoredname.h
+    src/tags/genretags.h
+    src/tags/genretags.cpp
+    src/tags/genretagwriter.h
+    src/tags/genretagwriter.cpp
 )
 set_target_properties(genretagger_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
