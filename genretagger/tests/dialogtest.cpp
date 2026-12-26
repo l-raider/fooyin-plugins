@@ -35,6 +35,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QPromise>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -332,6 +333,24 @@ TEST_F(DialogTest, ClosingStopsEverything)
     }
     EXPECT_EQ(RawTestDecoder::instances, before);
     EXPECT_EQ(m_models.remove(ModelPack::Effnet), QString{}) << "the models are free again";
+}
+
+// Escape hides and deletes the window without a close event.
+TEST_F(DialogTest, EscapeDuringASaveCancelsIt)
+{
+    library.deferred = true;
+    auto* dialog     = makeDialog({addFile(u"a.flac"_s)}).release();
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->show();
+    scan(*dialog);
+    button(*dialog, u"&Save to Tags"_s)->click();
+    ASSERT_TRUE(dialog->isSaving());
+    const QPointer<GenreTaggerResults> window{dialog};
+    QTest::keyClick(dialog, Qt::Key_Escape);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_FALSE(window);
+    EXPECT_EQ(library.cancels, 1);
+    QCoreApplication::processEvents();
 }
 
 TEST_F(DialogTest, OffersToDownloadMissingModels)

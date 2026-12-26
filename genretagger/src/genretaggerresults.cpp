@@ -166,7 +166,16 @@ GenreTaggerResults::GenreTaggerResults(TagAccess tags, std::shared_ptr<AudioLoad
     resize(sizeHint());
 }
 
-GenreTaggerResults::~GenreTaggerResults() = default;
+GenreTaggerResults::~GenreTaggerResults()
+{
+    // Also reached without a close event: with Escape, or when fooyin quits.
+    // Qt cancels the pending continuation of a write only after this, when the
+    // members it would use are gone.
+    m_saving = false;
+    if(const auto cancel = std::exchange(m_writeCancel, nullptr)) {
+        cancel();
+    }
+}
 
 void GenreTaggerResults::setClassifier(std::shared_ptr<Classifier> classifier)
 {
