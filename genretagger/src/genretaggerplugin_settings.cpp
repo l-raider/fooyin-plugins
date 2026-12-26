@@ -148,6 +148,10 @@ void GenreTaggerSettingsDialog::updateModelRow(ModelPack pack)
     const bool installed   = m_models->isInstalled(pack);
 
     row.state->setText(!row.error.isEmpty() ? row.error : installed ? tr("Downloaded") : tr("Not downloaded"));
+    // Room for a message; the column is only as wide as "Downloaded" otherwise.
+    constexpr int ErrorWidth = 220;
+    row.state->setMinimumWidth(row.error.isEmpty() ? 0 : ErrorWidth);
+    row.state->setToolTip(row.error);
     row.state->setVisible(!downloading);
     row.progress->setVisible(downloading);
     row.progress->setValue(static_cast<int>(m_models->downloadedBytes(pack) * 100 / m_models->info(pack).size()));

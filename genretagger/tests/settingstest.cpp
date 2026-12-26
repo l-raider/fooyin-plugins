@@ -24,6 +24,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QLabel>
 #include <QNetworkAccessManager>
 #include <QPushButton>
@@ -172,6 +173,7 @@ TEST_F(SettingsDialogTest, ShowsWhichModelsAreThere)
     }
 
     GenreTaggerSettingsDialog dialog{&m_models};
+    dialog.show();
     const auto button = [&dialog](const QString& name, ModelPack pack) {
         return dialog.findChild<QPushButton*>(name + QString::number(static_cast<int>(pack)));
     };
@@ -184,6 +186,9 @@ TEST_F(SettingsDialogTest, ShowsWhichModelsAreThere)
     button(u"modelDelete"_s, ModelPack::Effnet)->click();
     EXPECT_TRUE(m_models.isInstalled(ModelPack::Effnet));
     EXPECT_FALSE(dialog.findChild<QLabel*>(u"modelState0"_s)->text().contains(u"Downloaded"_s)) << "says why not";
+    QCoreApplication::processEvents();
+    const auto* state = dialog.findChild<QLabel*>(u"modelState0"_s);
+    EXPECT_GE(state->height(), state->heightForWidth(state->width())) << "the message is cut off";
     lock.reset();
     button(u"modelDelete"_s, ModelPack::Effnet)->click();
     EXPECT_FALSE(m_models.isInstalled(ModelPack::Effnet));
