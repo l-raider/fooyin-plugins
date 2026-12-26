@@ -89,7 +89,8 @@ public:
     //! Appends a single result incrementally during scanning.
     void appendResult(KeyResult result);
 
-    //! Replaces the keys of @p sourceRows by @p edit of them. Rows without a key are left unchanged.
+    //! Replaces the keys of @p sourceRows by @p edit of them, also in other rows of the same files.
+    //! Rows without a key are left unchanged.
     void editKeys(const QList<int>& sourceRows, const std::function<MusicalKey(MusicalKey)>& edit);
 
     /*!

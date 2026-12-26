@@ -189,6 +189,24 @@ TEST(ResultsModel, EditingUpdatesTheState)
     EXPECT_FALSE(model.resultAt(1).key);
 }
 
+TEST(ResultsModel, EditingChangesAllRowsOfAFileOnce)
+{
+    const auto relative = [](MusicalKey key) { return key.relative(); };
+    KeyAnalyzerResultsModel model{{analysed(u"/m/a.mp3"_s, u"8A"_s), analysed(u"/m/a.mp3"_s, u"8A"_s),
+                                   analysed(u"/m/b.mp3"_s, u"8A"_s)}};
+    const auto keys = [&model] {
+        QStringList texts;
+        for(const KeyResult& result : model.results()) {
+            texts.append(result.keyText());
+        }
+        return texts;
+    };
+    model.editKeys({1}, relative);
+    EXPECT_EQ(keys(), (QStringList{u"8B"_s, u"8B"_s, u"8A"_s}));
+    model.editKeys({0, 1, 2}, relative);
+    EXPECT_EQ(keys(), (QStringList{u"8A"_s, u"8A"_s, u"8B"_s}));
+}
+
 TEST(ResultsModel, SavedKeysAreMarkedUntilTheyChangeElsewhere)
 {
     KeyAnalyzerResultsModel model{{analysed(u"/m/a.mp3"_s, u"8A"_s), analysed(u"/m/a.mp3"_s, u"9A"_s)}};

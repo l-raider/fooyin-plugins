@@ -326,15 +326,25 @@ void KeyAnalyzerResultsModel::appendResult(KeyResult result)
 
 void KeyAnalyzerResultsModel::editKeys(const QList<int>& sourceRows, const std::function<MusicalKey(MusicalKey)>& edit)
 {
+    // A file can be listed twice but holds one key, so all its rows change together, and only once.
+    QSet<QString> edited;
     for(const int row : sourceRows) {
         if(row < 0 || row >= rowCount() || !m_results.at(row).key) {
             continue;
         }
-        KeyResult& result = m_results[row];
-        result.key        = edit(*result.key);
-        result.saveError.clear();
-        updateChange(result);
-        emitRowChanged(row);
+        const Track track = m_results.at(row).track;
+        const QString identity = trackIdentity(track);
+        if(edited.contains(identity)) {
+            continue;
+        }
+        edited.insert(identity);
+        const MusicalKey key = edit(*m_results.at(row).key);
+        updateRows(track, [key](KeyResult& result) {
+            if(result.key) {
+                result.key = key;
+                result.saveError.clear();
+            }
+        });
     }
 }
 
