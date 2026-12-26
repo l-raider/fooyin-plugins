@@ -167,6 +167,12 @@ install_dir() {
 for plugin in "${PLUGINS[@]}"; do
     place "${plugin}" "${REPO_ROOT}/${plugin}/build"
     echo "Built ${REPO_ROOT}/${plugin}/build/fyplugin_${plugin}.so"
+    if has_onnxruntime "${plugin}"; then
+        # One file with everything, for sharing.
+        in_sdk cmake --build "${WORK}/${plugin}" --target "${plugin}_bundle" >/dev/null
+        place_file 644 "${WORK}/${plugin}/${plugin}.fyplugin" "${REPO_ROOT}/${plugin}/build"
+        echo "Built ${REPO_ROOT}/${plugin}/build/${plugin}.fyplugin"
+    fi
 done
 
 if [[ "${INSTALL}" == true ]]; then

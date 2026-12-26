@@ -57,13 +57,12 @@ genretagger/build/fyplugin_genretagger.so
 genretagger/build/onnxruntime/libonnxruntime.so
 ```
 
-To share the plugin, pack both into one file for fooyin's plugin installer
-(**Settings → Plugins → Install**). `build-host` is the build directory next to
-an installed Flatpak; use `build-flatpak/<version>/genretagger` for a bundle
-that runs in the Flatpak:
+To share the plugin, use `genretagger.fyplugin`, which holds both files for fooyin's
+plugin installer (**Settings → Plugins → Install**). A build for the Flatpak puts it into
+`genretagger/build/`. Any other build makes it with:
 
 ```bash
-cmake --build genretagger/build-host --target genretagger_bundle   # genretagger.fyplugin
+cmake --build genretagger/build --target genretagger_bundle
 ```
 
 ### CPU level
