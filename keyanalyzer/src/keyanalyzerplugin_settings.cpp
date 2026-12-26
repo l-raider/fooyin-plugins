@@ -93,9 +93,18 @@ KeyAnalyzerSettingsDialog::KeyAnalyzerSettingsDialog(QWidget* parent)
     m_algorithm->setObjectName(u"algorithm"_s);
     m_algorithmHint->setObjectName(u"algorithmHint"_s);
     m_algorithmHint->setWordWrap(true);
+    // The dialog's initial height does not allow for wrapped text, so reserve room for the longest hint.
+    constexpr int HintWidth = 360;
+    m_algorithmHint->setMinimumWidth(HintWidth);
+    m_algorithmHint->ensurePolished();
+    int hintHeight{0};
     for(const KeyAlgorithm algorithm : availableAlgorithms()) {
         m_algorithm->addItem(algorithmName(algorithm), static_cast<int>(algorithm));
+        m_algorithmHint->setText(algorithmHint(algorithm));
+        hintHeight = std::max(hintHeight, m_algorithmHint->heightForWidth(HintWidth));
     }
+    m_algorithmHint->setMinimumHeight(hintHeight);
+    m_algorithmHint->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     selectData(m_algorithm, static_cast<int>(settings.algorithm));
     const auto updateHint = [this]() {
         const auto algorithm = choiceFromValue(m_algorithm->currentData(), availableAlgorithms());

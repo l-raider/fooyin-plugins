@@ -47,6 +47,7 @@ constexpr KeyNotation DefaultNotation   = KeyNotation::Camelot;
 //! Seconds analysed from the start of a track; 0 for the whole track.
 constexpr int DefaultSampleLength     = 0;
 constexpr int MaximumSampleLength     = 3600;
+constexpr bool DefaultSkipExisting    = true;
 constexpr int DefaultConcurrencyCount = 1;
 
 //! The algorithms the settings offer, in the order shown.
@@ -105,7 +106,7 @@ struct KeyAnalyzerSettings
 {
     KeyAlgorithm algorithm{DefaultAlgorithm};
     int sampleLength{DefaultSampleLength};
-    bool skipExisting{false};
+    bool skipExisting{DefaultSkipExisting};
     KeyNotation notation{DefaultNotation};
     bool concurrencyAuto{false};
     int concurrencyCount{DefaultConcurrencyCount};
@@ -121,7 +122,7 @@ struct KeyAnalyzerSettings
         result.algorithm = choiceFromValue(value(SettingAlgorithm), availableAlgorithms()).value_or(DefaultAlgorithm);
         result.sampleLength
             = std::clamp(value(SettingSampleLength, DefaultSampleLength).toInt(), 0, MaximumSampleLength);
-        result.skipExisting     = value(SettingSkipExisting, false).toBool();
+        result.skipExisting     = value(SettingSkipExisting, DefaultSkipExisting).toBool();
         result.notation         = choiceFromValue(value(SettingNotation), availableNotations()).value_or(DefaultNotation);
         result.concurrencyAuto  = value(SettingConcurrencyAuto, false).toBool();
         result.concurrencyCount = std::clamp(value(SettingConcurrencyCount, DefaultConcurrencyCount).toInt(), 1,

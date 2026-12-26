@@ -138,7 +138,8 @@ protected:
     void SetUp() override
     {
         ASSERT_TRUE(m_dir.isValid());
-        KeyAnalyzerSettings{}.save();
+        // Most tests compare keys with stored ones.
+        KeyAnalyzerSettings{.skipExisting = false}.save();
     }
 
     //! A file with an A minor cadence and a library record holding @p stored.

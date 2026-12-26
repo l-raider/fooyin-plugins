@@ -25,6 +25,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QLabel>
 #include <QSlider>
 #include <QSpinBox>
@@ -45,7 +46,7 @@ TEST(Settings, Defaults)
     const auto settings = KeyAnalyzerSettings::load();
     EXPECT_EQ(settings.algorithm, DefaultAlgorithm);
     EXPECT_EQ(settings.sampleLength, 0) << "the whole track";
-    EXPECT_FALSE(settings.skipExisting);
+    EXPECT_TRUE(settings.skipExisting);
     EXPECT_EQ(settings.notation, KeyNotation::Camelot);
     EXPECT_FALSE(settings.concurrencyAuto);
     EXPECT_EQ(settings.concurrencyCount, 1);
@@ -141,17 +142,21 @@ TEST(SettingsDialog, ShowsAndSavesEverySetting)
 
 TEST(SettingsDialog, ExplainsTheSelectedAlgorithm)
 {
-    const KeyAnalyzerSettingsDialog dialog;
+    KeyAnalyzerSettingsDialog dialog;
+    dialog.show();
+    QCoreApplication::processEvents();
     auto* algorithm  = dialog.findChild<QComboBox*>(u"algorithm"_s);
     const auto* hint = dialog.findChild<QLabel*>(u"algorithmHint"_s);
     ASSERT_TRUE(algorithm && hint);
     ASSERT_EQ(algorithm->count(), 2);
     algorithm->setCurrentIndex(0);
     const QString first = hint->text();
+    EXPECT_GE(hint->height(), hint->heightForWidth(hint->width())) << "the hint is cut off";
     algorithm->setCurrentIndex(1);
     EXPECT_FALSE(first.isEmpty());
     EXPECT_FALSE(hint->text().isEmpty());
     EXPECT_NE(hint->text(), first);
+    EXPECT_GE(hint->height(), hint->heightForWidth(hint->width())) << "the hint is cut off";
 }
 
 } // namespace
