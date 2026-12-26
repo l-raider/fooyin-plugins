@@ -166,6 +166,8 @@ private:
     GenreTaggerSettings m_settingsAfterDownload;
 
     QString m_headline;
+    QString m_skippedHint;        //!< The headline that offers to analyse skipped tracks
+    QString m_headlineBeforeHint; //!< Comes back when the hint no longer applies
     SavePlan m_savePlan;
     QHash<QString, Track> m_changedDuringScan; //!< Tracks changed elsewhere, by trackIdentity()
 

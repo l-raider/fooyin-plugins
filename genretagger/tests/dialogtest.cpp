@@ -264,6 +264,21 @@ TEST_F(DialogTest, RejectedScanKeepsPreviousOverwriteSwitches)
     EXPECT_EQ(cell(*dialog, 0, Column::Genre), u"Deep House; House"_s);
 }
 
+TEST_F(DialogTest, TheHintAboutSkippedTracksGoesWithTheSwitch)
+{
+    const auto dialog = makeDialog({addFile(u"a.mp3"_s, {{u"Rock"_s}, {u"Rock"_s}, {u"Sad"_s}})});
+    scan(*dialog);
+    const QString done = dialog->statusText();
+    auto* genre        = dialog->findChild<QCheckBox*>(u"genreOverwrite"_s);
+    auto* mood         = dialog->findChild<QCheckBox*>(u"moodOverwrite"_s);
+    genre->click();
+    mood->click();
+    genre->click();
+    EXPECT_TRUE(dialog->statusText().contains(u"1 skipped track(s)"_s)) << "the mood is still overwritten";
+    mood->click();
+    EXPECT_EQ(dialog->statusText(), done);
+}
+
 TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
 {
     GenreTaggerSettings{.fields = {true, false, true}}.save();

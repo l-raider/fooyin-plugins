@@ -293,8 +293,16 @@ void GenreTaggerResults::setOverwrite(Field field, bool overwrite)
         return result.status == GenreResult::Status::Skipped
             && !needsNoAnalysis(result.stored, result.usable, existing);
     });
-    if(overwrite && skipped > 0) {
-        setHeadline(tr("Click Analyze again to include the %1 skipped track(s)").arg(skipped));
+    const bool hinting = !m_skippedHint.isEmpty() && m_headline == m_skippedHint;
+    if(skipped > 0 && (overwrite || hinting)) {
+        if(!hinting) {
+            m_headlineBeforeHint = m_headline;
+        }
+        m_skippedHint = tr("Click Analyze again to include the %1 skipped track(s)").arg(skipped);
+        setHeadline(m_skippedHint);
+    }
+    else if(hinting) {
+        setHeadline(m_headlineBeforeHint);
     }
     else {
         updateSummary();
