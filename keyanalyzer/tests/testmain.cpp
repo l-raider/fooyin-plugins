@@ -20,39 +20,31 @@
 
 #include <QApplication>
 #include <QDir>
-#include <QFileInfo>
 #include <QStandardPaths>
-
-#include <cstdlib>
+#include <QTemporaryDir>
 
 // Every test binary gets a QApplication (offscreen platform, set by CTest)
-// so widget and model tests share one entry point. Settings writes are
-// redirected to a throwaway location.
+// so widget and model tests share one entry point.
 int main(int argc, char** argv)
 {
+    // CTest runs every test case as its own process, several at a time, so each
+    // needs its own settings. In Qt's test mode fooyin uses an absolute
+    // XDG_CONFIG_HOME as it is: an inherited one would be shared by all tests,
+    // and could hold the user's real settings.
+    const QTemporaryDir config{QDir::temp().absoluteFilePath(QStringLiteral("keyanalyzer-tests-XXXXXX"))};
+    if(!config.isValid()) {
+        qCritical("Cannot create a directory for the settings: %s", qPrintable(config.errorString()));
+        return 1;
+    }
+    qputenv("XDG_CONFIG_HOME", QFile::encodeName(config.path()));
     QStandardPaths::setTestModeEnabled(true);
-    qputenv("QT_QPA_PLATFORM", qgetenv("QT_QPA_PLATFORM").isEmpty() ? "offscreen" : qgetenv("QT_QPA_PLATFORM"));
+    if(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
 
     const QApplication app{argc, argv};
     QApplication::setOrganizationName(QStringLiteral("fooyin-plugins-tests"));
-    // One settings file per test process: gtest_discover_tests runs every test
-    // case as its own process and CTest runs them in parallel, so cases that
-    // store different algorithms must not share a file.
-    const QString appName = QStringLiteral("keyanalyzer-tests-%1-%2")
-                                .arg(QFileInfo{QString::fromLocal8Bit(argv[0])}.fileName())
-                                .arg(QCoreApplication::applicationPid());
-    QApplication::setApplicationName(appName);
-
-    // Remove only this process's own settings directory, also when a death
-    // test's child leaves through std::exit().
-    static QString settingsDir;
-    settingsDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    std::atexit([] {
-        QDir dir{settingsDir};
-        if(dir.dirName().startsWith(QStringLiteral("keyanalyzer-tests-"))) {
-            dir.removeRecursively();
-        }
-    });
+    QApplication::setApplicationName(QStringLiteral("keyanalyzer-tests"));
 
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
