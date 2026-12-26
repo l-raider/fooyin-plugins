@@ -35,7 +35,7 @@ public:
 
     //! False as long as every patch was silent.
     [[nodiscard]] bool hasSound() const;
-    //! The averages; styles and moods hold one value for each style and mood.
+    //! The averages; one value for each style, tag and mood.
     [[nodiscard]] PatchScores result() const;
 
 private:
@@ -43,6 +43,7 @@ private:
     {
         std::size_t count{0};
         std::vector<double> styles;
+        std::vector<double> tags;
         std::vector<double> moods;
     };
 

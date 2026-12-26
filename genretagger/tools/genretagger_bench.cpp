@@ -29,6 +29,7 @@
 #include "analysis/effnetclassifier.h"
 #include "analysis/scoreaverage.h"
 #include "audio/patchextractor.h"
+#include "genre/genres.h"
 
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -126,7 +127,7 @@ QJsonObject analyse(const QString& path, Classifier& classifier)
         return result;
     }
     const PatchScores scores = average.result();
-    result[u"styles"_s]      = toJson(scores.styles);
+    result[u"styles"_s]      = toJson(withJamendoTags(scores.styles, scores.tags));
     result[u"moods"_s]       = toJson(scores.moods);
     return result;
 }

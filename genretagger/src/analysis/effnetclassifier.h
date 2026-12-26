@@ -31,9 +31,12 @@ namespace Fooyin::GenreTagger {
 
 //! File name of Discogs-EffNet.
 constexpr auto EffnetFile = "discogs-effnet-bsdynamic-1.onnx";
+//! File name of the MTG-Jamendo genre model.
+constexpr auto JamendoFile = "mtg_jamendo_genre-discogs-effnet-1.onnx";
 
 /*!
- * Discogs-EffNet, and the mood models that run on its output.
+ * Discogs-EffNet, and the MTG-Jamendo genre model and the mood models, which
+ * run on its output.
  *
  * The models are loaded when they are first needed. One call runs at a time in
  * the whole process, with all its threads: several tracks at once would be
@@ -52,6 +55,7 @@ private:
     QString m_directory;
     int m_threads;
     std::optional<OnnxModel> m_effnet;
+    std::optional<OnnxModel> m_jamendo;
     std::vector<OnnxModel> m_moods; //!< In the order of BasicMoods
 };
 

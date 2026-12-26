@@ -460,7 +460,7 @@ TEST_F(DialogTest, OffersToDownloadMissingModels)
     auto* question = ask();
     ASSERT_TRUE(question);
     EXPECT_FALSE(dialog->isScanning());
-    EXPECT_TRUE(question->text().contains(u"Discogs-EffNet"_s));
+    EXPECT_TRUE(question->text().contains(u"Genre models"_s));
     EXPECT_TRUE(question->informativeText().contains(u"CC BY-NC-SA 4.0"_s));
     const QString folder = m_dir.filePath(u"models"_s);
     EXPECT_TRUE(question->informativeText().contains(folder)) << "says where they go";
@@ -478,10 +478,10 @@ TEST_F(DialogTest, OffersToDownloadMissingModels)
 
     // With only the moods missing, the rest can be done without them.
     ASSERT_TRUE(QDir{}.mkpath(m_dir.filePath(u"models"_s)));
-    const ModelFile effnet = m_models.info(ModelPack::Effnet).files.constFirst();
-    QFile file{m_dir.filePath(u"models/"_s + effnet.name)};
-    ASSERT_TRUE(file.open(QIODevice::WriteOnly) && file.resize(effnet.size));
-    file.close();
+    for(const ModelFile& model : m_models.info(ModelPack::Effnet).files) {
+        QFile file{m_dir.filePath(u"models/"_s + model.name)};
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly) && file.resize(model.size));
+    }
     question = ask();
     ASSERT_TRUE(question);
     EXPECT_EQ(question->buttons().size(), 3);

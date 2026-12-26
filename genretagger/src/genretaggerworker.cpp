@@ -341,14 +341,16 @@ GenreResult GenreTaggerWorker::analyse(const Track& track, const GenreTaggerSett
 
     const PatchScores scores = average.result();
     const auto invalid       = [](float score) { return !std::isfinite(score); };
-    if(std::ranges::any_of(scores.styles, invalid) || std::ranges::any_of(scores.moods, invalid)) {
+    if(std::ranges::any_of(scores.styles, invalid) || std::ranges::any_of(scores.tags, invalid)
+       || std::ranges::any_of(scores.moods, invalid)) {
         return failed(QObject::tr("The model gave invalid scores"));
     }
+    const auto styles = withJamendoTags(scores.styles, scores.tags);
     if(result.usable[Field::Genre]) {
-        result.suggestions[Field::Genre] = rankGenres(scores.styles, settings.styleMinimum);
+        result.suggestions[Field::Genre] = rankGenres(styles, settings.styleMinimum, settings.broaderGenres);
     }
     if(result.usable[Field::Style]) {
-        result.suggestions[Field::Style] = rankStyles(scores.styles, settings.styleMinimum);
+        result.suggestions[Field::Style] = rankStyles(styles, settings.styleMinimum);
     }
     if(result.usable[Field::Mood]) {
         result.suggestions[Field::Mood] = rankMoods(scores.moods, settings.moodMinimums);

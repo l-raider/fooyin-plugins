@@ -1,0 +1,35 @@
+# The broad genre of every Discogs style, for the setting "Broader genres": that of its parent, unless the style is listed below it.
+# Parents that are not listed have none.
+# Parent	genre	styles
+Blues	Blues
+Classical	Classical
+Electronic	Electronic
+Electronic	House	Acid House; Beatdown; Deep House; Electro House; Euro House; Garage House; Ghetto House; Hard House; Hip-House; House; Italo House; Progressive House; Tech House; Tribal House; Tropical House
+Electronic	Ambient	Ambient; Berlin-School; Dark Ambient; Drone; New Age
+Electronic	Pop	Dance-pop; Synth-pop
+Electronic	Techno	Deep Techno; Doomcore; Dub Techno; Hard Techno; Minimal; Minimal Techno; Schranz; Techno
+Electronic	Disco	Disco; Euro-Disco; Hi NRG; Italo-Disco; Nu-Disco
+Electronic	Drum and Bass	Drum n Bass; Halftime; Jungle
+Electronic	Dubstep	Dubstep
+Electronic	Trance	Goa Trance; Hard Trance; Neo Trance; Progressive Trance; Psy-Trance; Tech Trance; Trance
+Electronic	Hip Hop	Hip Hop; Trip Hop
+Folk, World, & Country	Folk
+Folk, World, & Country	Classical	Andalusian Classical; Carnatic; Chinese Classical; Hindustani; Indian Classical; Ottoman Classical; Persian Classical
+Folk, World, & Country	Country	Appalachian Music; Bluegrass; Cajun; Country; Hillbilly; Honky Tonk; Western Swing
+Folk, World, & Country	Soul	Gospel
+Funk / Soul	Funk
+Funk / Soul	Soul	Contemporary R&B; Gospel; Neo Soul; New Jack Swing; Rhythm & Blues; Soul; Swingbeat; UK Street Soul
+Funk / Soul	Disco	Disco
+Hip Hop	Hip Hop
+Hip Hop	Electronic	Electro
+Jazz	Jazz
+Latin	Latin
+Pop	Pop
+Reggae	Reggae
+Rock	Rock
+Rock	Folk	Acoustic
+Rock	Metal	Atmospheric Black Metal; Black Metal; Death Metal; Deathcore; Depressive Black Metal; Doom Metal; Folk Metal; Funeral Doom Metal; Funk Metal; Goregrind; Gothic Metal; Grindcore; Groove Metal; Heavy Metal; Industrial Metal; Melodic Death Metal; Metalcore; Noisecore; Nu Metal; Pornogrind; Post-Metal; Power Metal; Progressive Metal; Sludge Metal; Speed Metal; Technical Death Metal; Thrash; Viking Metal
+Rock	Country	Country Rock
+Rock	Punk	Crust; Deathrock; Emo; Hardcore; Horror Rock; Melodic Hardcore; Oi; Pop Punk; Post-Hardcore; Post-Punk; Power Violence; Psychobilly; Punk
+Brass & Military	Brass Band
+Children's	Children's Music

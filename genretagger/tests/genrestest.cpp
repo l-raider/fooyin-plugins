@@ -26,7 +26,9 @@
 #include <QFile>
 #include <QSet>
 
+#include <cmath>
 #include <map>
+#include <optional>
 
 using namespace Qt::StringLiterals;
 
@@ -92,7 +94,7 @@ TEST(GenreTable, CoversEveryStyle)
             styles[row.effnetOutput] = QString::fromUtf8(row.style);
         }
         withoutGenre += *row.genre == '\0' ? 1 : 0;
-        for(const char* genre : {row.genre, row.houseGenre, row.technoGenre}) {
+        for(const char* genre : {row.genre, row.houseGenre, row.technoGenre, row.broadGenre}) {
             EXPECT_TRUE(*genre == '\0' || names.contains(QString::fromUtf8(genre))) << genre;
         }
     }
@@ -174,6 +176,51 @@ TEST(Ranking, HouseAndTechnoDecideAmbiguousStyles)
     EXPECT_EQ(acid(0.2F, 0.4F), u"Acid Techno"_s);
     EXPECT_EQ(acid(0.4F, 0.38F), u"Electronic"_s) << "too close";
     EXPECT_EQ(acid(0.05F, 0.01F), u"Electronic"_s) << "both below the minimum";
+}
+
+TEST(Ranking, BroaderGenresNameTheKindOfMusic)
+{
+    const auto broad = [](const std::map<QString, float>& byLabel) {
+        return clearNames(rankGenres(scoresFor(byLabel), 0.1F, true));
+    };
+    EXPECT_EQ(broad({{u"Electronic---Deep House"_s, 0.6F},
+                     {u"Electronic---Tech House"_s, 0.5F},
+                     {u"Rock---Black Metal"_s, 0.3F},
+                     {u"Rock---Prog Rock"_s, 0.2F}}),
+              (QStringList{u"House"_s, u"Metal"_s, u"Rock"_s}));
+    EXPECT_EQ(broad({{u"Stage & Screen---Soundtrack"_s, 0.6F}, {u"Jazz---Hard Bop"_s, 0.2F}}), QStringList{u"Jazz"_s});
+    EXPECT_EQ(broad({{u"Electronic---Acid"_s, 0.6F}}), QStringList{u"Electronic"_s});
+    EXPECT_EQ(broad({{u"Electronic---Acid"_s, 0.6F}, {u"Electronic---Deep House"_s, 0.2F}}), QStringList{u"House"_s});
+}
+
+//! Scores of the MTG-Jamendo genre model: all as usual, but @p tag of jamendoTagTable() much higher.
+std::vector<float> tagsWith(std::optional<size_t> tag)
+{
+    std::vector<float> tags(JamendoTagCount, 0.01F);
+    const auto table = jamendoTagTable();
+    for(size_t i{0}; i < table.size(); ++i) {
+        const float logit                          = table[i].usualScore + (tag == i ? 4.0F : 0.0F);
+        tags.at(static_cast<size_t>(table[i].output)) = 1.0F / (1.0F + std::exp(-logit));
+    }
+    return tags;
+}
+
+TEST(JamendoTags, FavourTheKindOfMusicTheyHear)
+{
+    constexpr size_t Metal = 11; // in tools/genretable/jamendo.tsv
+    const auto styles      = scoresFor({{u"Rock---Indie Rock"_s, 0.3F}, {u"Rock---Heavy Metal"_s, 0.2F}});
+
+    const auto usual = rankStyles(withJamendoTags(styles, tagsWith({})), 0.1F);
+    EXPECT_EQ(clearNames(usual), (QStringList{u"Indie Rock"_s, u"Heavy Metal"_s}));
+    EXPECT_NEAR(usual.at(0).score, 0.3F, 1e-4F);
+    EXPECT_NEAR(usual.at(1).score, 0.2F, 1e-4F);
+
+    const auto metal = rankStyles(withJamendoTags(styles, tagsWith(Metal)), 0.1F);
+    EXPECT_EQ(metal.at(0).name, u"Heavy Metal"_s);
+    EXPECT_NEAR(metal.at(0).score, 0.3F, 1e-4F) << "the best score stays the same";
+    EXPECT_LT(metal.at(1).score, 0.1F);
+
+    EXPECT_EQ(withJamendoTags(styles, {}), styles) << "without the model";
 }
 
 TEST(Ranking, StylesKeepTheirDiscogsNames)
