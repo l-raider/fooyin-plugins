@@ -252,11 +252,6 @@ void GenreTaggerResults::startScan()
 
     // Read once: display, export and saving use what the scan was started with.
     const GenreTaggerSettings settings = GenreTaggerSettings::load();
-    for(const Field field : AllFields) {
-        // The settings may have been changed while this window was open.
-        const QSignalBlocker blocker{m_overwrite[field]};
-        m_overwrite[field]->setChecked(settings.overwrite[field]);
-    }
     if(std::ranges::none_of(AllFields, [&settings](Field field) { return settings.fields[field]; })) {
         setHeadline(tr("Genre, style and mood are all switched off in the settings."));
         return;
@@ -391,9 +386,14 @@ void GenreTaggerResults::onModelDownloadFinished(ModelPack pack, const QString& 
 
 void GenreTaggerResults::beginScan(const GenreTaggerSettings& settings)
 {
-    m_scanning = true;
+    for(const Field field : AllFields) {
+        // The settings may have been changed while this window was open.
+        const QSignalBlocker blocker{m_overwrite[field]};
+        m_overwrite[field]->setChecked(settings.overwrite[field]);
+    }
+    m_scanning     = true;
     m_existingTags = settings.existingTags;
-    m_done     = 0;
+    m_done         = 0;
     m_changedDuringScan.clear();
     m_resultsModel->setResults({});
     showFields(settings.fields);

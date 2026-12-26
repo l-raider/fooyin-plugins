@@ -253,6 +253,17 @@ TEST_F(DialogTest, OverwriteUsesTheSwitchesOfThisScan)
     EXPECT_EQ(library.records[1].genres(), QStringList{u"Rock"_s});
 }
 
+TEST_F(DialogTest, RejectedScanKeepsPreviousOverwriteSwitches)
+{
+    GenreTaggerSettings{.overwrite = {true, false, false}}.save();
+    const auto dialog = makeDialog({addFile(u"a.mp3"_s, {{u"Rock"_s}, {}, {}})});
+    scan(*dialog);
+    GenreTaggerSettings{.fields = {false, false, false}}.save();
+    dialog->startScan();
+    EXPECT_TRUE(dialog->findChild<QCheckBox*>(u"genreOverwrite"_s)->isChecked());
+    EXPECT_EQ(cell(*dialog, 0, Column::Genre), u"Deep House; House"_s);
+}
+
 TEST_F(DialogTest, HidesTheColumnsOfDisabledFields)
 {
     GenreTaggerSettings{.fields = {true, false, true}}.save();
