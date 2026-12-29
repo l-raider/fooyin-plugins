@@ -173,6 +173,10 @@ TEST(VerdictText, TagValues)
     EXPECT_EQ(formatTagValue(u"%summary%"_s, genuine), u"Genuine"_s);
     EXPECT_EQ(formatTagValue(u"%cutoff%"_s, genuine), u"full band"_s);
 
+    TrackResult inconclusive;
+    inconclusive.analysis.verdict = LosslessVerdict::Inconclusive;
+    EXPECT_EQ(formatTagValue(u"%verdict% %cutoff%"_s, inconclusive), u"Inconclusive"_s);
+
     genuine.analysis.hires         = HiResVerdict::Upsampled;
     genuine.analysis.upsampledFrom = 44100;
     EXPECT_EQ(formatTagValue(u"%summary%"_s, genuine), u"Genuine; Upsampled from 44.1 kHz"_s);

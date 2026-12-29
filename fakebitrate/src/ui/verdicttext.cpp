@@ -348,7 +348,12 @@ QString formatTagValue(const QString& format, const TrackResult& result)
 {
     const auto& analysis = result.analysis;
     const QString verdict = verdictText(analysis.verdict);
-    const QString cutoff  = analysis.cutoffHz ? formatFrequency(*analysis.cutoffHz) : tr("full band");
+    // Inconclusive results never measured a cutoff; leave it blank as the table does.
+    const bool judged = analysis.verdict != LosslessVerdict::Inconclusive
+                     && analysis.verdict != LosslessVerdict::NotChecked;
+    const QString cutoff = !judged            ? QString{}
+                         : analysis.cutoffHz ? formatFrequency(*analysis.cutoffHz)
+                                             : tr("full band");
     QString source        = QString::fromStdString(analysis.sourceEstimate);
     if(analysis.verdict == LosslessVerdict::FakeBitrate && analysis.estimatedKbps) {
         source = tr("%1 kbps").arg(*analysis.estimatedKbps);
