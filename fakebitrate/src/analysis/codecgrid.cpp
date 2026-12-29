@@ -787,14 +787,20 @@ std::optional<std::vector<std::vector<int>>> mp3StepsBands(int sampleRate)
     return bands;
 }
 
-//! Mean over frames of the hit fraction among live bands; frames with too few live bands are skipped.
+/*!
+ * Mean over frames of the hit fraction among live bands; frames with too few
+ * live bands are skipped. Abstains unless at least half the frames qualify,
+ * since a mean over one or two frames is noise that can beat the baseline.
+ */
 struct FrameTally
 {
     double sum{0.0};
     int frames{0};
+    int seen{0};
 
     void add(std::span<const float> magnitudes, const std::vector<std::vector<int>>& bands)
     {
+        ++seen;
         int live{0};
         int hits{0};
         for(const auto& band : bands) {
@@ -811,7 +817,7 @@ struct FrameTally
 
     [[nodiscard]] std::optional<double> mean() const
     {
-        return frames > 0 ? std::optional{sum / frames} : std::nullopt;
+        return frames > 0 && 2 * frames >= seen ? std::optional{sum / frames} : std::nullopt;
     }
 };
 
