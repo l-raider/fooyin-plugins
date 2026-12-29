@@ -91,6 +91,7 @@ QString hiresText(HiResVerdict verdict)
         case HiResVerdict::Upsampled:          return tr("Upsampled");
         case HiResVerdict::PaddedBitDepth:     return tr("Padded bit depth");
         case HiResVerdict::UpsampledAndPadded: return tr("Upsampled + padded");
+        case HiResVerdict::Limited:            return tr("Limited hi-res");
     }
     std::unreachable();
 }
@@ -229,6 +230,14 @@ QString reasonText(const Reason& reason)
                 .arg(QString::number(reason.a / 1000.0, 'g', 4), formatFrequency(reason.b));
         case ReasonKind::PaddedBits:
             return tr("Only %1 of %2 bits are used (padded bit depth).").arg(reason.a).arg(reason.b);
+        case ReasonKind::LimitedHiRes:
+            return tr("Content ends at %1, although the sample rate allows up to %2. This is not proof of upsampling: "
+                      "the recording may simply have little ultrasonic content.")
+                .arg(formatFrequency(reason.a), formatFrequency(reason.b));
+        case ReasonKind::PartialBits:
+            return tr("%1 of %2 bits are used, for example because the master has a lower bit depth.")
+                .arg(reason.a)
+                .arg(reason.b);
         case ReasonKind::CodecGrid:
             return reason.b > 0.0
                      ? tr("%1 frame grid found: the audio still carries the encoder's zeroed coefficients (%2× the "

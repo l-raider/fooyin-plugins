@@ -273,6 +273,46 @@ TEST(Verdict, TwentyFourBitCdIsGenuineHiResDepth)
     EXPECT_EQ(decide(in, DetectorParams{}).hires, HiResVerdict::Genuine);
 }
 
+TEST(Verdict, LimitedHiRes)
+{
+    auto in                = genuineInputs();
+    in.stream.sampleRate   = 96000;
+    in.hires               = {.applicable = true, .contentEdgeHz = 28000.0, .limited = true};
+    in.bits                = {.containerBits = 24, .effectiveBits = 24};
+    auto result            = decide(in, DetectorParams{});
+    EXPECT_EQ(result.verdict, LosslessVerdict::Genuine);
+    EXPECT_EQ(result.hires, HiResVerdict::Limited);
+    EXPECT_TRUE(result.hasReason(ReasonKind::LimitedHiRes));
+    EXPECT_FALSE(result.upsampledFrom.has_value());
+
+    // Padding is the stronger finding; the limited band stays in the reasons.
+    in.bits.effectiveBits = 16;
+    result                = decide(in, DetectorParams{});
+    EXPECT_EQ(result.hires, HiResVerdict::PaddedBitDepth);
+    EXPECT_TRUE(result.hasReason(ReasonKind::LimitedHiRes));
+
+    in.checkHiRes = false;
+    EXPECT_FALSE(decide(in, DetectorParams{}).hasReason(ReasonKind::LimitedHiRes));
+
+    // A lossy source explains the missing band better.
+    auto lossy              = transcodeInputs();
+    lossy.stream.sampleRate = 96000;
+    lossy.hires             = {.applicable = true, .contentEdgeHz = 16750.0, .limited = true};
+    result                  = decide(lossy, DetectorParams{});
+    EXPECT_EQ(result.hires, HiResVerdict::Upsampled);
+    EXPECT_FALSE(result.hasReason(ReasonKind::LimitedHiRes));
+}
+
+TEST(Verdict, PartlyUsedBitsAreOnlyMentioned)
+{
+    auto in           = genuineInputs();
+    in.bits           = {.containerBits = 24, .effectiveBits = 20};
+    const auto result = decide(in, DetectorParams{});
+    EXPECT_EQ(result.hires, HiResVerdict::Genuine);
+    EXPECT_TRUE(result.hasReason(ReasonKind::PartialBits));
+    EXPECT_FALSE(result.hasReason(ReasonKind::PaddedBits));
+}
+
 TEST(Verdict, LossyTranscodeInHiResContainerIsUpsampled)
 {
     auto in              = transcodeInputs();

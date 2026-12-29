@@ -45,7 +45,7 @@ TEST(VerdictText, EveryVerdictHasText)
         EXPECT_FALSE(verdictText(static_cast<LosslessVerdict>(v)).isEmpty()) << v;
     }
     EXPECT_TRUE(hiresText(HiResVerdict::NotApplicable).isEmpty());
-    for(int v{1}; v <= static_cast<int>(HiResVerdict::UpsampledAndPadded); ++v) {
+    for(int v{1}; v <= static_cast<int>(HiResVerdict::Limited); ++v) {
         EXPECT_FALSE(hiresText(static_cast<HiResVerdict>(v)).isEmpty()) << v;
     }
 }
@@ -58,6 +58,7 @@ TEST(VerdictText, SeverityMapping)
     EXPECT_EQ(verdictSeverity(Uncertain, HiResVerdict::NotApplicable), Severity::Warning);
     EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Upsampled), Severity::Serious);
     EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Genuine), Severity::Good);
+    EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Limited), Severity::Good);
     EXPECT_EQ(verdictSeverity(ConsistentLossy, HiResVerdict::NotApplicable), Severity::Good);
     EXPECT_EQ(verdictSeverity(Inconclusive, HiResVerdict::NotApplicable), Severity::Neutral);
     for(int s{0}; s <= static_cast<int>(Severity::Neutral); ++s) {
@@ -85,7 +86,7 @@ TEST(VerdictText, CombinedText)
 
 TEST(VerdictText, EveryReasonHasText)
 {
-    for(int k{0}; k <= static_cast<int>(ReasonKind::BitrateContradictsCutoff); ++k) {
+    for(int k{0}; k <= static_cast<int>(ReasonKind::PartialBits); ++k) {
         const Reason reason{.kind = static_cast<ReasonKind>(k), .a = 1.0, .b = 2.0, .c = 128.0, .text = "X"};
         EXPECT_FALSE(reasonText(reason).isEmpty()) << k;
     }
@@ -127,6 +128,7 @@ TEST(VerdictText, EveryReasonHasText)
     EXPECT_TRUE(reasonText({.kind = ReasonKind::NoCodecTraces, .a = 15400.0}).contains(u"band-limited master"_s));
     EXPECT_TRUE(reasonText({.kind = ReasonKind::BitrateContradictsCutoff, .a = 301.2, .b = 320.0})
                     .contains(u"about 301 kbps, close to the declared 320 kbps"_s));
+    EXPECT_TRUE(reasonText({.kind = ReasonKind::PartialBits, .a = 20.0, .b = 24.0}).startsWith(u"20 of 24 bits"_s));
 }
 
 TEST(VerdictText, Tooltip)

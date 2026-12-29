@@ -77,6 +77,56 @@ TEST(HiResDetector, GentleFadeIsNotAWall)
     EXPECT_FALSE(analysis.sourceRate.has_value());
 }
 
+TEST(HiResDetector, ContentPastTheSourceNyquistIsNotUpsampled)
+{
+    // A 48 kHz source cannot hold anything above 24 kHz.
+    for(const double wall : {28000.0, 30000.0}) {
+        const auto analysis = analyse(Gen::brickwall(wall), 96000);
+        EXPECT_FALSE(analysis.sourceRate.has_value()) << wall;
+        EXPECT_TRUE(analysis.limited) << wall;
+        EXPECT_NEAR(analysis.contentEdgeHz, wall, 300.0);
+    }
+    // Far enough up to be ordinary hi-res.
+    const auto high = analyse(Gen::brickwall(40000.0), 96000);
+    EXPECT_FALSE(high.sourceRate.has_value());
+    EXPECT_FALSE(high.limited);
+}
+
+TEST(HiResDetector, UpsampledWithNoisyFloorOrSteepSlope)
+{
+    // A leaky floor above the wall is still not content crossing it.
+    EXPECT_EQ(analyse(Gen::brickwallWithHiss(21800.0, -40.0), 96000).sourceRate, 44100);
+    EXPECT_EQ(analyse(Gen::brickwallWithHiss(23500.0, -40.0), 96000).sourceRate, 48000);
+    const auto steep = [](double hz) { return hz <= 23500.0 ? Gen::rolloff(12000.0, 30.0)(hz) : 0.0; };
+    const auto analysis = analyse(steep, 96000);
+    EXPECT_EQ(analysis.sourceRate, 48000);
+    EXPECT_FALSE(analysis.limited);
+}
+
+TEST(HiResDetector, ResamplerLeakageIsNotContent)
+{
+    // A sloping 44.1 kHz source whose resampler leaks up to 1.10 times its Nyquist.
+    const auto leaky = [](double hz) {
+        if(hz > 24250.0) {
+            return 0.0;
+        }
+        const double leakDb = hz > 22050.0 ? -12.0 * (hz - 22050.0) / 2200.0 : 0.0;
+        return Gen::rolloff(12000.0, 36.0)(hz) * std::pow(10.0, leakDb / 20.0);
+    };
+    const auto analysis = analyse(leaky, 96000);
+    EXPECT_EQ(analysis.sourceRate, 44100);
+    EXPECT_FALSE(analysis.limited);
+}
+
+TEST(HiResDetector, FadeWithoutUltrasonicsIsLimited)
+{
+    const auto analysis = analyse(Gen::rolloff(12000.0, 80.0), 96000);
+    EXPECT_FALSE(analysis.sourceRate.has_value());
+    EXPECT_LT(analysis.contentEdgeHz, 24000.0);
+    EXPECT_TRUE(analysis.limited);
+    EXPECT_FALSE(analyse(Gen::fullBand(), 96000).limited);
+}
+
 TEST(HiResDetector, EmptySummary)
 {
     SpectrumSummary summary;
@@ -85,6 +135,7 @@ TEST(HiResDetector, EmptySummary)
     EXPECT_TRUE(analysis.applicable);
     EXPECT_FALSE(analysis.sourceRate.has_value());
     EXPECT_DOUBLE_EQ(analysis.contentEdgeHz, 0.0);
+    EXPECT_FALSE(analysis.limited);
 }
 
 // ---- Bit depth ----
@@ -124,6 +175,14 @@ TEST(BitDepthAnalyzer, S16Samples)
     const std::vector<int16_t> eightBit{256, -512, 1024};
     coarse.addS16(eightBit);
     EXPECT_EQ(coarse.effectiveBits(), 8);
+}
+
+TEST(BitDepthAnalysis, PartlyUsedIsBetween16AndDeclared)
+{
+    EXPECT_TRUE((BitDepthAnalysis{.containerBits = 24, .effectiveBits = 20}.partlyUsed()));
+    EXPECT_FALSE((BitDepthAnalysis{.containerBits = 24, .effectiveBits = 24}.partlyUsed()));
+    EXPECT_FALSE((BitDepthAnalysis{.containerBits = 24, .effectiveBits = 16}.partlyUsed()));
+    EXPECT_FALSE((BitDepthAnalysis{.containerBits = 0, .effectiveBits = 20}.partlyUsed()));
 }
 
 TEST(BitDepthAnalysis, PaddedRequiresDeepContainer)

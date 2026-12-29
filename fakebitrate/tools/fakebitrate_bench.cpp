@@ -64,6 +64,7 @@ constexpr std::string_view hiresName(HiResVerdict verdict)
         case HiResVerdict::Upsampled:          return "upsampled";
         case HiResVerdict::PaddedBitDepth:     return "padded";
         case HiResVerdict::UpsampledAndPadded: return "ups+pad";
+        case HiResVerdict::Limited:            return "limited";
     }
     std::unreachable();
 }
