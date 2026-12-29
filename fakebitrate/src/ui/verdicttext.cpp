@@ -98,6 +98,8 @@ QString hiresText(HiResVerdict verdict)
 
 Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires)
 {
+    const bool fakeHiRes = hires == HiResVerdict::Upsampled || hires == HiResVerdict::PaddedBitDepth
+                        || hires == HiResVerdict::UpsampledAndPadded;
     switch(verdict) {
         case LosslessVerdict::LikelyTranscode:
         case LosslessVerdict::FakeBitrate:
@@ -106,14 +108,13 @@ Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires)
             return Severity::Warning;
         case LosslessVerdict::Inconclusive:
         case LosslessVerdict::NotChecked:
-            return Severity::Neutral;
+            // The hi-res check stands on its own when the lossless one could not judge.
+            return fakeHiRes ? Severity::Serious : Severity::Neutral;
         case LosslessVerdict::Genuine:
         case LosslessVerdict::BandLimited:
         case LosslessVerdict::ConsistentLossy:
             break;
     }
-    const bool fakeHiRes = hires == HiResVerdict::Upsampled || hires == HiResVerdict::PaddedBitDepth
-                        || hires == HiResVerdict::UpsampledAndPadded;
     return fakeHiRes ? Severity::Serious : Severity::Good;
 }
 

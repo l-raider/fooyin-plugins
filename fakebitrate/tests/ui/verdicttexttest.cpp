@@ -61,6 +61,9 @@ TEST(VerdictText, SeverityMapping)
     EXPECT_EQ(verdictSeverity(Genuine, HiResVerdict::Limited), Severity::Good);
     EXPECT_EQ(verdictSeverity(ConsistentLossy, HiResVerdict::NotApplicable), Severity::Good);
     EXPECT_EQ(verdictSeverity(Inconclusive, HiResVerdict::NotApplicable), Severity::Neutral);
+    EXPECT_EQ(verdictSeverity(Inconclusive, HiResVerdict::Upsampled), Severity::Serious);
+    EXPECT_EQ(verdictSeverity(NotChecked, HiResVerdict::PaddedBitDepth), Severity::Serious);
+    EXPECT_EQ(verdictSeverity(NotChecked, HiResVerdict::Genuine), Severity::Neutral);
     for(int s{0}; s <= static_cast<int>(Severity::Neutral); ++s) {
         EXPECT_TRUE(severityColour(static_cast<Severity>(s)).isValid());
         EXPECT_FALSE(severityIcon(static_cast<Severity>(s)).isNull());
