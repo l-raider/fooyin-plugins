@@ -279,7 +279,13 @@ void SpectrogramViewer::exportPngInteractive()
         return;
     }
     if(!path.endsWith(u".png"_s, Qt::CaseInsensitive)) {
+        // The dialog only confirmed overwriting the name without the suffix.
         path += u".png"_s;
+        if(QFileInfo::exists(path)
+           && QMessageBox::question(this, tr("Export Spectrogram"), tr("%1 already exists. Overwrite it?").arg(path))
+                  != QMessageBox::Yes) {
+            return;
+        }
     }
     if(!exportPng(path)) {
         QMessageBox::warning(this, tr("Export Spectrogram"), tr("Could not write %1.").arg(path));
