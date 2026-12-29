@@ -21,6 +21,7 @@
 #include "fakebitratedefs.h"
 
 #include <core/coresettings.h>
+#include <core/track.h>
 
 #include <QSettings>
 #include <QThread>
@@ -86,6 +87,10 @@ FakeBitrateSettings FakeBitrateSettings::load(const QSettings& settings)
     result.concurrencyCount = std::clamp(
         settings.value(QLatin1String{K::ConcurrencyCount}, defaults.concurrencyCount).toInt(), 1, MaxConcurrency);
     result.tagField   = nonEmptyString(settings, K::TagField, DefaultTagField);
+    if(!Track::isExtraTag(result.tagField)) {
+        // Fooyin never writes built-in fields such as TITLE from extra tags.
+        result.tagField = QString::fromLatin1(DefaultTagField);
+    }
     result.tagFormat  = nonEmptyString(settings, K::TagFormat, DefaultTagFormat);
     result.skipTagged = settings.value(QLatin1String{K::SkipTagged}, defaults.skipTagged).toBool();
 

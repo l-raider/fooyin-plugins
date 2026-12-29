@@ -207,6 +207,7 @@ void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
     }
 
     const bool upsampled = in.hires.applicable && in.hires.sourceRate.has_value();
+    const bool limited   = in.hires.applicable && !upsampled && in.hires.limited;
     const bool padded    = in.bits.padded();
 
     if(upsampled) {
@@ -215,8 +216,12 @@ void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
                                   .a    = static_cast<double>(*in.hires.sourceRate),
                                   .b    = in.hires.contentEdgeHz});
     }
-    if(padded) {
-        result.reasons.push_back({.kind = ReasonKind::PaddedBits,
+    if(limited) {
+        result.reasons.push_back(
+            {.kind = ReasonKind::LimitedHiRes, .a = in.hires.contentEdgeHz, .b = in.stream.nyquistHz()});
+    }
+    if(padded || in.bits.partlyUsed()) {
+        result.reasons.push_back({.kind = padded ? ReasonKind::PaddedBits : ReasonKind::PartialBits,
                                   .a    = static_cast<double>(in.bits.effectiveBits),
                                   .b    = static_cast<double>(in.bits.containerBits)});
     }
@@ -229,6 +234,9 @@ void decideHiRes(const VerdictInputs& in, AnalysisResult& result)
     }
     else if(padded) {
         result.hires = HiResVerdict::PaddedBitDepth;
+    }
+    else if(limited) {
+        result.hires = HiResVerdict::Limited;
     }
     else if(in.hires.applicable || in.bits.containerBits > 16) {
         result.hires = HiResVerdict::Genuine;
@@ -246,6 +254,7 @@ void promoteLossyHiRes(const VerdictInputs& in, const WallFeatures& wall, Analys
     }
     constexpr int LowestBaseRate = 44100;
     result.upsampledFrom = LowestBaseRate;
+    std::erase_if(result.reasons, [](const Reason& reason) { return reason.kind == ReasonKind::LimitedHiRes; });
     result.reasons.push_back({.kind = ReasonKind::Upsampled, .a = LowestBaseRate, .b = wall.cutoffHz});
     result.hires = result.hires == HiResVerdict::PaddedBitDepth ? HiResVerdict::UpsampledAndPadded
                                                                 : HiResVerdict::Upsampled;

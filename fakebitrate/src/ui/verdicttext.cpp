@@ -91,12 +91,15 @@ QString hiresText(HiResVerdict verdict)
         case HiResVerdict::Upsampled:          return tr("Upsampled");
         case HiResVerdict::PaddedBitDepth:     return tr("Padded bit depth");
         case HiResVerdict::UpsampledAndPadded: return tr("Upsampled + padded");
+        case HiResVerdict::Limited:            return tr("Limited hi-res");
     }
     std::unreachable();
 }
 
 Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires)
 {
+    const bool fakeHiRes = hires == HiResVerdict::Upsampled || hires == HiResVerdict::PaddedBitDepth
+                        || hires == HiResVerdict::UpsampledAndPadded;
     switch(verdict) {
         case LosslessVerdict::LikelyTranscode:
         case LosslessVerdict::FakeBitrate:
@@ -105,14 +108,13 @@ Severity verdictSeverity(LosslessVerdict verdict, HiResVerdict hires)
             return Severity::Warning;
         case LosslessVerdict::Inconclusive:
         case LosslessVerdict::NotChecked:
-            return Severity::Neutral;
+            // The hi-res check stands on its own when the lossless one could not judge.
+            return fakeHiRes ? Severity::Serious : Severity::Neutral;
         case LosslessVerdict::Genuine:
         case LosslessVerdict::BandLimited:
         case LosslessVerdict::ConsistentLossy:
             break;
     }
-    const bool fakeHiRes = hires == HiResVerdict::Upsampled || hires == HiResVerdict::PaddedBitDepth
-                        || hires == HiResVerdict::UpsampledAndPadded;
     return fakeHiRes ? Severity::Serious : Severity::Good;
 }
 
@@ -229,6 +231,14 @@ QString reasonText(const Reason& reason)
                 .arg(QString::number(reason.a / 1000.0, 'g', 4), formatFrequency(reason.b));
         case ReasonKind::PaddedBits:
             return tr("Only %1 of %2 bits are used (padded bit depth).").arg(reason.a).arg(reason.b);
+        case ReasonKind::LimitedHiRes:
+            return tr("Content ends at %1, although the sample rate allows up to %2. This is not proof of upsampling: "
+                      "the recording may simply have little ultrasonic content.")
+                .arg(formatFrequency(reason.a), formatFrequency(reason.b));
+        case ReasonKind::PartialBits:
+            return tr("%1 of %2 bits are used, for example because the master has a lower bit depth.")
+                .arg(reason.a)
+                .arg(reason.b);
         case ReasonKind::CodecGrid:
             return reason.b > 0.0
                      ? tr("%1 frame grid found: the audio still carries the encoder's zeroed coefficients (%2× the "
@@ -338,7 +348,12 @@ QString formatTagValue(const QString& format, const TrackResult& result)
 {
     const auto& analysis = result.analysis;
     const QString verdict = verdictText(analysis.verdict);
-    const QString cutoff  = analysis.cutoffHz ? formatFrequency(*analysis.cutoffHz) : tr("full band");
+    // Inconclusive results never measured a cutoff; leave it blank as the table does.
+    const bool judged = analysis.verdict != LosslessVerdict::Inconclusive
+                     && analysis.verdict != LosslessVerdict::NotChecked;
+    const QString cutoff = !judged            ? QString{}
+                         : analysis.cutoffHz ? formatFrequency(*analysis.cutoffHz)
+                                             : tr("full band");
     QString source        = QString::fromStdString(analysis.sourceEstimate);
     if(analysis.verdict == LosslessVerdict::FakeBitrate && analysis.estimatedKbps) {
         source = tr("%1 kbps").arg(*analysis.estimatedKbps);

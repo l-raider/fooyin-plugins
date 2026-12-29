@@ -57,7 +57,9 @@ struct VerdictInputs
  * Lossy axis: a wall far below what the declared bitrate class produces
  * means the file was transcoded from a lower bitrate.
  *
- * Hi-res axis (independent): upsampling and padded bit depth.
+ * Hi-res axis (independent): upsampling and padded bit depth. Limited (little
+ * or no ultrasonic content) is information, not an accusation: genuine
+ * recordings can end there too.
  */
 [[nodiscard]] AnalysisResult decide(const VerdictInputs& inputs, const DetectorParams& params);
 

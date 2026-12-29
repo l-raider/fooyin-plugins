@@ -18,6 +18,8 @@
 
 #include "settingsdialog.h"
 
+#include <core/track.h>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -26,6 +28,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSlider>
 #include <QThread>
@@ -199,6 +202,15 @@ void SettingsDialog::updateThreadLabel()
 
 void SettingsDialog::accept()
 {
+    const QString field = m_tagField->text().trimmed();
+    if(!field.isEmpty() && !Track::isExtraTag(field)) {
+        QMessageBox::warning(this, tr("Tag field"),
+                             tr("%1 is a built-in field and cannot be used for the verdict. Choose a custom tag "
+                                "name such as LOSSLESS_CHECK.")
+                                 .arg(field));
+        m_tagField->setFocus();
+        return;
+    }
     currentSettings().save();
     QDialog::accept();
 }

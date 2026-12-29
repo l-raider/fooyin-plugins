@@ -559,7 +559,16 @@ void ResultsDialog::setupContextMenu()
         QObject::connect(copyTag, &QAction::triggered, this, [this, rows]() {
             QStringList values;
             for(const int row : rows) {
-                values.append(formatTagValue(m_settings.tagFormat, m_model->resultAt(row)));
+                const TrackResult& result = m_model->resultAt(row);
+                if(result.status == TrackResult::Status::Analysed) {
+                    values.append(formatTagValue(m_settings.tagFormat, result));
+                }
+                else if(result.status == TrackResult::Status::Skipped && !result.storedTag.isEmpty()) {
+                    values.append(result.storedTag);
+                }
+                else {
+                    values.append(combinedVerdictText(result));
+                }
             }
             QApplication::clipboard()->setText(values.join(u'\n'));
         });

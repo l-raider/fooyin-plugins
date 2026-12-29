@@ -111,6 +111,7 @@ struct HiResAnalysis
     double contentEdgeHz{0.0};       ///< Highest frequency with meaningful content
     double edgeContrastDb{0.0};      ///< Largest knee (excess drop, dB) at a base-rate Nyquist
     std::optional<int> sourceRate;   ///< Likely original sample rate when upsampled
+    bool limited{false};             ///< Not upsampled, but little or no ultrasonic content
 };
 
 struct BitDepthAnalysis
@@ -121,6 +122,12 @@ struct BitDepthAnalysis
     [[nodiscard]] bool padded() const
     {
         return containerBits > 16 && effectiveBits > 0 && effectiveBits <= 16;
+    }
+
+    //! More than 16 bits, but fewer than declared (e.g. a 20-bit master in a 24-bit file).
+    [[nodiscard]] bool partlyUsed() const
+    {
+        return effectiveBits > 16 && effectiveBits < containerBits;
     }
 };
 
@@ -208,6 +215,7 @@ enum class HiResVerdict : uint8_t
     Upsampled,
     PaddedBitDepth,
     UpsampledAndPadded,
+    Limited,  ///< No sign of upsampling, but little or no ultrasonic content
 };
 
 //! Machine-readable evidence; the UI formats these into sentences.
@@ -238,6 +246,8 @@ enum class ReasonKind : uint8_t
     ClassifierBitrate,    ///< lossy input: a = lossprint kbps, b = declared kbps, c = 1 when far below
     NoCodecTraces,        ///< a = cutoff Hz: the codec tests read the file and found nothing
     BitrateContradictsCutoff, ///< lossy input: a = lossprint kbps, b = declared kbps
+    LimitedHiRes,         ///< a = content edge Hz, b = Nyquist Hz
+    PartialBits,          ///< a = effective bits, b = container bits (more than 16 used)
 };
 
 struct Reason

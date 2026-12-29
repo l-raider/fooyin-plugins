@@ -38,7 +38,10 @@ inline constexpr std::array BaseSampleRates{44100, 48000, 88200, 96000, 176400, 
  * Resampling from a base rate leaves a knee at that rate's Nyquist: the level
  * drops far more across it than the slope just below predicts, regardless of
  * whether the resampler leaves a clean or a noisy floor above. Genuine hi-res
- * content keeps its natural slope and shows no knee.
+ * content keeps its natural slope and shows no knee. A lowpass somewhat above
+ * a base-rate Nyquist also shows a knee there, but the content crosses that
+ * Nyquist, which a file upsampled from that rate cannot do; such a file is
+ * reported as limited instead.
  */
 class HiResDetector
 {
@@ -51,6 +54,8 @@ public:
     [[nodiscard]] std::optional<double> kneeAt(const CellProfile& profile, double boundaryHz) const;
 
 private:
+    //! True when content (above @p contentDb) keeps its natural slope past @p boundaryHz and any resampler leakage.
+    [[nodiscard]] bool contentCrosses(const CellProfile& profile, double boundaryHz, double contentDb) const;
     [[nodiscard]] bool contentContinuesTo(const CellProfile& profile, double lowerNyquist, double upperNyquist) const;
 
     DetectorParams m_params;

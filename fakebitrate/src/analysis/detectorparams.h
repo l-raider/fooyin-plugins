@@ -83,6 +83,9 @@ struct DetectorParams
     double hiresEdgeBelowRefDb{65.0};    ///< Content edge = last cell above (ref - this)
     double hiresKneeDb{20.0};            ///< Excess drop across a base-rate Nyquist meaning "upsampled"
     double hiresGapToleranceDb{10.0};    ///< 44.1 vs 48k: content between both Nyquists within this of the band below
+    double hiresPassToleranceDb{10.0};   ///< Content crosses a Nyquist when a little above it the excess drop is within this
+    double hiresLimitedEdgeHz{25000.0};  ///< Content ending at or below this is not ultrasonic: limited hi-res
+    double hiresLimitedWallHz{32000.0};  ///< ... as is content ending below this in a wall that is no base-rate Nyquist
 
     // ---- Codec frame grid (see Grid::analyse) ----
     double gridExcerptSeconds{30.0};     ///< Mono excerpt, assembled from the least clipped chunks

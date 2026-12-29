@@ -99,6 +99,9 @@ TEST_F(SettingsTest, InvalidValuesAreClamped)
     EXPECT_EQ(settings.specPalette, PaletteKind::Sox);
     EXPECT_EQ(settings.specMinDb, -200);
     EXPECT_EQ(settings.specMaxDb, -190);
+
+    m_settings.setValue(QLatin1String{SettingsKey::TagField}, u"title"_s);
+    EXPECT_EQ(FakeBitrateSettings::load(m_settings).tagField, u"LOSSLESS_CHECK"_s);
 }
 
 TEST_F(SettingsTest, ThreadCount)

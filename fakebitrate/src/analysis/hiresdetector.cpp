@@ -35,6 +35,10 @@ constexpr double SlopeMid = 0.82;
 constexpr double SlopeHi  = 0.95;
 constexpr double AboveLo  = 1.13;
 constexpr double AboveHi  = 1.36;
+// Above B and the leakage of ordinary resamplers: ffmpeg's default filter
+// lets images through up to about 1.10 B.
+constexpr double CrossLo = 1.11;
+constexpr double CrossHi = 1.16;
 
 double bandCentreOctaves(double lo1, double hi1, double lo2, double hi2)
 {
@@ -59,6 +63,21 @@ std::optional<double> HiResDetector::kneeAt(const CellProfile& profile, double b
     const double slope    = (*low - *mid) / bandCentreOctaves(SlopeLo, SlopeMid, SlopeMid, SlopeHi);
     const double expected = std::max(0.0, slope) * bandCentreOctaves(SlopeMid, SlopeHi, AboveLo, AboveHi);
     return (*mid - *high) - expected;
+}
+
+bool HiResDetector::contentCrosses(const CellProfile& profile, double boundaryHz, double contentDb) const
+{
+    const auto low = profile.mean(SlopeLo * boundaryHz, SlopeMid * boundaryHz);
+    const auto mid = profile.mean(SlopeMid * boundaryHz, SlopeHi * boundaryHz);
+    // Median: the wall itself may lie inside this band.
+    const auto cross = profile.median(CrossLo * boundaryHz, CrossHi * boundaryHz);
+    // Under a steep slope the noise floor alone would match the extrapolation.
+    if(!low || !mid || !cross || *cross <= contentDb) {
+        return false;
+    }
+    const double slope    = (*low - *mid) / bandCentreOctaves(SlopeLo, SlopeMid, SlopeMid, SlopeHi);
+    const double expected = std::max(0.0, slope) * bandCentreOctaves(SlopeMid, SlopeHi, CrossLo, CrossHi);
+    return (*mid - *cross) - expected <= m_params.hiresPassToleranceDb;
 }
 
 bool HiResDetector::contentContinuesTo(const CellProfile& profile, double lowerNyquist, double upperNyquist) const
@@ -91,7 +110,9 @@ HiResAnalysis HiResDetector::analyse(const SpectrumSummary& summary) const
         }
     }
 
-    // Smallest base rate whose Nyquist shows a knee explains the content.
+    // Smallest base rate whose Nyquist shows a knee explains the content,
+    // unless the content goes on beyond that Nyquist.
+    bool wallElsewhere{false};
     for(std::size_t i{0}; i < BaseSampleRates.size() && BaseSampleRates[i] < summary.sampleRate; ++i) {
         const int rate  = BaseSampleRates[i];
         const auto knee = kneeAt(profile, rate / 2.0);
@@ -103,19 +124,28 @@ HiResAnalysis HiResDetector::analyse(const SpectrumSummary& summary) const
             continue;
         }
 
-        analysis.sourceRate     = rate;
-        analysis.edgeContrastDb = *knee;
-
         // 44.1/48k (and their multiples) sit close together: a 48 kHz source
         // also shows a knee at 22.05 kHz, but still has content between the
         // two Nyquist frequencies.
+        int sourceRate        = rate;
         const bool hasSibling = i % 2 == 0 && i + 1 < BaseSampleRates.size()
                              && BaseSampleRates[i + 1] < summary.sampleRate;
         if(hasSibling && contentContinuesTo(profile, rate / 2.0, BaseSampleRates[i + 1] / 2.0)) {
-            analysis.sourceRate = BaseSampleRates[i + 1];
+            sourceRate = BaseSampleRates[i + 1];
         }
+        if(contentCrosses(profile, sourceRate / 2.0, edgeLevel)) {
+            wallElsewhere = true;
+            continue;
+        }
+
+        analysis.sourceRate     = sourceRate;
+        analysis.edgeContrastDb = *knee;
         break;
     }
+
+    analysis.limited = !analysis.sourceRate && analysis.contentEdgeHz > 0.0
+                    && (analysis.contentEdgeHz <= m_params.hiresLimitedEdgeHz
+                        || (wallElsewhere && analysis.contentEdgeHz <= m_params.hiresLimitedWallHz));
     return analysis;
 }
 
