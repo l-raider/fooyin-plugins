@@ -70,7 +70,7 @@ Earlier versions reported SoundTouch alone (and before that aggregated its list 
 - Results window in the same style as the BPM Analyzer. A button switches the selected rows to the relative major or minor key (`8A` ↔ `8B`). The context menu also moves keys one step round the wheel.
 - Configurable detector, analysis length (the whole track by default), notation and concurrency. Tracks that already have a key are skipped by default; untick **Skip tracks that already have a key** to check them again or to convert them to another notation.
 
-<a href="screenshots/keyanalyzer.png"><img src="screenshots/keyanalyzer.png" alt="Key Analyzer results" width="66%"></a> <a href="screenshots/keyanalyzer-settings.png"><img src="screenshots/keyanalyzer-settings.png" alt="Key Analyzer settings" width="30%"></a>
+<a href="screenshots/keyanalyzer.png"><img src="screenshots/keyanalyzer.png" alt="Key Analyzer results" width="62%"></a> <a href="screenshots/keyanalyzer-settings.png"><img src="screenshots/keyanalyzer-settings.png" alt="Key Analyzer settings" width="34%"></a>
 
 #### Which tags are written
 
@@ -144,7 +144,7 @@ Both detectors name a key for anything audible, so results for drums, noise or s
 - Runs offline on the CPU, with two sets of neural networks that classify audio (no language models). They are downloaded once from the settings or when the first scan starts (21 MB, and 2.6 MB for mood). The download window and the settings show the folder; click it to open it.
 - Configurable under **Settings → Plugins → Genre Tagger**: which tags to fill and with how many values, broader genres, the minimum scores, what to do with existing tags, and the number of threads.
 
-<a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="54%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="42%"></a>
+<a href="screenshots/genretagger.png"><img src="screenshots/genretagger.png" alt="Genre Tagger results" width="56%"></a> <a href="screenshots/genretagger-settings.png"><img src="screenshots/genretagger-settings.png" alt="Genre Tagger settings" width="40%"></a>
 
 #### Which tags are written
 
